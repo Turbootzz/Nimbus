@@ -13,6 +13,7 @@ Add integrations under **Settings, Integrations**, then pick one under **Live nu
 | Home Assistant | people home, lights on, switches on, up to two entities of your choice | long-lived access token | Create the token on your Home Assistant profile page. See [extra entities](#home-assistant-extra-entities). |
 | Jellyfin | movies, series, episodes, streams | API key | Dashboard, API Keys. |
 | Pi-hole | queries, blocked, blocked %, blocklist size | app password, or none | Pi-hole v6 only. v5 used a different API. |
+| Plex | streams, streams transcoding video, libraries | token | The `X-Plex-Token` of the account that owns the server. |
 | Proxmox VE | VMs running/total, LXC running/total, CPU %, memory % | API token | Enter the token as `user@pve!tokenid=secret`. The `PVEAuditor` role is enough. Turn off TLS verification for a self-signed certificate. Fill in **Node** to count one node instead of the whole cluster. |
 | qBittorrent | downloading, download speed, seeding, upload speed | username and password, or none | |
 | Radarr | wanted, queued, movies | API key | Settings, General. Also feeds the calendar widget (releases). |
