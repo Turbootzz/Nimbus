@@ -12,6 +12,7 @@ Add integrations under **Settings, Integrations**, then pick one under **Live nu
 | Docker | running, stopped, total containers | none, or API key (Portainer) | Admins only. The URL is `unix:///var/run/docker.sock` (needs `DOCKER_SOCKET`, see [CONFIGURATION.md](CONFIGURATION.md#docker-socket)), a socket proxy like `http://docker-socket-proxy:2375`, or [Portainer](#docker-through-portainer). Also feeds the Docker containers widget. |
 | Home Assistant | people home, lights on, switches on, up to two entities of your choice | long-lived access token | Create the token on your Home Assistant profile page. See [extra entities](#home-assistant-extra-entities). |
 | Jellyfin | movies, series, episodes, streams | API key | Dashboard, API Keys. |
+| n8n | active workflows, executions that failed in the last 24 hours | API key | Settings, n8n API. Counts at most 250 failures and shows `250+` beyond that. |
 | Pi-hole | queries, blocked, blocked %, blocklist size | app password, or none | Pi-hole v6 only. v5 used a different API. |
 | Plex | streams, streams transcoding video, libraries | token | The `X-Plex-Token` of the account that owns the server. |
 | Proxmox VE | VMs running/total, LXC running/total, CPU %, memory % | API token | Enter the token as `user@pve!tokenid=secret`. The `PVEAuditor` role is enough. Turn off TLS verification for a self-signed certificate. Fill in **Node** to count one node instead of the whole cluster. |
@@ -88,7 +89,7 @@ Labels are optional. Without them a container is listed under its container name
 | `nimbus.icon` | A [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) name such as `sonarr`, or an `http(s)://` image URL. |
 | `nimbus.group` | Group to put the service in (35 characters at most). |
 | `nimbus.description` | Description on the tile. |
-| `nimbus.widget` | An integration kind: `adguard`, `home_assistant`, `jellyfin`, `pihole`, `proxmox`, `qbittorrent`, `radarr`, `sonarr` or `uptime_kuma`. After you add the container, the tray links to the integration form with the kind and address filled in. Check that address before you enter credentials: it comes from the label. You still enter the credentials there, and link the integration to the service under **Live numbers**. Nothing is stored before you save that form. |
+| `nimbus.widget` | An integration kind: `adguard`, `home_assistant`, `jellyfin`, `n8n`, `pihole`, `plex`, `proxmox`, `qbittorrent`, `radarr`, `sonarr`, `technitium`, `uptime_kuma` or `wud`. After you add the container, the tray links to the integration form with the kind and address filled in. Check that address before you enter credentials: it comes from the label. You still enter the credentials there, and link the integration to the service under **Live numbers**. Nothing is stored before you save that form. |
 
 Already using [Homepage](https://gethomepage.dev)? `homepage.name`, `homepage.href`, `homepage.icon`, `homepage.group` and `homepage.description` are read when the `nimbus.*` label for that field is missing. Homepage has no `enable` label, so such containers are filled in but not auto-added. Auto-add also takes no `homepage.href`: add `nimbus.enable=true` and `nimbus.url` for that. Homepage's other icon sets (`mdi-`, `si-`, `sh-`) are not used; the icon is guessed from the image instead.
 
