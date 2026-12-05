@@ -14,6 +14,7 @@ import MetricsCard from '@/components/graphs/MetricsCard'
 import ServiceIcon from '@/components/ServiceIcon'
 import { getApiUrl } from '@/lib/utils/api-url'
 import { getResponseTimeColor } from '@/lib/status-utils'
+import ServiceExtras from '@/components/personal/ServiceExtras'
 
 const API_URL = getApiUrl()
 
@@ -237,6 +238,9 @@ export default function ServiceDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Personal fork: checks, maintenance, tags and releases */}
+      <ServiceExtras service={service} />
 
       {/* Current Status */}
       <div className="border-card-border glass-card mb-6 rounded-lg border p-4 sm:p-6">

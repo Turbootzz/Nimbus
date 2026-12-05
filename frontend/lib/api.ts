@@ -832,6 +832,12 @@ class ApiClient {
       body: data ? JSON.stringify(data) : undefined,
     })
   }
+
+  // Personal fork: the requests of lib/personal.ts go through the same
+  // client (cookies, error shape, redirect on 401)
+  async call<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, options)
+  }
 }
 
 // Export singleton instance

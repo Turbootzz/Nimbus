@@ -9,6 +9,7 @@ import { isValidUrl } from '@/lib/utils/url'
 import { useTheme } from '@/contexts/ThemeContext'
 import ServiceIcon from '@/components/ServiceIcon'
 import { getBoardsSnapshot } from '@/hooks/useBoards'
+import { loadPersonalData, matchesTags, tagQuery, usePersonalData } from '@/lib/personal'
 import type { Board, Group, Service } from '@/types'
 
 const OPEN_EVENT = 'nimbus:open-palette'
@@ -69,6 +70,7 @@ export default function CommandPalette() {
     setActive(0)
     setError(null)
     setLoading(true)
+    loadPersonalData() // personal fork: the tags
     // Fresh on every open: services change while the page is open. Only
     // the latest request counts.
     const request = ++requestRef.current
@@ -107,8 +109,22 @@ export default function CommandPalette() {
     }
   }, [show])
 
+  // Personal fork: tags of the services, for "#tag" queries
+  const { tags } = usePersonalData()
   const results = useMemo(() => {
     const groupName = new Map(groups.map((g) => [g.id, g.name]))
+    const wantedTags = tagQuery(query)
+    if (wantedTags) {
+      return services
+        .filter((service) => isValidUrl(service.url) && matchesTags(service, wantedTags, tags))
+        .map((service) => ({
+          service,
+          group: service.group_id ? groupName.get(service.group_id) : undefined,
+          score: 1,
+        }))
+        .sort((a, b) => a.service.name.localeCompare(b.service.name))
+        .slice(0, MAX_RESULTS)
+    }
     return services
       .filter((service) => isValidUrl(service.url)) // never navigate to javascript: and the like
       .map((service) => {
@@ -125,7 +141,7 @@ export default function CommandPalette() {
       .filter((r): r is typeof r & { score: number } => r.score !== null)
       .sort((a, b) => b.score - a.score || a.service.name.localeCompare(b.service.name))
       .slice(0, MAX_RESULTS)
-  }, [services, groups, query])
+  }, [services, groups, query, tags])
 
   // The highlighted row stays within the results and in view
   const current = Math.min(active, results.length - 1)

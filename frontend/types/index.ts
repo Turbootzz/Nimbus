@@ -172,6 +172,14 @@ export interface IntegrationKindMeta {
   url_hint?: string // example URL for the form
   hint?: string // extra help under the URL
   admin_only?: boolean // only listed for admins
+  actions?: IntegrationAction[] // personal fork: what the kind can do on request
+}
+
+// Personal fork: an action of an integration kind (see lib/personal.ts)
+export interface IntegrationAction {
+  key: string
+  label: string
+  confirm?: string // question to ask before running it
 }
 
 // Never contains credentials, only whether they are set
@@ -386,6 +394,32 @@ export interface SystemStatsPayload {
   disk_used: number
   disk_total: number
   uptime_seconds: number
+}
+
+// Personal fork: FRED series widget (docs/PERSONAL.md)
+export interface FredWidgetConfig {
+  series: { id: string; label: string }[]
+  points: number
+}
+
+export interface FredSeries {
+  id: string
+  label: string
+  value: number | null
+  previous: number | null
+  date: string
+  points: number[] // old to new
+  error?: string
+}
+
+export interface FredPayload {
+  series: FredSeries[]
+}
+
+// Personal fork: a button for an action of an integration
+export interface ActionWidgetConfig {
+  action: string
+  label: string
 }
 
 export interface DockerContainersWidgetConfig {

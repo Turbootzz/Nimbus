@@ -15,6 +15,7 @@ import ServiceIcon from '@/components/ServiceIcon'
 import EditOverlay, { overlayActionClass } from '@/components/EditOverlay'
 import KpiRow, { type ServiceKpis } from '@/components/KpiRow'
 import { useServiceDetail } from '@/components/ServiceHoverDetail'
+import ServiceBadges from '@/components/personal/ServiceBadges'
 
 interface ServiceCardProps {
   service: Service
@@ -202,6 +203,7 @@ function CompactCard({
           />
         )}
         <h3 className={`text-text-primary ${titleSize} truncate font-semibold`}>{service.name}</h3>
+        <ServiceBadges serviceId={service.id} />
       </div>
     </>
   )
@@ -275,9 +277,10 @@ function StandardCard({
         )}
       </div>
 
-      <h3 className={`text-text-primary mb-1 truncate ${titleSize} font-semibold`}>
-        {service.name}
-      </h3>
+      <div className="mb-1 flex items-center gap-1.5">
+        <h3 className={`text-text-primary truncate ${titleSize} font-semibold`}>{service.name}</h3>
+        <ServiceBadges serviceId={service.id} />
+      </div>
       {service.description && (
         <p className={`text-text-secondary line-clamp-1 ${descSize}`}>{service.description}</p>
       )}
@@ -381,6 +384,7 @@ function LargeCard({
         <h3 className={`text-text-primary ${marginTop} text-center ${titleSize} font-semibold`}>
           {service.name}
         </h3>
+        <ServiceBadges serviceId={service.id} />
         {service.description && (
           <p className={`text-text-secondary mt-2 line-clamp-2 text-center ${descSize}`}>
             {service.description}

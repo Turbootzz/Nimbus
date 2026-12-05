@@ -1322,6 +1322,14 @@
       "iframe": {
         "name": "Embed",
         "description": "Show a web page inside a tile"
+      },
+      "fred": {
+        "name": "FRED series",
+        "description": "Economic series from FRED with their latest value and a sparkline"
+      },
+      "action": {
+        "name": "Action button",
+        "description": "Runs an action of an integration: a webhook, a VM switch, a sync"
       }
     },
     "card": {
@@ -1489,6 +1497,91 @@
         "location": "Name on the tile",
         "units": "Units"
       }
+    },
+    "fred": {
+      "noData": "No data",
+      "sparkline": "{name}: the last {count} values",
+      "form": {
+        "series": "Series",
+        "seriesId": "ID of series {number}",
+        "seriesLabel": "Label of series {number}",
+        "labelPlaceholder": "Label (optional)",
+        "remove": "Remove series {number}",
+        "add": "Add a series",
+        "seriesHint": "The ID as on fred.stlouisfed.org, such as DGS10 or VIXCLS. Four at most.",
+        "points": "Sparkline",
+        "pointsOption": "The last {count} values"
+      }
+    },
+    "action": {
+      "notConfigured": "Pick an integration and an action.",
+      "confirm": "Run “{label}” now?",
+      "form": {
+        "action": "Action",
+        "pick": "Pick an action",
+        "actionHint": "It must be one of the integration chosen for this widget.",
+        "label": "Text on the button (optional)"
+      }
+    }
+  },
+  "personal": {
+    "service": {
+      "title": "Checks and extras",
+      "checkType": "Check",
+      "checkTypes": {
+        "http": "HTTP request (default)",
+        "tcp": "TCP port",
+        "dns": "DNS query"
+      },
+      "target": "Target",
+      "targetTcpHint": "Host and port. Online when the port accepts a connection.",
+      "targetDnsHint": "A name, an @ and the DNS server to ask. Online when it answers with an address.",
+      "codes": "Status codes that count as online",
+      "codesHint": "For example 200-399,401. Leave empty for 200 to 399.",
+      "interval": "Seconds between checks",
+      "intervalHint": "0 follows the server. Otherwise 30 to 86400; 1800 is every half hour.",
+      "saveCheck": "Save check",
+      "save": "Save",
+      "saved": "Saved.",
+      "failed": "That did not work.",
+      "maintenance": "Maintenance",
+      "maintenanceOff": "Checks run as usual. A pause stops the periodic checks, and so the alerts.",
+      "maintenanceUntil": "Paused until {time}.",
+      "maintenanceEnd": "End now",
+      "minutes": "{count} min",
+      "hours": "{count} h",
+      "certificate": "Certificate",
+      "certDays": "{count, plural, one {Ends in # day} other {Ends in # days}}",
+      "certExpired": "It has expired.",
+      "tags": "Tags",
+      "tagsHint": "Separated by spaces. Find them in the search with #tag.",
+      "repo": "GitHub repository of the app",
+      "repoHint": "As owner/name. A new release shows as a mark on the tile. Leave empty to stop.",
+      "latestVersion": "Newest release: {version}",
+      "markSeen": "Mark as seen"
+    },
+    "badges": {
+      "maintenance": "In maintenance: checks are paused",
+      "certExpiring": "{count, plural, one {The certificate ends in # day} other {The certificate ends in # days}}",
+      "certExpired": "The certificate has expired",
+      "update": "New release: {version}"
+    },
+    "actions": {
+      "running": "Running…",
+      "confirm": "Run",
+      "failed": "The action failed."
+    },
+    "groups": {
+      "parent": "Inside group",
+      "noParent": "None (top level)",
+      "parentHint": "Shown indented under that group in the sections view. Saved at once.",
+      "parentHasChildren": "This group has groups inside it, so it can't go inside another one."
+    },
+    "guest": {
+      "enter": "Enter as guest",
+      "entering": "Entering…",
+      "hint": "Read-only, without a password, because you are on the home network.",
+      "failed": "Guest access did not work."
     }
   }
 }
