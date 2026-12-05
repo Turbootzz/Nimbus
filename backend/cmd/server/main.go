@@ -21,6 +21,7 @@ import (
 	"github.com/nimbus/backend/internal/mcpserver"
 	"github.com/nimbus/backend/internal/middleware"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/personal"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
 	"github.com/nimbus/backend/internal/utils"
@@ -468,6 +469,23 @@ func main() {
 	admin.Get("/settings/:key", settingsHandler.GetSetting)
 	admin.Put("/settings/:key", settingsHandler.UpdateSetting)
 
+	// Personal fork: its own routes and workers (internal/personal)
+	stopPersonal := personal.Register(personal.Deps{
+		Database:           database,
+		V1:                 v1,
+		ServiceRepo:        serviceRepo,
+		GroupRepo:          groupRepo,
+		UserRepo:           userRepo,
+		HealthCheckService: healthCheckService,
+		IntegrationService: integrationService,
+		AuthService:        authService,
+		BoardService:       boardService,
+		ReadServices:       middleware.AuthMiddleware(authService, userRepo, apiTokenRepo, models.ScopeReadServices),
+		SessionAuth:        sessionAuth,
+		SessionOnly:        sessionOnly,
+		LockDashboard:      lockDashboard,
+	})
+
 	// MCP endpoint for AI assistants. Not under /api: clients are configured
 	// with this URL. Needs an API token with the mcp scope.
 	app.All("/mcp", mcpserver.NewHandler(mcpserver.Deps{
@@ -479,6 +497,7 @@ func main() {
 		Integrations: integrationService,
 		Health:       healthCheckService,
 		Boards:       boardReader,
+		Writer:       serviceRepo, // personal fork: add_service and move_service
 		Users:        userRepo,
 		Tokens:       apiTokenRepo,
 	}))
@@ -567,6 +586,7 @@ func main() {
 	metricsCleanup.Stop()
 	dnsCleanup.Stop()
 	rateLimitCleanup.Stop()
+	stopPersonal()
 
 	// Shutdown Fiber app
 	if err := app.Shutdown(); err != nil {

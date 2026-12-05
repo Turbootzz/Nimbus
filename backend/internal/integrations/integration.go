@@ -57,6 +57,9 @@ type Meta struct {
 	// DockerSocket kinds also take unix:///path as the URL, for the
 	// socket the server allows in DOCKER_SOCKET
 	DockerSocket bool `json:"docker_socket,omitempty"`
+	// Actions are what the kind can do on request (personal fork). Filled
+	// in by the registry for kinds that implement Actor.
+	Actions []Action `json:"actions,omitempty"`
 }
 
 // KPI describes one value a kind can show on a service tile.

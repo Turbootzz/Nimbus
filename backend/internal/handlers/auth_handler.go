@@ -19,6 +19,7 @@ type AuthHandler struct {
 	settingsRepo    *repository.SettingsRepository
 	preferencesRepo *repository.PreferencesRepository
 	cookieConfig    utils.CookieConfig
+	rememberMe      time.Duration
 	configFile      ConfigFile
 }
 
@@ -42,6 +43,7 @@ func NewAuthHandler(userRepo *repository.UserRepository, authService *services.A
 		authService:     authService,
 		settingsRepo:    settingsRepo,
 		cookieConfig:    utils.GetCookieConfig(),
+		rememberMe:      utils.RememberMeDuration(),
 	}
 }
 
@@ -191,9 +193,9 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 	var token string
 	maxAge := 0 // Session cookie by default
 	if req.RememberMe {
-		// Remember me: 30 days for both token and cookie
-		maxAge = 30 * 24 * 60 * 60 // 30 days in seconds
-		token, err = h.authService.GenerateTokenWithExpiration(user.ID, user.Email, user.Role, 30*24*time.Hour)
+		// Remember me: REMEMBER_ME_DAYS (30 by default) for both token and cookie
+		maxAge = int(h.rememberMe.Seconds())
+		token, err = h.authService.GenerateTokenWithExpiration(user.ID, user.Email, user.Role, h.rememberMe)
 	} else {
 		// Session: 24 hours for token, session cookie (cleared on browser close)
 		token, err = h.authService.GenerateToken(user.ID, user.Email, user.Role)

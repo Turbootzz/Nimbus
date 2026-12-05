@@ -1322,6 +1322,14 @@
       "iframe": {
         "name": "Webseite",
         "description": "Eine Webseite in einer Kachel anzeigen"
+      },
+      "fred": {
+        "name": "FRED-Reihen",
+        "description": "Wirtschaftsreihen von FRED mit letztem Wert und Sparkline"
+      },
+      "action": {
+        "name": "Aktionsschaltfläche",
+        "description": "Führt eine Aktion einer Integration aus: Webhook, VM-Wechsel, Synchronisierung"
       }
     },
     "card": {
@@ -1489,6 +1497,91 @@
         "location": "Name auf der Kachel",
         "units": "Einheiten"
       }
+    },
+    "fred": {
+      "noData": "Keine Daten",
+      "sparkline": "{name}: die letzten {count} Werte",
+      "form": {
+        "series": "Reihen",
+        "seriesId": "ID der Reihe {number}",
+        "seriesLabel": "Bezeichnung der Reihe {number}",
+        "labelPlaceholder": "Bezeichnung (optional)",
+        "remove": "Reihe {number} entfernen",
+        "add": "Reihe hinzufügen",
+        "seriesHint": "Die ID wie auf fred.stlouisfed.org, etwa DGS10 oder VIXCLS. Höchstens vier.",
+        "points": "Sparkline",
+        "pointsOption": "Die letzten {count} Werte"
+      }
+    },
+    "action": {
+      "notConfigured": "Wähle eine Integration und eine Aktion.",
+      "confirm": "„{label}“ jetzt ausführen?",
+      "form": {
+        "action": "Aktion",
+        "pick": "Aktion wählen",
+        "actionHint": "Sie muss zur gewählten Integration dieses Widgets gehören.",
+        "label": "Text der Schaltfläche (optional)"
+      }
+    }
+  },
+  "personal": {
+    "service": {
+      "title": "Prüfungen und Extras",
+      "checkType": "Prüfung",
+      "checkTypes": {
+        "http": "HTTP-Anfrage (Standard)",
+        "tcp": "TCP-Port",
+        "dns": "DNS-Abfrage"
+      },
+      "target": "Ziel",
+      "targetTcpHint": "Host und Port. Online, wenn der Port eine Verbindung annimmt.",
+      "targetDnsHint": "Ein Name, ein @ und der DNS-Server. Online, wenn er mit einer Adresse antwortet.",
+      "codes": "Statuscodes, die als online zählen",
+      "codesHint": "Zum Beispiel 200-399,401. Leer bedeutet 200 bis 399.",
+      "interval": "Sekunden zwischen Prüfungen",
+      "intervalHint": "0 folgt dem Server. Sonst 30 bis 86400 (1800 ist jede halbe Stunde). Nie häufiger als das Intervall des Servers.",
+      "saveCheck": "Prüfung speichern",
+      "save": "Speichern",
+      "saved": "Gespeichert.",
+      "failed": "Das hat nicht funktioniert.",
+      "maintenance": "Wartung",
+      "maintenanceOff": "Die Prüfungen laufen wie gewohnt. Eine Pause stoppt die regelmäßigen Prüfungen und damit die Meldungen.",
+      "maintenanceUntil": "Pausiert bis {time}.",
+      "maintenanceEnd": "Jetzt beenden",
+      "minutes": "{count} Min.",
+      "hours": "{count} Std.",
+      "certificate": "Zertifikat",
+      "certDays": "{count, plural, one {Läuft in # Tag ab} other {Läuft in # Tagen ab}}",
+      "certExpired": "Es ist abgelaufen.",
+      "tags": "Tags",
+      "tagsHint": "Durch Leerzeichen getrennt. In der Suche mit #tag finden.",
+      "repo": "GitHub-Repository der App",
+      "repoHint": "Als Besitzer/Name. Ein neues Release erscheint als Markierung auf der Kachel. Leer beendet es.",
+      "latestVersion": "Neuestes Release: {version}",
+      "markSeen": "Als gesehen markieren"
+    },
+    "badges": {
+      "maintenance": "In Wartung: Prüfungen pausiert",
+      "certExpiring": "{count, plural, one {Das Zertifikat läuft in # Tag ab} other {Das Zertifikat läuft in # Tagen ab}}",
+      "certExpired": "Das Zertifikat ist abgelaufen",
+      "update": "Neues Release: {version}"
+    },
+    "actions": {
+      "running": "Läuft…",
+      "confirm": "Ausführen",
+      "failed": "Die Aktion ist fehlgeschlagen."
+    },
+    "groups": {
+      "parent": "In Gruppe",
+      "noParent": "Keine (oberste Ebene)",
+      "parentHint": "Wird in der Abschnittsansicht eingerückt unter dieser Gruppe gezeigt. Wird sofort gespeichert.",
+      "parentHasChildren": "Diese Gruppe enthält Gruppen und kann daher nicht in eine andere."
+    },
+    "guest": {
+      "enter": "Als Gast eintreten",
+      "entering": "Wird geöffnet…",
+      "hint": "Nur lesen, ohne Passwort, weil du im Heimnetz bist.",
+      "failed": "Der Gastzugang hat nicht funktioniert."
     }
   }
 }

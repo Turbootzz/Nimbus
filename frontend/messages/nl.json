@@ -1322,6 +1322,14 @@
       "iframe": {
         "name": "Webpagina",
         "description": "Toon een webpagina in een tegel"
+      },
+      "fred": {
+        "name": "FRED-reeksen",
+        "description": "Economische reeksen van FRED met hun laatste waarde en een sparkline"
+      },
+      "action": {
+        "name": "Actieknop",
+        "description": "Voert een actie van een integratie uit: een webhook, een VM-wissel, een synchronisatie"
       }
     },
     "card": {
@@ -1489,6 +1497,91 @@
         "location": "Naam op de tegel",
         "units": "Eenheden"
       }
+    },
+    "fred": {
+      "noData": "Geen gegevens",
+      "sparkline": "{name}: de laatste {count} waarden",
+      "form": {
+        "series": "Reeksen",
+        "seriesId": "ID van reeks {number}",
+        "seriesLabel": "Label van reeks {number}",
+        "labelPlaceholder": "Label (optioneel)",
+        "remove": "Reeks {number} verwijderen",
+        "add": "Reeks toevoegen",
+        "seriesHint": "De ID zoals op fred.stlouisfed.org, bijvoorbeeld DGS10 of VIXCLS. Maximaal vier.",
+        "points": "Sparkline",
+        "pointsOption": "De laatste {count} waarden"
+      }
+    },
+    "action": {
+      "notConfigured": "Kies een integratie en een actie.",
+      "confirm": "“{label}” nu uitvoeren?",
+      "form": {
+        "action": "Actie",
+        "pick": "Kies een actie",
+        "actionHint": "Het moet een actie zijn van de integratie die voor deze widget is gekozen.",
+        "label": "Tekst op de knop (optioneel)"
+      }
+    }
+  },
+  "personal": {
+    "service": {
+      "title": "Controles en extra's",
+      "checkType": "Controle",
+      "checkTypes": {
+        "http": "HTTP-verzoek (standaard)",
+        "tcp": "TCP-poort",
+        "dns": "DNS-query"
+      },
+      "target": "Doel",
+      "targetTcpHint": "Host en poort. Online als de poort een verbinding aanneemt.",
+      "targetDnsHint": "Een naam, een @ en de DNS-server. Online als die met een adres antwoordt.",
+      "codes": "Statuscodes die als online tellen",
+      "codesHint": "Bijvoorbeeld 200-399,401. Leeg betekent 200 tot 399.",
+      "interval": "Seconden tussen controles",
+      "intervalHint": "0 volgt de server. Anders 30 tot 86400 (1800 is elk half uur). Nooit vaker dan het interval van de server zelf.",
+      "saveCheck": "Controle opslaan",
+      "save": "Opslaan",
+      "saved": "Opgeslagen.",
+      "failed": "Dat is niet gelukt.",
+      "maintenance": "Onderhoud",
+      "maintenanceOff": "Controles lopen zoals gewoonlijk. Een pauze stopt de periodieke controles, en dus de meldingen.",
+      "maintenanceUntil": "Gepauzeerd tot {time}.",
+      "maintenanceEnd": "Nu beëindigen",
+      "minutes": "{count} min",
+      "hours": "{count} u",
+      "certificate": "Certificaat",
+      "certDays": "{count, plural, one {Verloopt over # dag} other {Verloopt over # dagen}}",
+      "certExpired": "Het is verlopen.",
+      "tags": "Tags",
+      "tagsHint": "Gescheiden door spaties. Zoek ze met #tag.",
+      "repo": "GitHub-repository van de app",
+      "repoHint": "Als eigenaar/naam. Een nieuwe release verschijnt als markering op de tegel. Leeg om te stoppen.",
+      "latestVersion": "Nieuwste release: {version}",
+      "markSeen": "Markeren als gezien"
+    },
+    "badges": {
+      "maintenance": "In onderhoud: controles gepauzeerd",
+      "certExpiring": "{count, plural, one {Het certificaat verloopt over # dag} other {Het certificaat verloopt over # dagen}}",
+      "certExpired": "Het certificaat is verlopen",
+      "update": "Nieuwe release: {version}"
+    },
+    "actions": {
+      "running": "Bezig…",
+      "confirm": "Uitvoeren",
+      "failed": "De actie is mislukt."
+    },
+    "groups": {
+      "parent": "In groep",
+      "noParent": "Geen (bovenste niveau)",
+      "parentHint": "Wordt ingesprongen onder die groep getoond in de sectieweergave. Wordt meteen opgeslagen.",
+      "parentHasChildren": "Deze groep bevat groepen en kan dus niet in een andere."
+    },
+    "guest": {
+      "enter": "Binnenkomen als gast",
+      "entering": "Bezig…",
+      "hint": "Alleen lezen, zonder wachtwoord, omdat je op het thuisnetwerk zit.",
+      "failed": "Gasttoegang is niet gelukt."
     }
   }
 }

@@ -61,6 +61,9 @@ export function useBoardReadOnly(): boolean {
   )
 }
 
+// For code outside React (lib/personal.ts, personal fork)
+export const getBoardOnScreen = (): string | null => state.boardOnScreen
+
 export function useBoardOnScreen(): string | null {
   return useSyncExternalStore(
     subscribe,

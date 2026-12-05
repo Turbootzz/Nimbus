@@ -1322,6 +1322,14 @@
       "iframe": {
         "name": "Page web",
         "description": "Afficher une page web dans une tuile"
+      },
+      "fred": {
+        "name": "Séries FRED",
+        "description": "Séries économiques de FRED avec leur dernière valeur et un mini-graphique"
+      },
+      "action": {
+        "name": "Bouton d'action",
+        "description": "Exécute une action d'une intégration : webhook, bascule de VM, synchronisation"
       }
     },
     "card": {
@@ -1489,6 +1497,91 @@
         "location": "Nom sur la tuile",
         "units": "Unités"
       }
+    },
+    "fred": {
+      "noData": "Pas de données",
+      "sparkline": "{name} : les {count} dernières valeurs",
+      "form": {
+        "series": "Séries",
+        "seriesId": "ID de la série {number}",
+        "seriesLabel": "Libellé de la série {number}",
+        "labelPlaceholder": "Libellé (facultatif)",
+        "remove": "Retirer la série {number}",
+        "add": "Ajouter une série",
+        "seriesHint": "L'ID tel qu'il figure sur fred.stlouisfed.org, comme DGS10 ou VIXCLS. Quatre au maximum.",
+        "points": "Mini-graphique",
+        "pointsOption": "Les {count} dernières valeurs"
+      }
+    },
+    "action": {
+      "notConfigured": "Choisissez une intégration et une action.",
+      "confirm": "Exécuter « {label} » maintenant ?",
+      "form": {
+        "action": "Action",
+        "pick": "Choisir une action",
+        "actionHint": "Elle doit appartenir à l'intégration choisie pour ce widget.",
+        "label": "Texte du bouton (facultatif)"
+      }
+    }
+  },
+  "personal": {
+    "service": {
+      "title": "Vérifications et extras",
+      "checkType": "Vérification",
+      "checkTypes": {
+        "http": "Requête HTTP (par défaut)",
+        "tcp": "Port TCP",
+        "dns": "Requête DNS"
+      },
+      "target": "Cible",
+      "targetTcpHint": "Hôte et port. En ligne si le port accepte la connexion.",
+      "targetDnsHint": "Un nom, un @ et le serveur DNS à interroger. En ligne s'il répond avec une adresse.",
+      "codes": "Codes d'état comptant comme en ligne",
+      "codesHint": "Par exemple 200-399,401. Vide équivaut à 200 à 399.",
+      "interval": "Secondes entre les vérifications",
+      "intervalHint": "0 suit le serveur. Sinon de 30 à 86400 (1800 correspond à toutes les demi-heures). Jamais plus souvent que l'intervalle du serveur.",
+      "saveCheck": "Enregistrer la vérification",
+      "save": "Enregistrer",
+      "saved": "Enregistré.",
+      "failed": "Cela n'a pas fonctionné.",
+      "maintenance": "Maintenance",
+      "maintenanceOff": "Les vérifications suivent leur cours. Une pause arrête les vérifications périodiques, et donc les alertes.",
+      "maintenanceUntil": "En pause jusqu'à {time}.",
+      "maintenanceEnd": "Terminer maintenant",
+      "minutes": "{count} min",
+      "hours": "{count} h",
+      "certificate": "Certificat",
+      "certDays": "{count, plural, one {Expire dans # jour} other {Expire dans # jours}}",
+      "certExpired": "Il a expiré.",
+      "tags": "Étiquettes",
+      "tagsHint": "Séparées par des espaces. À retrouver dans la recherche avec #étiquette.",
+      "repo": "Dépôt GitHub de l'application",
+      "repoHint": "Sous la forme propriétaire/nom. Une nouvelle version apparaît comme une marque sur la tuile. Vide pour arrêter.",
+      "latestVersion": "Dernière version : {version}",
+      "markSeen": "Marquer comme vue"
+    },
+    "badges": {
+      "maintenance": "En maintenance : vérifications en pause",
+      "certExpiring": "{count, plural, one {Le certificat expire dans # jour} other {Le certificat expire dans # jours}}",
+      "certExpired": "Le certificat a expiré",
+      "update": "Nouvelle version : {version}"
+    },
+    "actions": {
+      "running": "En cours…",
+      "confirm": "Exécuter",
+      "failed": "L'action a échoué."
+    },
+    "groups": {
+      "parent": "Dans le groupe",
+      "noParent": "Aucun (niveau supérieur)",
+      "parentHint": "Affiché en retrait sous ce groupe dans la vue par sections. Enregistré immédiatement.",
+      "parentHasChildren": "Ce groupe contient des groupes : il ne peut pas aller dans un autre."
+    },
+    "guest": {
+      "enter": "Entrer en tant qu'invité",
+      "entering": "Entrée…",
+      "hint": "Lecture seule, sans mot de passe, car vous êtes sur le réseau domestique.",
+      "failed": "L'accès invité n'a pas fonctionné."
     }
   }
 }

@@ -10,6 +10,7 @@ import { ThemedInput } from '@/components/ui/ThemedInput'
 import { useHoverStyle, hoverStyles } from '@/hooks/useHoverStyle'
 import { api } from '@/lib/api'
 import { clearApiCache } from '@/lib/pwa'
+import GuestAccess from '@/components/personal/GuestAccess'
 import type { OAuthProvider } from '@/types'
 
 function LoginForm() {
@@ -188,6 +189,9 @@ function LoginForm() {
           {error}
         </div>
       )}
+
+      {/* Personal fork: a read-only session for browsers on the home network */}
+      <GuestAccess />
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>

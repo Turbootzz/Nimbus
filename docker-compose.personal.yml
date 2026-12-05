@@ -39,6 +39,14 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-https://nimbus-beta.home.arpa}
       # Days a "Remember me" login lasts (1 to 365)
       REMEMBER_ME_DAYS: ${REMEMBER_ME_DAYS:-365}
+      # Read-only access without a password from the home network
+      # (docs/PERSONAL.md). Off while LAN_GUEST_EMAIL is empty.
+      LAN_GUEST_EMAIL: ${LAN_GUEST_EMAIL:-}
+      LAN_GUEST_NETWORKS: ${LAN_GUEST_NETWORKS:-192.168.1.0/24,192.168.50.0/24}
+      # The Tailscale subnet router: what comes through it is not "at home"
+      LAN_GUEST_EXCLUDE: ${LAN_GUEST_EXCLUDE:-192.168.1.25}
+      # Caddy: the only one whose X-Forwarded-For is believed
+      LAN_GUEST_PROXIES: ${LAN_GUEST_PROXIES:-192.168.1.22}
     volumes:
       - uploads_data:/app/backend/uploads
       # The host's CA bundle, so integrations can verify certificates of the

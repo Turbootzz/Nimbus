@@ -14,6 +14,7 @@ import {
 } from '@heroicons/react/24/outline'
 import type { Group } from '@/types'
 import { GROUP_DROP_PREFIX, type TileSection } from '@/lib/tiles'
+import { nestGroups, usePersonalData } from '@/lib/personal'
 
 const STORAGE_KEY = 'nimbus-collapsed-sections'
 
@@ -57,6 +58,13 @@ export default function GroupSections({
 }: GroupSectionsProps) {
   const t = useTranslations('dashboard.groups')
   const [collapsed, setCollapsed] = useState(readCollapsed)
+  // Personal fork: a group can sit under another group (docs/PERSONAL.md)
+  const { groupParents } = usePersonalData()
+  const byId = new Map(sections.map((section) => [section.group.id, section]))
+  const nested = nestGroups(
+    sections.map((section) => section.group),
+    groupParents
+  )
 
   const toggle = (groupId: string) => {
     const next = collapsed.includes(groupId)
@@ -68,23 +76,31 @@ export default function GroupSections({
 
   return (
     <div>
-      {sections.map((section, index) => (
-        <GroupSection
-          key={section.group.id}
-          section={section}
-          collapsed={collapsed.includes(section.group.id)}
-          onToggle={() => toggle(section.group.id)}
-          isEditMode={isEditMode}
-          isDraggingTile={isDraggingTile}
-          isFirst={index === 0}
-          isLast={index === sections.length - 1}
-          onEditGroup={onEditGroup}
-          onDeleteGroup={onDeleteGroup}
-          onMoveGroup={onMoveGroup}
-        >
-          {children(section)}
-        </GroupSection>
-      ))}
+      {nested.map(({ group, parentId }) => {
+        const section = byId.get(group.id)!
+        // The position among all groups decides what "up" and "down" can do
+        const index = sections.indexOf(section)
+        // A collapsed parent hides the groups inside it
+        if (parentId && collapsed.includes(parentId)) return null
+        return (
+          <GroupSection
+            key={section.group.id}
+            section={section}
+            nested={parentId !== null}
+            collapsed={collapsed.includes(section.group.id)}
+            onToggle={() => toggle(section.group.id)}
+            isEditMode={isEditMode}
+            isDraggingTile={isDraggingTile}
+            isFirst={index === 0}
+            isLast={index === sections.length - 1}
+            onEditGroup={onEditGroup}
+            onDeleteGroup={onDeleteGroup}
+            onMoveGroup={onMoveGroup}
+          >
+            {children(section)}
+          </GroupSection>
+        )
+      })}
 
       {isEditMode && (
         <button
@@ -105,6 +121,8 @@ interface GroupSectionProps extends Omit<
   'sections' | 'onCreateGroup' | 'children'
 > {
   section: TileSection
+  // Inside another group: shown indented
+  nested: boolean
   collapsed: boolean
   onToggle: () => void
   isFirst: boolean
@@ -114,6 +132,7 @@ interface GroupSectionProps extends Omit<
 
 function GroupSection({
   section: { group, tiles },
+  nested,
   collapsed,
   onToggle,
   isEditMode,
@@ -138,7 +157,7 @@ function GroupSection({
     <section
       ref={setNodeRef}
       aria-label={group.name}
-      className={`mb-6 rounded-lg ${isDraggingTile && isOver ? 'ring-primary ring-2' : ''}`}
+      className={`mb-6 rounded-lg ${nested ? 'border-card-border ml-4 border-l pl-3 sm:ml-6' : ''} ${isDraggingTile && isOver ? 'ring-primary ring-2' : ''}`}
     >
       <div className="mb-2 flex items-center gap-1">
         <h2 className="min-w-0">

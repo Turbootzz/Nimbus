@@ -55,6 +55,8 @@ type checkResult struct {
 	status       string
 	responseTime *int
 	errorMessage *string
+	// certExpiresAt is when the certificate of an HTTPS check ends (personal fork)
+	certExpiresAt *time.Time
 }
 
 // StatusPublisher is told about every health check result, so open
@@ -70,6 +72,8 @@ type HealthCheckService struct {
 	notificationService *NotificationService
 	httpClient          *http.Client
 	publisher           StatusPublisher
+	// checks holds per-service check settings (personal fork); nil turns them off
+	checks ServiceCheckStore
 }
 
 // SetStatusPublisher sets where health check results are pushed
@@ -278,6 +282,12 @@ func NewHealthCheckService(serviceRepo repository.ServiceRepositoryInterface, st
 
 // performCheck executes a single HTTP health check without side effects
 func (h *HealthCheckService) performCheck(ctx context.Context, service *models.Service) checkResult {
+	// Personal fork: a service may have a TCP or DNS check and its own status codes
+	settings := h.checkSettings(ctx, service.ID)
+	if result, handled := h.performOwnCheck(ctx, settings); handled {
+		return result
+	}
+
 	start := time.Now()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, service.URL, nil)
@@ -298,12 +308,13 @@ func (h *HealthCheckService) performCheck(ctx context.Context, service *models.S
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxDrainBytes)) // Drain body (capped) to enable connection reuse
 
-	if resp.StatusCode >= 200 && resp.StatusCode < 400 {
-		return checkResult{status: models.StatusOnline, responseTime: &responseTime}
+	certExpiresAt := peerCertExpiry(resp)
+	if statusAccepted(settings, resp.StatusCode) {
+		return checkResult{status: models.StatusOnline, responseTime: &responseTime, certExpiresAt: certExpiresAt}
 	}
 
 	errorMsg := fmt.Sprintf("HTTP %d", resp.StatusCode)
-	return checkResult{status: models.StatusOffline, responseTime: &responseTime, errorMessage: &errorMsg}
+	return checkResult{status: models.StatusOffline, responseTime: &responseTime, errorMessage: &errorMsg, certExpiresAt: certExpiresAt}
 }
 
 // CheckService performs a single health check on a service and updates its status
@@ -313,6 +324,7 @@ func (h *HealthCheckService) CheckService(ctx context.Context, service *models.S
 	}
 
 	result := h.performCheck(ctx, service)
+	h.markChecked(service.ID, result)
 	if err := h.updateStatus(ctx, service.ID, result.status, result.responseTime, result.errorMessage); err != nil {
 		return err
 	}

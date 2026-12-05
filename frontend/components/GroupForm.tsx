@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 import { Toggle } from '@/components/ui/Toggle'
 import { useModalLayer } from '@/hooks/useModalLayer'
 import type { Group, GroupCreateRequest, GroupUpdateRequest, TileStyle } from '@/types'
+import GroupParentField from '@/components/personal/GroupParentField'
 
 interface GroupFormProps {
   group?: Group | null // If provided, edit mode; otherwise create mode
@@ -274,6 +275,9 @@ export default function GroupForm({ group, onSubmit, onClose, isLoading = false 
               disabled={isLoading}
             />
           </div>
+
+          {/* Personal fork: the group this one sits under */}
+          {group && <GroupParentField group={group} />}
 
           {/* Actions */}
           <div className="flex justify-end gap-2">

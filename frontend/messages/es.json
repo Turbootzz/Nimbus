@@ -1322,6 +1322,14 @@
       "iframe": {
         "name": "Página web",
         "description": "Muestra una página web dentro de un mosaico"
+      },
+      "fred": {
+        "name": "Series de FRED",
+        "description": "Series económicas de FRED con su último valor y una minigráfica"
+      },
+      "action": {
+        "name": "Botón de acción",
+        "description": "Ejecuta una acción de una integración: un webhook, un cambio de VM, una sincronización"
       }
     },
     "card": {
@@ -1489,6 +1497,91 @@
         "location": "Nombre en el mosaico",
         "units": "Unidades"
       }
+    },
+    "fred": {
+      "noData": "Sin datos",
+      "sparkline": "{name}: los últimos {count} valores",
+      "form": {
+        "series": "Series",
+        "seriesId": "ID de la serie {number}",
+        "seriesLabel": "Etiqueta de la serie {number}",
+        "labelPlaceholder": "Etiqueta (opcional)",
+        "remove": "Quitar la serie {number}",
+        "add": "Añadir una serie",
+        "seriesHint": "El ID tal como aparece en fred.stlouisfed.org, como DGS10 o VIXCLS. Cuatro como máximo.",
+        "points": "Minigráfica",
+        "pointsOption": "Los últimos {count} valores"
+      }
+    },
+    "action": {
+      "notConfigured": "Elige una integración y una acción.",
+      "confirm": "¿Ejecutar «{label}» ahora?",
+      "form": {
+        "action": "Acción",
+        "pick": "Elige una acción",
+        "actionHint": "Tiene que ser una de la integración elegida para este widget.",
+        "label": "Texto del botón (opcional)"
+      }
+    }
+  },
+  "personal": {
+    "service": {
+      "title": "Comprobaciones y extras",
+      "checkType": "Comprobación",
+      "checkTypes": {
+        "http": "Petición HTTP (por defecto)",
+        "tcp": "Puerto TCP",
+        "dns": "Consulta DNS"
+      },
+      "target": "Destino",
+      "targetTcpHint": "Equipo y puerto. En línea si el puerto acepta la conexión.",
+      "targetDnsHint": "Un nombre, una @ y el servidor DNS al que preguntar. En línea si responde con una dirección.",
+      "codes": "Códigos de estado que cuentan como en línea",
+      "codesHint": "Por ejemplo 200-399,401. Vacío equivale a 200 a 399.",
+      "interval": "Segundos entre comprobaciones",
+      "intervalHint": "0 sigue al servidor. Si no, de 30 a 86400 (1800 es cada media hora). Nunca más a menudo que el intervalo del propio servidor.",
+      "saveCheck": "Guardar comprobación",
+      "save": "Guardar",
+      "saved": "Guardado.",
+      "failed": "No se ha podido hacer.",
+      "maintenance": "Mantenimiento",
+      "maintenanceOff": "Las comprobaciones siguen su curso. Una pausa detiene las comprobaciones periódicas y, con ellas, los avisos.",
+      "maintenanceUntil": "En pausa hasta {time}.",
+      "maintenanceEnd": "Terminar ya",
+      "minutes": "{count} min",
+      "hours": "{count} h",
+      "certificate": "Certificado",
+      "certDays": "{count, plural, one {Caduca en # día} other {Caduca en # días}}",
+      "certExpired": "Ha caducado.",
+      "tags": "Etiquetas",
+      "tagsHint": "Separadas por espacios. Se buscan con #etiqueta.",
+      "repo": "Repositorio de GitHub de la aplicación",
+      "repoHint": "Como propietario/nombre. Una versión nueva aparece como marca en la tarjeta. Vacío para dejar de seguirlo.",
+      "latestVersion": "Última versión: {version}",
+      "markSeen": "Marcar como vista"
+    },
+    "badges": {
+      "maintenance": "En mantenimiento: comprobaciones en pausa",
+      "certExpiring": "{count, plural, one {El certificado caduca en # día} other {El certificado caduca en # días}}",
+      "certExpired": "El certificado ha caducado",
+      "update": "Versión nueva: {version}"
+    },
+    "actions": {
+      "running": "En curso…",
+      "confirm": "Ejecutar",
+      "failed": "La acción ha fallado."
+    },
+    "groups": {
+      "parent": "Dentro del grupo",
+      "noParent": "Ninguno (nivel superior)",
+      "parentHint": "Se muestra sangrado bajo ese grupo en la vista de secciones. Se guarda al momento.",
+      "parentHasChildren": "Este grupo tiene grupos dentro, así que no puede ir dentro de otro."
+    },
+    "guest": {
+      "enter": "Entrar como invitado",
+      "entering": "Entrando…",
+      "hint": "Solo lectura y sin contraseña, porque estás en la red de casa.",
+      "failed": "El acceso de invitado no ha funcionado."
     }
   }
 }

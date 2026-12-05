@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react'
 import {
+  BoltIcon,
   BookmarkIcon,
   CalendarDaysIcon,
+  ChartBarIcon,
   ClockIcon,
   CloudIcon,
   CodeBracketIcon,
@@ -12,6 +14,7 @@ import {
   RssIcon,
 } from '@heroicons/react/24/outline'
 import type {
+  ActionWidgetConfig,
   BookmarksWidgetConfig,
   CalendarWidgetConfig,
   CardSize,
@@ -19,6 +22,7 @@ import type {
   CustomApiWidgetConfig,
   DockerContainersWidgetConfig,
   EmbedWidgetConfig,
+  FredWidgetConfig,
   NoteWidgetConfig,
   RssWidgetConfig,
   Snapshot,
@@ -37,6 +41,8 @@ import RssWidget from '@/components/widgets/renderers/RssWidget'
 import SystemStatsWidget from '@/components/widgets/renderers/SystemStatsWidget'
 import DockerContainersWidget from '@/components/widgets/renderers/DockerContainersWidget'
 import CalendarWidget from '@/components/widgets/renderers/CalendarWidget'
+import FredWidget from '@/components/widgets/renderers/FredWidget'
+import ActionWidget from '@/components/widgets/renderers/ActionWidget'
 import ClockForm from '@/components/widgets/forms/ClockForm'
 import NoteForm from '@/components/widgets/forms/NoteForm'
 import BookmarksForm from '@/components/widgets/forms/BookmarksForm'
@@ -47,6 +53,8 @@ import RssForm from '@/components/widgets/forms/RssForm'
 import SystemStatsForm from '@/components/widgets/forms/SystemStatsForm'
 import DockerContainersForm from '@/components/widgets/forms/DockerContainersForm'
 import CalendarForm from '@/components/widgets/forms/CalendarForm'
+import FredForm from '@/components/widgets/forms/FredForm'
+import ActionForm from '@/components/widgets/forms/ActionForm'
 
 export interface WidgetRendererProps<C> {
   widget: Widget
@@ -79,6 +87,8 @@ export type WidgetType =
   | 'docker_containers'
   | 'calendar'
   | 'iframe'
+  | 'fred'
+  | 'action'
 
 // Frontend half of a widget type. Sizes, category and integration needs
 // come from the backend (GET /widgets/types).
@@ -178,6 +188,22 @@ const definitions: WidgetDefinition[] = [
     defaultConfig: { url: '' },
     Renderer: EmbedWidget,
     ConfigForm: EmbedForm,
+  }),
+  // Personal fork (docs/PERSONAL.md)
+  defineWidget<FredWidgetConfig>({
+    type: 'fred',
+    icon: ChartBarIcon,
+    polled: true,
+    defaultConfig: { series: [{ id: 'DGS10', label: '' }], points: 90 },
+    Renderer: FredWidget,
+    ConfigForm: FredForm,
+  }),
+  defineWidget<ActionWidgetConfig>({
+    type: 'action',
+    icon: BoltIcon,
+    defaultConfig: { action: '', label: '' },
+    Renderer: ActionWidget,
+    ConfigForm: ActionForm,
   }),
 ]
 

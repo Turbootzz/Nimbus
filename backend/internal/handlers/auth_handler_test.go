@@ -117,6 +117,68 @@ func parseTokenExpiration(t *testing.T, tokenString string) time.Time {
 	return time.Unix(int64(exp), 0)
 }
 
+// REMEMBER_ME_DAYS sets how long a "remember me" login lasts, for the cookie
+// and the token alike
+func TestAuthHandler_Login_RememberMeDays(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret-for-jwt-token-generation-minimum-32-chars")
+	t.Setenv("COOKIE_SECURE", "false")
+	t.Setenv("REMEMBER_ME_DAYS", "365")
+
+	db := setupAuthTestDB(t)
+	defer db.Close()
+
+	authService := services.NewAuthService()
+	handler := NewAuthHandler(repository.NewUserRepository(db), authService, repository.NewSettingsRepository(db), repository.NewPreferencesRepository(db))
+
+	password := "TestPassword123!"
+	hashedPassword, err := authService.HashPassword(password)
+	if err != nil {
+		t.Fatalf("Failed to hash password: %v", err)
+	}
+	createUserDirectly(t, db, &models.User{
+		ID:        "user-year",
+		Email:     "year@example.com",
+		Name:      "Year User",
+		Password:  &hashedPassword,
+		Role:      "user",
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	})
+
+	app := fiber.New()
+	app.Post("/login", handler.Login)
+
+	bodyJSON, _ := json.Marshal(models.LoginRequest{Email: "year@example.com", Password: password, RememberMe: true})
+	req := httptest.NewRequest(http.MethodPost, "/login", bytes.NewReader(bodyJSON))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req, -1)
+	if err != nil {
+		t.Fatalf("Failed to execute request: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("Expected status %d, got %d", http.StatusOK, resp.StatusCode)
+	}
+
+	year := 365 * 24 * time.Hour
+	var authCookie *http.Cookie
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == "auth_token" {
+			authCookie = cookie
+		}
+	}
+	if authCookie == nil {
+		t.Fatal("auth_token cookie not found")
+	}
+	if authCookie.MaxAge != int(year.Seconds()) {
+		t.Errorf("Cookie MaxAge = %d, want %d", authCookie.MaxAge, int(year.Seconds()))
+	}
+
+	diff := parseTokenExpiration(t, authCookie.Value).Sub(time.Now().Add(year))
+	if diff > 5*time.Second || diff < -5*time.Second {
+		t.Errorf("Token expires %v away from a year from now", diff)
+	}
+}
+
 func TestAuthHandler_Login_RememberMe(t *testing.T) {
 	// Set JWT secret
 	os.Setenv("JWT_SECRET", "test-secret-for-jwt-token-generation-minimum-32-chars")

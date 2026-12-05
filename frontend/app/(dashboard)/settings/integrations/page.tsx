@@ -11,6 +11,7 @@ import { canEdit } from '@/lib/config-file'
 import IntegrationForm from '@/components/integrations/IntegrationForm'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { INTEGRATION_PREFILL_KEY } from '@/types'
+import IntegrationActionButton from '@/components/personal/IntegrationActionButton'
 import type { DiscoveredIntegration, Integration } from '@/types'
 
 // readPrefill returns what the Discovered tray left in this tab, if anything
@@ -191,6 +192,24 @@ export default function IntegrationsPage() {
                 </p>
                 <p className="text-text-secondary truncate text-sm">{integration.base_url}</p>
                 <StatusBadge integration={integration} />
+                {/* Personal fork: what the kind can do on request */}
+                {!readOnly &&
+                  (kinds.find((k) => k.kind === integration.kind)?.actions ?? []).length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-start gap-2">
+                      {(kinds.find((k) => k.kind === integration.kind)?.actions ?? []).map(
+                        (action) => (
+                          <div key={action.key}>
+                            <IntegrationActionButton
+                              integrationId={integration.id}
+                              action={action.key}
+                              label={action.label}
+                              confirm={action.confirm}
+                            />
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
               </div>
               <div className="flex shrink-0 gap-2">
                 <button

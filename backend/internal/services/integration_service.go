@@ -48,6 +48,9 @@ type IntegrationService struct {
 	// states keeps each integration's session data (e.g. a login sid)
 	// between polls, keyed by integration ID
 	states sync.Map
+	// actionRunners run the actions of a kind in place of the kind itself
+	// (personal fork, see personal_actions.go), keyed by kind
+	actionRunners sync.Map
 }
 
 // NewIntegrationService builds the service. dockerSocket is the unix socket

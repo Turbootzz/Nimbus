@@ -23,6 +23,7 @@ import InstallAppMenuItem from '@/components/InstallAppMenuItem'
 import { useHoverStyle, hoverStyles } from '@/hooks/useHoverStyle'
 import { useConfigFile } from '@/hooks/useConfigFile'
 import { canEdit } from '@/lib/config-file'
+import { rememberSignOut } from '@/components/personal/GuestAccess'
 import type { User } from '@/types'
 
 interface UserMenuProps {
@@ -73,6 +74,7 @@ export default function UserMenu({ withNavigation = false }: UserMenuProps) {
   }, [])
 
   const handleSignOut = useCallback(() => {
+    rememberSignOut() // personal fork: no automatic guest session right after
     api.logout()
     router.push('/login')
   }, [router])

@@ -134,7 +134,8 @@ func (h *HealthMonitor) checkServicesConcurrently(ctx context.Context, services 
 			defer func() { <-sem }()
 
 			// Check the service
-			if err := h.healthCheckService.CheckService(ctx, svc); err != nil {
+			// IfDue: a service may have its own interval or be in maintenance (personal fork)
+			if err := h.healthCheckService.CheckServiceIfDue(ctx, svc); err != nil {
 				fmt.Printf("Error checking service %s: %v\n", svc.Name, err)
 			}
 		}(service)

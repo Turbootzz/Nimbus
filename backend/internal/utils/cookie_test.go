@@ -3,6 +3,7 @@ package utils
 import (
 	"os"
 	"testing"
+	"time"
 )
 
 func TestGetCookieConfig_Defaults(t *testing.T) {
@@ -116,5 +117,26 @@ func TestClearAuthCookie(t *testing.T) {
 	}
 	if !cookie.Secure {
 		t.Error("Cookie Secure expected true, got false")
+	}
+}
+
+func TestRememberMeDuration(t *testing.T) {
+	day := 24 * time.Hour
+	cases := map[string]time.Duration{
+		"":    30 * day, // unset: the default
+		"7":   7 * day,
+		"365": 365 * day,
+		"1":   day,
+		"0":   30 * day, // below the range
+		"366": 30 * day, // above the range
+		"-5":  30 * day,
+		"abc": 30 * day,
+		"1.5": 30 * day,
+	}
+	for value, want := range cases {
+		t.Setenv("REMEMBER_ME_DAYS", value)
+		if got := RememberMeDuration(); got != want {
+			t.Errorf("REMEMBER_ME_DAYS=%q: got %v, want %v", value, got, want)
+		}
 	}
 }

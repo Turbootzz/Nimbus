@@ -114,6 +114,7 @@ CORS_ORIGINS=https://nimbus.example.com,https://www.nimbus.example.com
 |----------|---------|-------------|
 | `JWT_SECRET` | *required* | Secret for signing JWT tokens (min 32 chars) |
 | `JWT_EXPIRY` | `24h` | Token expiration (e.g., `24h`, `7d`, `30d`) |
+| `REMEMBER_ME_DAYS` | `30` | Days a login with **Remember me** lasts, `1` to `365`. Anything else falls back to 30 |
 | `BCRYPT_COST` | `10` | Password hashing cost (10-12 recommended) |
 | `API_TOKEN_RATE_LIMIT` | `600` | Requests per minute one [API token](#api-tokens) may make |
 
