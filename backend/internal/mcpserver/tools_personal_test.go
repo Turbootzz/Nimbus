@@ -19,7 +19,10 @@ type fakeWriter struct {
 func (f *fakeWriter) Create(_ context.Context, service *models.Service) error {
 	service.ID = "svc-new"
 	service.Status = models.StatusUnknown
-	f.created = append(f.created, service)
+	// A copy of what was asked for: the fake data hands out the same
+	// pointer on every read, and reads fill in dashboard defaults
+	asked := *service
+	f.created = append(f.created, &asked)
 	f.data.services[service.UserID] = append(f.data.services[service.UserID], service)
 	return nil
 }
