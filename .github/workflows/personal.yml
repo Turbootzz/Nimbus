@@ -79,6 +79,8 @@ jobs:
           JWT_SECRET: test-jwt-secret-key-for-ci-minimum-32-characters-required
           PORT: 8080
           CORS_ORIGINS: http://localhost:3000
+          # The fork's own tables and migrations are also tested on this PostgreSQL
+          NIMBUS_TEST_PERSONAL_DSN: postgres://nimbus:test_password@localhost:5432/nimbus_test?sslmode=disable
         run: go test -race ./...
 
       - name: Build

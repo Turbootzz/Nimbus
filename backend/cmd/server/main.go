@@ -468,6 +468,16 @@ func main() {
 	admin.Get("/settings/:key", settingsHandler.GetSetting)
 	admin.Put("/settings/:key", settingsHandler.UpdateSetting)
 
+	// Personal fork: its own routes and workers (personal.go)
+	stopPersonal := registerPersonal(personalDeps{
+		database:           database,
+		v1:                 v1,
+		serviceRepo:        serviceRepo,
+		healthCheckService: healthCheckService,
+		readServices:       middleware.AuthMiddleware(authService, userRepo, apiTokenRepo, models.ScopeReadServices),
+		lockDashboard:      lockDashboard,
+	})
+
 	// MCP endpoint for AI assistants. Not under /api: clients are configured
 	// with this URL. Needs an API token with the mcp scope.
 	app.All("/mcp", mcpserver.NewHandler(mcpserver.Deps{
@@ -567,6 +577,7 @@ func main() {
 	metricsCleanup.Stop()
 	dnsCleanup.Stop()
 	rateLimitCleanup.Stop()
+	stopPersonal()
 
 	// Shutdown Fiber app
 	if err := app.Shutdown(); err != nil {
