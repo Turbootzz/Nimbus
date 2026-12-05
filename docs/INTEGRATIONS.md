@@ -17,6 +17,7 @@ Add integrations under **Settings, Integrations**, then pick one under **Live nu
 | qBittorrent | downloading, download speed, seeding, upload speed | username and password, or none | |
 | Radarr | wanted, queued, movies | API key | Settings, General. Also feeds the calendar widget (releases). |
 | Sonarr | wanted, queued, series | API key | Settings, General. Also feeds the calendar widget (episodes). |
+| Technitium DNS | queries, blocked %, cached %, clients, over the last hour | API token | Administration, Sessions, Create Token, for a user that may only view the dashboard. The token is sent in the request body, never in the URL. |
 | Uptime Kuma | monitors up, down, and the share that is up or the 24 hour uptime | API key, or none | Reads `/metrics` or a public status page, see [Uptime Kuma](#uptime-kuma). Pending and maintenance monitors are not counted. |
 
 The URL is the address the Nimbus server uses to reach the app, including a sub path if the app runs behind a reverse proxy (for example `https://proxy.lan/sonarr`).
