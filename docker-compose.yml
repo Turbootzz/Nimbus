@@ -69,6 +69,8 @@ services:
       PROMETHEUS_API_KEY: ${PROMETHEUS_API_KEY:-}
       # Requests per minute one API token may make (default 600):
       API_TOKEN_RATE_LIMIT: ${API_TOKEN_RATE_LIMIT:-}
+      # Days a "Remember me" login lasts, 1 to 365 (default 30):
+      REMEMBER_ME_DAYS: ${REMEMBER_ME_DAYS:-}
       # Docker integration over the socket (mount it below too):
       # DOCKER_SOCKET: /var/run/docker.sock
       # Dashboard from a config file (mount its directory below too);
