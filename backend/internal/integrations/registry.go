@@ -66,6 +66,7 @@ func Kinds() []Meta {
 	for kind, i := range registry {
 		meta := i.Meta()
 		meta.Kind = kind
+		meta.Actions = ActionsOf(i)
 		metas = append(metas, meta)
 	}
 	sort.Slice(metas, func(a, b int) bool {

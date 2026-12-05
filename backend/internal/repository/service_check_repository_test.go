@@ -28,7 +28,37 @@ const personalTestSchema = `
 		cert_expires_at TIMESTAMP,
 		last_checked_at TIMESTAMP
 	);
+	CREATE TABLE service_tags (
+		service_id TEXT NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+		tag TEXT NOT NULL,
+		PRIMARY KEY (service_id, tag)
+	);
+	CREATE TABLE group_parents (
+		group_id TEXT PRIMARY KEY REFERENCES groups(id) ON DELETE CASCADE,
+		parent_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+		CHECK (group_id <> parent_id)
+	);
+	CREATE TABLE service_releases (
+		service_id TEXT PRIMARY KEY REFERENCES services(id) ON DELETE CASCADE,
+		repo TEXT NOT NULL,
+		latest_version TEXT NOT NULL DEFAULT '',
+		latest_url TEXT NOT NULL DEFAULT '',
+		seen_version TEXT NOT NULL DEFAULT '',
+		checked_at TIMESTAMP,
+		last_error TEXT NOT NULL DEFAULT ''
+	);
+	CREATE TABLE raindrop_links (
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		raindrop_id INTEGER NOT NULL,
+		url TEXT NOT NULL DEFAULT '',
+		service_id TEXT REFERENCES services(id) ON DELETE SET NULL,
+		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY (user_id, raindrop_id)
+	);
+	CREATE TABLE integrations (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL);
 	INSERT INTO users (id) VALUES ('user-1'), ('user-2');
+	INSERT INTO groups (id, user_id) VALUES ('g-1', 'user-1'), ('g-2', 'user-1'), ('g-3', 'user-2');
+	INSERT INTO integrations (id, user_id, kind) VALUES ('i-1', 'user-1', 'raindrop'), ('i-2', 'user-1', 'sonarr'), ('i-3', 'user-2', 'raindrop');
 	INSERT INTO services (id, user_id) VALUES ('s-1', 'user-1'), ('s-2', 'user-1'), ('s-3', 'user-2');
 `
 

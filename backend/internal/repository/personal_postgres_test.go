@@ -102,3 +102,80 @@ func TestPersonalPostgres_ServiceChecks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, check)
 }
+
+// The other 9xxxxx tables, with the statements SQLite reads differently:
+// upserts with CASE, parameters used twice, ORDER BY on a boolean
+func TestPersonalPostgres_TagsParentsReleasesRaindrop(t *testing.T) {
+	database, userID, services := personalPostgres(t)
+	ctx := context.Background()
+
+	tags := NewServiceTagRepository(database)
+	require.NoError(t, tags.Set(ctx, services[0], []string{"ia", "seguridad"}))
+	require.NoError(t, tags.Set(ctx, services[0], []string{"osint"}))
+	byService, err := tags.ListByUserID(ctx, userID)
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{services[0]: {"osint"}}, byService)
+
+	var boardID string
+	require.NoError(t, database.QueryRow(`SELECT id FROM boards WHERE user_id = $1`, userID).Scan(&boardID))
+	var groups []string
+	for _, name := range []string{"Seguridad", "OSINT"} {
+		var id string
+		require.NoError(t, database.QueryRow(
+			`INSERT INTO groups (user_id, board_id, name, position) VALUES ($1, $2, $3, 1) RETURNING id`, userID, boardID, name).Scan(&id))
+		groups = append(groups, id)
+	}
+	parents := NewGroupParentRepository(database)
+	require.NoError(t, parents.Set(ctx, groups[1], groups[0]))
+	require.NoError(t, parents.Set(ctx, groups[1], groups[0]), "setting it again is fine")
+	assert.Error(t, parents.Set(ctx, groups[0], groups[0]))
+	byGroup, err := parents.ListByUserID(ctx, userID)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{groups[1]: groups[0]}, byGroup)
+	require.NoError(t, parents.Set(ctx, groups[1], ""))
+
+	releases := NewServiceReleaseRepository(database)
+	now := time.Now().UTC().Truncate(time.Second)
+	require.NoError(t, releases.SetRepo(ctx, services[0], "Kareadita/Kavita"))
+	require.NoError(t, releases.SetRepo(ctx, services[1], "caddyserver/caddy"))
+	require.NoError(t, releases.SaveCheck(ctx, services[0], "v0.8.0", "https://example.com/v0.8.0", "", now))
+	require.NoError(t, releases.SaveCheck(ctx, services[0], "v0.9.0", "https://example.com/v0.9.0", "", now))
+	require.NoError(t, releases.SaveCheck(ctx, services[0], "", "", "failed", now))
+	release, err := releases.Get(ctx, services[0])
+	require.NoError(t, err)
+	assert.Equal(t, "v0.9.0", release.LatestVersion)
+	assert.Equal(t, "v0.8.0", release.SeenVersion)
+	assert.True(t, release.UpdateAvailable)
+	assert.Equal(t, "failed", release.LastError)
+	due, err := releases.ListDue(ctx, now.Add(time.Hour), 10)
+	require.NoError(t, err)
+	var dueIDs []string
+	for _, d := range due {
+		if d.ServiceID == services[0] || d.ServiceID == services[1] {
+			dueIDs = append(dueIDs, d.ServiceID)
+		}
+	}
+	assert.Equal(t, []string{services[1], services[0]}, dueIDs, "the never checked first")
+	require.NoError(t, releases.MarkSeen(ctx, services[0]))
+	require.NoError(t, releases.SetRepo(ctx, services[0], "getwud/wud"))
+	release, err = releases.Get(ctx, services[0])
+	require.NoError(t, err)
+	assert.Empty(t, release.LatestVersion)
+	assert.Nil(t, release.CheckedAt)
+	list, err := releases.ListByUserID(ctx, userID)
+	require.NoError(t, err)
+	assert.Len(t, list, 2)
+	require.NoError(t, releases.SetRepo(ctx, services[0], ""))
+
+	links := NewRaindropLinkRepository(database)
+	require.NoError(t, links.Link(ctx, userID, 9000000001, "https://example.com/a", &services[1]))
+	require.NoError(t, links.Link(ctx, userID, 9000000002, "https://example.com/b", nil))
+	require.NoError(t, links.Link(ctx, userID, 9000000002, "https://example.com/b", &services[1]))
+	_, err = database.Exec(`DELETE FROM services WHERE id = $1`, services[1])
+	require.NoError(t, err)
+	handled, err := links.Handled(ctx, userID)
+	require.NoError(t, err)
+	assert.Equal(t, map[int64]bool{9000000001: true, 9000000002: true}, handled)
+	_, err = links.Integrations(ctx)
+	require.NoError(t, err)
+}

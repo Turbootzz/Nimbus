@@ -474,8 +474,15 @@ func main() {
 		Database:           database,
 		V1:                 v1,
 		ServiceRepo:        serviceRepo,
+		GroupRepo:          groupRepo,
+		UserRepo:           userRepo,
 		HealthCheckService: healthCheckService,
+		IntegrationService: integrationService,
+		AuthService:        authService,
+		BoardService:       boardService,
 		ReadServices:       middleware.AuthMiddleware(authService, userRepo, apiTokenRepo, models.ScopeReadServices),
+		SessionAuth:        sessionAuth,
+		SessionOnly:        sessionOnly,
 		LockDashboard:      lockDashboard,
 	})
 
@@ -490,6 +497,7 @@ func main() {
 		Integrations: integrationService,
 		Health:       healthCheckService,
 		Boards:       boardReader,
+		Writer:       serviceRepo, // personal fork: add_service and move_service
 		Users:        userRepo,
 		Tokens:       apiTokenRepo,
 	}))

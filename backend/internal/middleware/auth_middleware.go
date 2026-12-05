@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
 	"github.com/nimbus/backend/internal/utils"
@@ -88,6 +89,13 @@ func AuthMiddleware(authService *services.AuthService, userRepo *repository.User
 			c.Context().Logger().Printf("Auth middleware DB error: %v", err)
 			return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
 				"error": "Authentication service unavailable",
+			})
+		}
+
+		// Personal fork: the session of a LAN guest can read, nothing else
+		if role, _ := (*claims)["role"].(string); role == models.SessionRoleGuest && !isSafeMethod(c.Method()) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"error": "A guest session is read-only. Sign in to change things.",
 			})
 		}
 

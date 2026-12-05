@@ -84,6 +84,9 @@ type Deps struct {
 	Integrations IntegrationStore
 	Health       HealthChecker
 	Boards       BoardStore
+	// Writer turns on the tools that change services (personal fork,
+	// tools_personal.go); nil leaves them out
+	Writer ServiceWriter
 
 	// For token authentication on the HTTP endpoint
 	Users  *repository.UserRepository
