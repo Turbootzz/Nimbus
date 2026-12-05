@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"log"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -19,10 +20,11 @@ import (
 type ServiceTagHandler struct {
 	tags     *repository.ServiceTagRepository
 	services repository.ServiceRepositoryInterface
+	scope    *BoardScope
 }
 
-func NewServiceTagHandler(tags *repository.ServiceTagRepository, services repository.ServiceRepositoryInterface) *ServiceTagHandler {
-	return &ServiceTagHandler{tags: tags, services: services}
+func NewServiceTagHandler(tags *repository.ServiceTagRepository, services repository.ServiceRepositoryInterface, scope *BoardScope) *ServiceTagHandler {
+	return &ServiceTagHandler{tags: tags, services: services, scope: scope}
 }
 
 // List returns the tags of the caller's services, by service ID
@@ -31,9 +33,18 @@ func (h *ServiceTagHandler) List(c *fiber.Ctx) error {
 	if err != nil {
 		return jsonError(c, err)
 	}
-	tags, err := h.tags.ListByUserID(c.Context(), userID)
+	scope, err := h.scope.of(c, userID)
+	if err != nil {
+		return serviceError(c, err, "retrieve tags", boardNotFound)
+	}
+	tags, err := h.tags.ListByUserID(c.Context(), scope.OwnerID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to retrieve tags"})
+	}
+	for serviceID := range tags {
+		if !scope.has(serviceID) {
+			delete(tags, serviceID)
+		}
 	}
 	return c.JSON(tags)
 }
@@ -64,10 +75,11 @@ func (h *ServiceTagHandler) Set(c *fiber.Ctx) error {
 type GroupParentHandler struct {
 	parents *repository.GroupParentRepository
 	groups  *repository.GroupRepository
+	scope   *BoardScope
 }
 
-func NewGroupParentHandler(parents *repository.GroupParentRepository, groups *repository.GroupRepository) *GroupParentHandler {
-	return &GroupParentHandler{parents: parents, groups: groups}
+func NewGroupParentHandler(parents *repository.GroupParentRepository, groups *repository.GroupRepository, scope *BoardScope) *GroupParentHandler {
+	return &GroupParentHandler{parents: parents, groups: groups, scope: scope}
 }
 
 // List returns the parent of each of the caller's groups that has one
@@ -76,9 +88,18 @@ func (h *GroupParentHandler) List(c *fiber.Ctx) error {
 	if err != nil {
 		return jsonError(c, err)
 	}
-	parents, err := h.parents.ListByUserID(c.Context(), userID)
+	scope, err := h.scope.of(c, userID)
+	if err != nil {
+		return serviceError(c, err, "retrieve group parents", boardNotFound)
+	}
+	parents, err := h.parents.ListByUserID(c.Context(), scope.OwnerID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to retrieve group parents"})
+	}
+	for groupID := range parents {
+		if !scope.has(groupID) {
+			delete(parents, groupID)
+		}
 	}
 	return c.JSON(parents)
 }
@@ -144,10 +165,11 @@ type ServiceReleaseHandler struct {
 	releases *repository.ServiceReleaseRepository
 	services repository.ServiceRepositoryInterface
 	checker  *services.ReleaseChecker
+	scope    *BoardScope
 }
 
-func NewServiceReleaseHandler(releases *repository.ServiceReleaseRepository, serviceRepo repository.ServiceRepositoryInterface, checker *services.ReleaseChecker) *ServiceReleaseHandler {
-	return &ServiceReleaseHandler{releases: releases, services: serviceRepo, checker: checker}
+func NewServiceReleaseHandler(releases *repository.ServiceReleaseRepository, serviceRepo repository.ServiceRepositoryInterface, checker *services.ReleaseChecker, scope *BoardScope) *ServiceReleaseHandler {
+	return &ServiceReleaseHandler{releases: releases, services: serviceRepo, checker: checker, scope: scope}
 }
 
 // List returns the releases of the caller's services that track a repository
@@ -156,9 +178,24 @@ func (h *ServiceReleaseHandler) List(c *fiber.Ctx) error {
 	if err != nil {
 		return jsonError(c, err)
 	}
-	releases, err := h.releases.ListByUserID(c.Context(), userID)
+	scope, err := h.scope.of(c, userID)
+	if err != nil {
+		return serviceError(c, err, "retrieve releases", boardNotFound)
+	}
+	all, err := h.releases.ListByUserID(c.Context(), scope.OwnerID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to retrieve releases"})
+	}
+	releases := make([]models.ServiceRelease, 0, len(all))
+	for _, release := range all {
+		if !scope.has(release.ServiceID) {
+			continue
+		}
+		if scope.Viewer {
+			// Why a lookup failed is the owner's to read
+			release.LastError = ""
+		}
+		releases = append(releases, release)
 	}
 	return c.JSON(releases)
 }
@@ -265,6 +302,14 @@ func (h *LANGuestHandler) Status(c *fiber.Ctx) error {
 // Login starts a guest session for a browser on the home network. The
 // answer names the page to open: the first board shared with everyone.
 func (h *LANGuestHandler) Login(c *fiber.Ctx) error {
+	// Only the login page may ask. This request needs no secret, so another
+	// site could otherwise make a browser at home send it (a form, a no-cors
+	// fetch) and swap the session it had for a guest one. Neither of those
+	// can send JSON.
+	if !strings.HasPrefix(strings.ToLower(c.Get(fiber.HeaderContentType)), fiber.MIMEApplicationJSON) ||
+		strings.EqualFold(c.Get("Sec-Fetch-Site"), "cross-site") {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Guest access is only started from the login page"})
+	}
 	if !h.allowed(c) {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Guest access is not available from here"})
 	}

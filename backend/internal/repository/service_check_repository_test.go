@@ -85,7 +85,7 @@ func TestServiceCheckRepository(t *testing.T) {
 	// A check creates the row
 	checkedAt := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	certEnd := checkedAt.Add(60 * 24 * time.Hour)
-	require.NoError(t, repo.MarkChecked(ctx, "s-1", checkedAt, &certEnd))
+	require.NoError(t, repo.MarkChecked(ctx, "s-1", checkedAt, &certEnd, false))
 	check, err = repo.Get(ctx, "s-1")
 	require.NoError(t, err)
 	require.NotNil(t, check)
@@ -97,14 +97,22 @@ func TestServiceCheckRepository(t *testing.T) {
 	// Settings keep what the checks recorded, and the other way round
 	require.NoError(t, repo.SaveSettings(ctx, "s-1", models.ServiceCheckRequest{CheckType: "tcp", CheckTarget: "nas.lan:22", IntervalSeconds: 600}))
 	later := checkedAt.Add(time.Hour)
-	require.NoError(t, repo.MarkChecked(ctx, "s-1", later, nil))
+	// A failed check that saw no certificate keeps the recorded one
+	require.NoError(t, repo.MarkChecked(ctx, "s-1", checkedAt.Add(time.Minute), nil, true))
+	check, err = repo.Get(ctx, "s-1")
+	require.NoError(t, err)
+	assert.True(t, check.LastCheckedAt.Equal(checkedAt.Add(time.Minute)))
+	require.NotNil(t, check.CertExpiresAt)
+	assert.True(t, check.CertExpiresAt.Equal(certEnd))
+
+	require.NoError(t, repo.MarkChecked(ctx, "s-1", later, nil, false))
 	check, err = repo.Get(ctx, "s-1")
 	require.NoError(t, err)
 	assert.Equal(t, "tcp", check.CheckType)
 	assert.Equal(t, "nas.lan:22", check.CheckTarget)
 	assert.Equal(t, 600, check.IntervalSeconds)
 	assert.True(t, check.LastCheckedAt.Equal(later))
-	assert.Nil(t, check.CertExpiresAt, "a check without a certificate clears the old one")
+	assert.Nil(t, check.CertExpiresAt, "a check that worked without a certificate clears the old one")
 
 	// Maintenance of one service
 	until := checkedAt.Add(2 * time.Hour)
@@ -145,5 +153,5 @@ func TestServiceCheckRepository(t *testing.T) {
 
 	// A constraint the handler also checks
 	assert.Error(t, repo.SaveSettings(ctx, "s-2", models.ServiceCheckRequest{CheckType: "icmp"}))
-	assert.Error(t, repo.MarkChecked(ctx, "missing", checkedAt, nil), "no such service")
+	assert.Error(t, repo.MarkChecked(ctx, "missing", checkedAt, nil, false), "no such service")
 }

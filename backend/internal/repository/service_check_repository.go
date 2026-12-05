@@ -148,15 +148,25 @@ func (r *ServiceCheckRepository) SetMaintenanceForUser(ctx context.Context, user
 }
 
 // MarkChecked records when a service was last checked and when the
-// certificate it showed ends (nil when the check saw none)
-func (r *ServiceCheckRepository) MarkChecked(ctx context.Context, serviceID string, at time.Time, certExpiresAt *time.Time) error {
-	_, err := r.db.ExecContext(ctx, `
+// certificate it showed ends (nil when the check saw none). keepCert leaves
+// the recorded certificate as it is: a check that failed before it saw one
+// says nothing about it.
+func (r *ServiceCheckRepository) MarkChecked(ctx context.Context, serviceID string, at time.Time, certExpiresAt *time.Time, keepCert bool) error {
+	query := `
 		INSERT INTO service_checks (service_id, last_checked_at, cert_expires_at) VALUES ($1, $2, $3)
 		ON CONFLICT (service_id) DO UPDATE SET
 			last_checked_at = excluded.last_checked_at,
 			cert_expires_at = excluded.cert_expires_at
-	`, serviceID, at, certExpiresAt)
-	if err != nil {
+	`
+	args := []any{serviceID, at, certExpiresAt}
+	if keepCert {
+		query = `
+			INSERT INTO service_checks (service_id, last_checked_at) VALUES ($1, $2)
+			ON CONFLICT (service_id) DO UPDATE SET last_checked_at = excluded.last_checked_at
+		`
+		args = args[:2]
+	}
+	if _, err := r.db.ExecContext(ctx, query, args...); err != nil {
 		return fmt.Errorf("failed to mark service checked: %w", err)
 	}
 	return nil

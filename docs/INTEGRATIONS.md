@@ -10,18 +10,28 @@ Add integrations under **Settings, Integrations**, then pick one under **Live nu
 |---|---|---|---|
 | AdGuard Home | queries, blocked, blocked %, latency | username and password | |
 | Docker | running, stopped, total containers | none, or API key (Portainer) | Admins only. The URL is `unix:///var/run/docker.sock` (needs `DOCKER_SOCKET`, see [CONFIGURATION.md](CONFIGURATION.md#docker-socket)), a socket proxy like `http://docker-socket-proxy:2375`, or [Portainer](#docker-through-portainer). Also feeds the Docker containers widget. |
+| FRED | latest value, previous value and date of one series | API key | The URL is `https://api.stlouisfed.org`; a free key from fredaccount.stlouisfed.org. Also feeds the FRED widget, which has its own list of series. |
 | Home Assistant | people home, lights on, switches on, up to two entities of your choice | long-lived access token | Create the token on your Home Assistant profile page. See [extra entities](#home-assistant-extra-entities). |
 | Jellyfin | movies, series, episodes, streams | API key | Dashboard, API Keys. |
 | n8n | active workflows, executions that failed in the last 24 hours | API key | Settings, n8n API. Counts at most 250 failures and shows `250+` beyond that. |
+| NetAlertX | connected, new, down, devices | token | The address of the API server (port 20212 by default) with the `API_TOKEN` from the settings. |
 | Pi-hole | queries, blocked, blocked %, blocklist size | app password, or none | Pi-hole v6 only. v5 used a different API. |
 | Plex | streams, streams transcoding video, libraries | token | The `X-Plex-Token` of the account that owns the server. |
 | Proxmox VE | VMs running/total, LXC running/total, CPU %, memory % | API token | Enter the token as `user@pve!tokenid=secret`. The `PVEAuditor` role is enough. Turn off TLS verification for a self-signed certificate. Fill in **Node** to count one node instead of the whole cluster. |
+| Proxmox VM switch | active VM, state of both, last switch | API token | Admins only. Hands one device, such as a passed-through GPU, from one VM to the other: see [actions](#actions). Use a token of its own with only `VM.Audit` and `VM.PowerMgmt` on the two VMs. |
 | qBittorrent | downloading, download speed, seeding, upload speed | username and password, or none | |
 | Radarr | wanted, queued, movies | API key | Settings, General. Also feeds the calendar widget (releases). |
+| Railway | services, failed deployments, last deployment | account token | The URL is `https://backboard.railway.com`. Fill in **Project** with the project ID. A project token does not work. |
+| Raindrop.io | bookmarks, collections | token | The URL is `https://api.raindrop.io`. Copies bookmarks to the dashboard as tiles: see [actions](#actions). |
 | Sonarr | wanted, queued, series | API key | Settings, General. Also feeds the calendar widget (episodes). |
 | Technitium DNS | queries, blocked %, cached %, clients, over the last hour | API token | Administration, Sessions, Create Token, for a user that may only view the dashboard. The token is sent in the request body, never in the URL. |
 | Uptime Kuma | monitors up, down, and the share that is up or the 24 hour uptime | API key, or none | Reads `/metrics` or a public status page, see [Uptime Kuma](#uptime-kuma). Pending and maintenance monitors are not counted. |
+| Webhook action | none | none, token, or username and password | Admins only. The whole webhook URL; its one action sends a `POST` with a fixed JSON body, for example to start an n8n workflow: see [actions](#actions). Testing only checks the settings. |
 | What's Up Docker | watched containers, containers with an update | token, username and password, or none | Reads `/api/containers`. A personal API token is sent as a bearer token; use username and password for an instance with basic authentication. |
+
+### Actions
+
+This personal fork lets an integration do things, not only show numbers. Kinds with actions (Proxmox VM switch, Raindrop.io, Webhook action) get a button for each on **Settings, Integrations**, and the **Action button** widget puts one on a board. An action always asks before it runs, only runs for the owner of the integration with a session (never with an API token), and is off on a board someone else shares. Details in [PERSONAL.md](PERSONAL.md).
 
 The URL is the address the Nimbus server uses to reach the app, including a sub path if the app runs behind a reverse proxy (for example `https://proxy.lan/sonarr`).
 

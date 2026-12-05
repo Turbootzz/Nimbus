@@ -15,10 +15,11 @@ import (
 type ServiceCheckHandler struct {
 	checks   *repository.ServiceCheckRepository
 	services repository.ServiceRepositoryInterface
+	scope    *BoardScope
 }
 
-func NewServiceCheckHandler(checks *repository.ServiceCheckRepository, services repository.ServiceRepositoryInterface) *ServiceCheckHandler {
-	return &ServiceCheckHandler{checks: checks, services: services}
+func NewServiceCheckHandler(checks *repository.ServiceCheckRepository, services repository.ServiceRepositoryInterface, scope *BoardScope) *ServiceCheckHandler {
+	return &ServiceCheckHandler{checks: checks, services: services, scope: scope}
 }
 
 // ownService returns the service in :id when it belongs to the caller.
@@ -56,15 +57,38 @@ func jsonError(c *fiber.Ctx, err error) error {
 	return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Internal error"})
 }
 
-// List returns the checks of the caller's services that have one
+// List returns the checks of the caller's services that have one. With
+// ?board=<id> of a board someone else shares: those of the services on it,
+// with what the tiles show (maintenance, certificate) and not how they are
+// checked.
 func (h *ServiceCheckHandler) List(c *fiber.Ctx) error {
 	userID, err := RequireUserID(c)
 	if err != nil {
 		return jsonError(c, err)
 	}
-	checks, err := h.checks.ListByUserID(c.Context(), userID)
+	scope, err := h.scope.of(c, userID)
+	if err != nil {
+		return serviceError(c, err, "retrieve checks", boardNotFound)
+	}
+	all, err := h.checks.ListByUserID(c.Context(), scope.OwnerID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to retrieve checks"})
+	}
+	checks := make([]models.ServiceCheck, 0, len(all))
+	for _, check := range all {
+		if !scope.has(check.ServiceID) {
+			continue
+		}
+		if scope.Viewer {
+			check = models.ServiceCheck{
+				ServiceID:        check.ServiceID,
+				CheckType:        models.CheckTypeHTTP,
+				MaintenanceUntil: check.MaintenanceUntil,
+				CertExpiresAt:    check.CertExpiresAt,
+				LastCheckedAt:    check.LastCheckedAt,
+			}
+		}
+		checks = append(checks, check)
 	}
 	return c.JSON(checks)
 }

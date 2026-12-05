@@ -1539,7 +1539,7 @@
       "codes": "Statuscodes, die als online zählen",
       "codesHint": "Zum Beispiel 200-399,401. Leer bedeutet 200 bis 399.",
       "interval": "Sekunden zwischen Prüfungen",
-      "intervalHint": "0 folgt dem Server. Sonst 30 bis 86400; 1800 ist jede halbe Stunde.",
+      "intervalHint": "0 folgt dem Server. Sonst 30 bis 86400 (1800 ist jede halbe Stunde). Nie häufiger als das Intervall des Servers.",
       "saveCheck": "Prüfung speichern",
       "save": "Speichern",
       "saved": "Gespeichert.",

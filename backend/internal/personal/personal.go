@@ -51,13 +51,15 @@ func Register(deps Deps) (stop func()) {
 	// Per-service checks: type, interval, accepted status codes, maintenance
 	checkRepo := repository.NewServiceCheckRepository(deps.Database)
 	deps.HealthCheckService.SetCheckStore(checkRepo)
-	checkHandler := handlers.NewServiceCheckHandler(checkRepo, deps.ServiceRepo)
+	// The lists follow the board on screen, also one somebody else shares
+	scope := handlers.NewBoardScope(deps.BoardService, deps.ServiceRepo, deps.GroupRepo)
+	checkHandler := handlers.NewServiceCheckHandler(checkRepo, deps.ServiceRepo, scope)
 
 	// Tags, and the GitHub release of the app behind a service
-	tagHandler := handlers.NewServiceTagHandler(repository.NewServiceTagRepository(deps.Database), deps.ServiceRepo)
+	tagHandler := handlers.NewServiceTagHandler(repository.NewServiceTagRepository(deps.Database), deps.ServiceRepo, scope)
 	releaseRepo := repository.NewServiceReleaseRepository(deps.Database)
 	releaseChecker := services.NewReleaseChecker(releaseRepo)
-	releaseHandler := handlers.NewServiceReleaseHandler(releaseRepo, deps.ServiceRepo, releaseChecker)
+	releaseHandler := handlers.NewServiceReleaseHandler(releaseRepo, deps.ServiceRepo, releaseChecker, scope)
 
 	serviceRoutes := deps.V1.Group("/services", deps.ReadServices, deps.LockDashboard)
 	serviceRoutes.Get("/checks", checkHandler.List)
@@ -72,7 +74,7 @@ func Register(deps Deps) (stop func()) {
 	serviceRoutes.Post("/:id<guid>/release/seen", releaseHandler.MarkSeen)
 
 	// Groups inside groups
-	parentHandler := handlers.NewGroupParentHandler(repository.NewGroupParentRepository(deps.Database), deps.GroupRepo)
+	parentHandler := handlers.NewGroupParentHandler(repository.NewGroupParentRepository(deps.Database), deps.GroupRepo, scope)
 	groupRoutes := deps.V1.Group("/groups", deps.ReadServices, deps.LockDashboard)
 	groupRoutes.Get("/parents", parentHandler.List)
 	groupRoutes.Put("/:id<guid>/parent", parentHandler.Set)

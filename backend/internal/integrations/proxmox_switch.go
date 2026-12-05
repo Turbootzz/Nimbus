@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nimbus/backend/internal/models"
@@ -38,6 +39,10 @@ const (
 	switchStateRunning = "switch_running"
 	switchStateLast    = "switch_last"
 )
+
+// switchClaim makes "is a switch running? then this one is" one step, so
+// two requests at the same moment can't both start one
+var switchClaim sync.Mutex
 
 func (proxmoxSwitch) Meta() Meta {
 	vmOption := func(key, label string) Option {
@@ -196,9 +201,23 @@ func (p proxmoxSwitch) Run(ctx context.Context, conn *Conn, action string) (stri
 	if conn.Option("vm_a") == conn.Option("vm_b") {
 		return "", errors.New("VM A and VM B must be two different VMs")
 	}
-	if _, running := conn.State.Get(switchStateRunning); running {
+	switchClaim.Lock()
+	_, running := conn.State.Get(switchStateRunning)
+	if !running {
+		conn.State.Set(switchStateRunning, action)
+	}
+	switchClaim.Unlock()
+	if running {
 		return "", errors.New("a switch is still running")
 	}
+	started := false
+	defer func() {
+		// Nothing was started: the claim goes
+		if !started {
+			conn.State.Delete(switchStateRunning)
+		}
+	}()
+
 	target, other, err := p.pair(ctx, conn)
 	if err != nil {
 		return "", err
@@ -210,7 +229,7 @@ func (p proxmoxSwitch) Run(ctx context.Context, conn *Conn, action string) (stri
 		return target.label() + " is already the active one.", nil
 	}
 
-	conn.State.Set(switchStateRunning, target.label())
+	started = true
 	go func() {
 		// On its own context: the request that asked for it is long gone
 		switchCtx, cancel := context.WithTimeout(context.Background(), proxmoxSwitchLimit)

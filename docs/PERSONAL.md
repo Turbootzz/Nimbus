@@ -22,34 +22,133 @@ El flujo `.github/workflows/personal.yml` pasa las mismas comprobaciones que el 
 ## Reglas para no chocar con el autor
 
 1. **Migraciones con prefijo 9** (`900001_nombre.up.sql`). El migrador apunta cada migración por su nombre de fichero, así que las del autor se siguen aplicando aunque las propias tengan un número mayor.
-2. **Ficheros nuevos antes que modificados.** Cada integración es un fichero que se registra solo.
-3. **Textos**: cada texto nuevo de la interfaz va al menos en `frontend/messages/en.json` y `es.json`.
+2. **Ficheros nuevos antes que modificados.** Cada integración es un fichero que se registra solo; los datos propios van en tablas aparte.
+3. **Textos**: cada texto nuevo de la interfaz va en los cinco ficheros de `frontend/messages/`. Las pruebas exigen que todos tengan las mismas claves que `en.json`.
+4. **Nada nuevo en `backend/cmd/server/`**: el `.gitignore` del autor ignora `server`, y un fichero nuevo ahí no llega al repositorio.
+
+Ficheros del autor que esta versión modifica (donde puede haber conflictos al traer sus cambios): `backend/cmd/server/main.go`, `internal/services/health_check.go`, `internal/workers/health_monitor.go`, `internal/middleware/auth_middleware.go`, `internal/integrations/integration.go` y `registry.go`, `internal/mcpserver/server.go` y `tools.go`, los manejadores de sesión (`auth_handler.go`, `oauth_handler.go`) y, en el frontend, `ServiceCard`, `GroupSections`, `GroupForm`, `CommandPalette`, `UserMenu`, `widgets/registry.ts`, `lib/api.ts`, `lib/dashboard-store.ts`, `types/index.ts` y las páginas de inicio de sesión, detalle de servicio e integraciones.
 
 ## Funciones propias
 
-| N.º | Función | Estado |
-|---|---|---|
-| 1 | Sesión de «Recordarme» configurable (`REMEMBER_ME_DAYS`) | Tanda 1 |
-| 10 | Integración Technitium DNS | Tanda 1 |
-| 12 | Integración What's Up Docker | Tanda 1 |
-| 13 | Integración Plex | Tanda 1 |
-| 15 | Integración n8n | Tanda 1 |
-| 6, 7, 8, 9 | Intervalo y códigos por tarjeta, comprobaciones TCP y DNS, caducidad de certificados, modo mantenimiento | Tanda 2, pendiente |
-| 11, 14, 16, 20 | NetAlertX, Railway, widget de FRED, MCP con escritura | Tanda 3, pendiente |
-| 2, 3, 4, 5, 17, 18, 19 | Solo lectura desde casa, subgrupos, etiquetas, Raindrop, versión nueva por tarjeta, botón de la 3060, widget de acción | Tanda 4, pendiente |
+Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` solo lo llama. Los datos propios van en tablas aparte (`service_checks`, `service_tags`, `group_parents`, `service_releases`, `raindrop_links`), sin tocar las del autor.
 
-### Sesión de «Recordarme»
+| N.º | Función | Dónde se usa |
+|---|---|---|
+| 1 | Sesión de «Recordarme» configurable | Variable `REMEMBER_ME_DAYS` |
+| 2 | Solo lectura sin contraseña desde la red de casa | Variables `LAN_GUEST_*`; botón en la página de inicio de sesión |
+| 3 | Subgrupos (un nivel) | Editar un grupo → «Dentro del grupo» |
+| 4 | Etiquetas y filtro `#etiqueta` | Detalle del servicio → «Comprobaciones y extras»; buscador (`Ctrl+K`) |
+| 5 | Sincronización con Raindrop que no resucita lo borrado | Integración Raindrop.io → botones «Adopt» y «Sync» |
+| 6 | Intervalo y códigos HTTP aceptados por tarjeta | Detalle del servicio |
+| 7 | Comprobaciones TCP y DNS | Detalle del servicio |
+| 8 | Caducidad del certificado | Marca en la tarjeta a 15 días o menos; detalle del servicio |
+| 9 | Modo mantenimiento | Detalle del servicio (30 min, 2 h u 8 h) |
+| 10–15 | Integraciones Technitium, NetAlertX, What's Up Docker, Plex, Railway y n8n | Ajustes → Integraciones |
+| 16 | Widget de FRED con minigráfica | Añadir widget → «Series de FRED» (necesita la integración FRED) |
+| 17 | Versión nueva por tarjeta | Detalle del servicio → repositorio de GitHub |
+| 18 | Cambiar la RTX 3060 de VM | Integración «Proxmox VM switch» + widget «Botón de acción» |
+| 19 | Widget de acción (webhook, flujo de n8n) | Integración «Webhook action» + widget «Botón de acción» |
+| 20 | MCP con escritura | Herramientas `add_service` y `move_service` |
+
+### 1. Sesión de «Recordarme»
 
 `REMEMBER_ME_DAYS` fija cuántos días dura una sesión iniciada con «Recordarme» marcado. Por defecto 30, como en el original; admite de 1 a 365. Un valor no válido deja los 30 días.
 
-### Integraciones nuevas
+### 2. Solo lectura desde casa
+
+Un navegador de la red de casa entra sin contraseña con una sesión que solo puede leer: cualquier petición que no sea `GET` responde 403. Apagado mientras no se definan las variables.
+
+| Variable | Para qué | Valor para este homelab |
+|---|---|---|
+| `LAN_GUEST_EMAIL` | La cuenta con la que entran los invitados. Nunca un administrador: si lo es, no entra nadie. | Una cuenta nueva solo para esto |
+| `LAN_GUEST_NETWORKS` | Redes que cuentan como «casa» | `192.168.1.0/24,192.168.50.0/24` |
+| `LAN_GUEST_EXCLUDE` | Direcciones de esas redes que no cuentan | `192.168.1.25` (el router de subred de Tailscale: todo lo que llega por Tailscale viene de ahí) |
+| `LAN_GUEST_PROXIES` | Proxies inversos a los que se les cree la cabecera `X-Forwarded-For` | `192.168.1.22` (Caddy) |
+
+Cómo funciona y qué hay que saber:
+
+- El invitado aterriza en el primer tablero que un administrador comparte con todos. Sin tablero compartido ve el panel (vacío) de la cuenta de invitado. Crea la cuenta desde Administración y **no guardes nada en ella**: quien entra como invitado puede leer todo lo que tenga.
+- En un tablero compartido el invitado ve las marcas (mantenimiento, certificado, versión nueva), las etiquetas y los subgrupos, pero no cómo se comprueba cada servicio.
+- La página de inicio de sesión entra sola como invitado. Para iniciar sesión con tu cuenta desde casa: menú de usuario → «Cerrar sesión»; aparece el formulario y el acceso de invitado pasa a ser un botón (en esa pestaña).
+- La dirección del cliente sale de `X-Forwarded-For` **solo** cuando la conexión viene de un proxy de `LAN_GUEST_PROXIES`, y se toma la última dirección de la cadena que no sea un proxy de confianza. Caddy sustituye esa cabecera por la dirección real del cliente salvo que se le configure `trusted_proxies`; no lo configures para este sitio.
+- Si Docker no conserva la dirección de origen (modo *rootless*, `userland-proxy` forzado), Nimbus ve la puerta de enlace del puente en vez de Caddy y nadie entra como invitado. No añadas esa puerta de enlace a `LAN_GUEST_PROXIES`: cualquiera que llegue al puerto 3002 podría entonces fingir su dirección.
+- La interfaz no sabe que la sesión es de invitado: en el panel propio de la cuenta de invitado se ven los botones de un usuario normal y fallan con 403.
+
+### 3. Subgrupos
+
+Un grupo puede ir dentro de otro del mismo tablero, a un nivel. Se ve sangrado bajo su padre en la vista por secciones; en la vista por pestañas los grupos siguen siendo una lista plana. Al borrar el padre, el hijo vuelve al nivel superior.
+
+### 4. Etiquetas
+
+Hasta 10 por servicio, de 30 caracteres, en minúsculas. En el buscador, `#ia` lista los servicios con esa etiqueta y `#ia #seg` los que tienen las dos (la última vale como prefijo mientras se escribe).
+
+### 5. Raindrop
+
+Integración «Raindrop.io» (URL `https://api.raindrop.io`, token de prueba de una aplicación creada en *Settings → Integrations → For Developers*). Dos acciones en Ajustes → Integraciones:
+
+1. **Adopt**, una vez: enlaza los marcadores que ya tienen tarjeta (misma dirección) y marca el resto como vistos sin crear nada.
+2. **Sync**: crea una tarjeta sin monitorización por cada marcador que no se haya visto antes, en un grupo con el nombre de su colección (estilo *chips*). Como mucho 500 por ejecución.
+
+Un marcador se trata una sola vez. Borrar su tarjeta no hace que vuelva en la siguiente sincronización. La opción `auto: yes` de la integración repite «Sync» cada 6 horas. Las tarjetas se crean sin icono.
+
+### 6–9. Comprobaciones por servicio
+
+En el detalle de cada servicio, bloque «Comprobaciones y extras»:
+
+- **Tipo**: HTTP (el de siempre), puerto TCP (`equipo:puerto`) o consulta DNS (`nombre@servidor[:puerto]`, por ejemplo `nimbus.home.arpa@192.168.1.20`).
+- **Códigos aceptados**: lista como `200-399,401`. Vacío equivale a 200–399.
+- **Intervalo**: segundos entre comprobaciones, de 30 a 86400; 0 sigue a `HEALTH_CHECK_INTERVAL`. Solo sirve para comprobar **menos** a menudo que ese valor (60 s por defecto), nunca más.
+- **Mantenimiento**: pausa las comprobaciones periódicas, y con ellas los avisos, durante el tiempo elegido. El estado se queda como estaba. «Comprobar ahora» sigue funcionando.
+- **Certificado**: cada comprobación HTTPS apunta cuándo caduca el certificado. La tarjeta lleva una marca cuando faltan 15 días o menos, o ya ha caducado. **No envía avisos** por webhook: los avisos del autor solo saltan con cambios de estado.
+
+### 10–15. Integraciones nuevas
 
 | Aplicación | Cifras | Credenciales | Notas |
 |---|---|---|---|
 | Technitium DNS | consultas, % bloqueadas, % desde caché, clientes (última hora) | token de API | Token de un usuario que solo pueda ver el panel (Administration → Sessions → Create Token). Se envía en el cuerpo de la petición, nunca en la URL. |
+| NetAlertX | conectados, nuevos, caídos, dispositivos | token | La dirección del servidor de API (puerto 20212) y el `API_TOKEN` de los ajustes. |
 | What's Up Docker | contenedores vigilados, con actualización | token, usuario y contraseña, o ninguna | Lee `/api/containers`. Token personal como `Bearer`; usuario y contraseña para instancias con autenticación básica. |
 | Plex | reproducciones, transcodificando vídeo, bibliotecas | token | El `X-Plex-Token` de la cuenta. Lee `/status/sessions` y `/library/sections`. |
+| Railway | servicios, despliegues fallidos, último despliegue | token de cuenta | URL `https://backboard.railway.com`. Opción **Project** con el ID del proyecto. Un token de proyecto no vale. |
 | n8n | flujos activos, ejecuciones con error en 24 h | clave de API | Settings → n8n API. Cuenta como mucho 250 errores («250+»). |
+| FRED | último valor, anterior, fecha de una serie | clave de API | URL `https://api.stlouisfed.org`. Alimenta también el widget de FRED. |
+
+### 16. Widget de FRED
+
+Hasta cuatro series (ID tal como aparece en fred.stlouisfed.org, como `DGS10` o `VIXCLS`), cada una con su último valor y una minigráfica de los últimos 30, 90 o 250 valores.
+
+### 17. Versión nueva por tarjeta
+
+En el detalle del servicio se indica el repositorio de GitHub de la aplicación (`propietario/nombre`). Nimbus consulta la última versión publicada cada 6 horas (sin token: 60 consultas por hora como máximo, 20 repositorios por pasada). La primera versión que ve se da por instalada; cuando aparece otra, la tarjeta lleva una marca hasta pulsar «Marcar como vista». No sabe qué versión tienes instalada de verdad: compara con la última que diste por vista.
+
+### 18. Cambiar la RTX 3060 de VM
+
+Integración «Proxmox VM switch» (solo administradores): URL de Proxmox, token **propio** `usuario@pve!id=secreto` con solo `VM.Audit` y `VM.PowerMgmt` sobre las dos VM, y las opciones **Node**, **VM A** y **VM B** (100 y 101). Acciones «Switch to VM A» y «Switch to VM B»: apaga la otra VM con `shutdown` (espera hasta 150 s), y arranca la elegida; si la elegida ya estaba encendida sin la tarjeta, la reinicia. La petición vuelve al momento y el resultado queda en la cifra «Last switch» (hora del servidor). Si la otra VM no se apaga a tiempo, no arranca nada.
+
+### 19. Botón de acción
+
+Integración «Webhook action» (solo administradores): la URL completa del webhook, credenciales opcionales (token `Bearer` o usuario y contraseña) y un cuerpo JSON fijo. Su acción «Run» hace un `POST`. El widget «Botón de acción» pone en el tablero un botón para cualquier acción de una integración (webhook, cambio de VM, Raindrop); siempre pide confirmación, y en un tablero ajeno o en modo quiosco está desactivado.
+
+### 20. MCP con escritura
+
+Dos herramientas más en `/mcp`, para tokens con el permiso `write:services`: `add_service` (nombre, URL y, si se quiere, grupo del tablero por defecto) y `move_service` (a otro grupo del mismo tablero). No hay herramienta para borrar.
+
+### Rutas nuevas de la API
+
+| Ruta | Para qué |
+|---|---|
+| `GET /api/v1/services/checks`, `/tags`, `/releases` y `GET /api/v1/groups/parents` | Listados para el panel. Con `?board=<id>` de un tablero compartido por otro, lo que hay en ese tablero. |
+| `GET`/`PUT /api/v1/services/:id/checks` | Tipo, destino, intervalo y códigos |
+| `PUT /api/v1/services/:id/maintenance`, `PUT /api/v1/services/maintenance` | Mantenimiento de uno o de todos (`{"minutes": 60}`; 0 lo termina) |
+| `PUT /api/v1/services/:id/tags` | Etiquetas |
+| `PUT /api/v1/services/:id/release`, `POST …/release/seen` | Repositorio seguido y «vista» |
+| `PUT /api/v1/groups/:id/parent` | Subgrupo |
+| `POST /api/v1/integrations/:id/actions/:action` | Ejecutar una acción (solo con sesión, no con token) |
+| `GET`/`POST /api/v1/guest/session` | Acceso de invitado |
+
+### Qué está probado y qué no
+
+Las pruebas automáticas (GitHub Actions, con PostgreSQL de verdad para las migraciones) cubren toda la lógica. **Las integraciones solo se han probado contra servidores simulados**, escritos a partir de la documentación de cada API: Technitium, NetAlertX, What's Up Docker, Plex, Railway, n8n, FRED, Raindrop y Proxmox pueden necesitar un ajuste al conectarlas con las instancias reales. Lo mismo vale para el acceso de invitado detrás de Caddy.
 
 ## Desplegar como beta, junto al Nimbus de siempre
 

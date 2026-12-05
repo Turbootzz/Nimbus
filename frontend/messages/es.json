@@ -1539,7 +1539,7 @@
       "codes": "Códigos de estado que cuentan como en línea",
       "codesHint": "Por ejemplo 200-399,401. Vacío equivale a 200 a 399.",
       "interval": "Segundos entre comprobaciones",
-      "intervalHint": "0 sigue al servidor. Si no, de 30 a 86400; 1800 es cada media hora.",
+      "intervalHint": "0 sigue al servidor. Si no, de 30 a 86400 (1800 es cada media hora). Nunca más a menudo que el intervalo del propio servidor.",
       "saveCheck": "Guardar comprobación",
       "save": "Guardar",
       "saved": "Guardado.",

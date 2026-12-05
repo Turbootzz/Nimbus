@@ -1539,7 +1539,7 @@
       "codes": "Statuscodes die als online tellen",
       "codesHint": "Bijvoorbeeld 200-399,401. Leeg betekent 200 tot 399.",
       "interval": "Seconden tussen controles",
-      "intervalHint": "0 volgt de server. Anders 30 tot 86400; 1800 is elk half uur.",
+      "intervalHint": "0 volgt de server. Anders 30 tot 86400 (1800 is elk half uur). Nooit vaker dan het interval van de server zelf.",
       "saveCheck": "Controle opslaan",
       "save": "Opslaan",
       "saved": "Opgeslagen.",

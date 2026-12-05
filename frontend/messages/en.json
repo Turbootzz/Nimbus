@@ -1539,7 +1539,7 @@
       "codes": "Status codes that count as online",
       "codesHint": "For example 200-399,401. Leave empty for 200 to 399.",
       "interval": "Seconds between checks",
-      "intervalHint": "0 follows the server. Otherwise 30 to 86400; 1800 is every half hour.",
+      "intervalHint": "0 follows the server. Otherwise 30 to 86400 (1800 is every half hour). Never more often than the server's own interval.",
       "saveCheck": "Save check",
       "save": "Save",
       "saved": "Saved.",

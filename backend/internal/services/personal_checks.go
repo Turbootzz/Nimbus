@@ -20,7 +20,7 @@ import (
 type ServiceCheckStore interface {
 	// Get returns nil when the service has no settings of its own
 	Get(ctx context.Context, serviceID string) (*models.ServiceCheck, error)
-	MarkChecked(ctx context.Context, serviceID string, at time.Time, certExpiresAt *time.Time) error
+	MarkChecked(ctx context.Context, serviceID string, at time.Time, certExpiresAt *time.Time, keepCert bool) error
 }
 
 // defaultOwnCheckTimeout bounds a TCP or DNS check when the HTTP client has no timeout
@@ -156,7 +156,11 @@ func (h *HealthCheckService) markChecked(serviceID string, result checkResult) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := h.checks.MarkChecked(ctx, serviceID, time.Now(), result.certExpiresAt); err != nil {
+	// A check that failed before the server showed a certificate (it timed
+	// out, or the certificate was refused because it has ended) says
+	// nothing about it: the date already recorded stays
+	keepCert := result.certExpiresAt == nil && result.status != models.StatusOnline
+	if err := h.checks.MarkChecked(ctx, serviceID, time.Now(), result.certExpiresAt, keepCert); err != nil {
 		log.Printf("Failed to record the check of service %s: %v", serviceID, err)
 	}
 }

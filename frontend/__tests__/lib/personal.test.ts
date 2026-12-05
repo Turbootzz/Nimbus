@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   certExpiring,
   daysUntil,
@@ -115,5 +115,106 @@ describe('FRED widget', () => {
     expect(formatFredValue(1250)).toBe('1250')
     expect(formatFredValue(0.123456)).toBe('0.123')
     expect(formatFredValue(-0.03)).toBe('-0.03')
+  })
+})
+
+describe('personal: the store follows the board on screen', () => {
+  // A fresh copy of the modules for each test: the store keeps its state in them
+  async function setup() {
+    vi.resetModules()
+    const asked: string[] = []
+    let tagsOf: Record<string, string[]> = { s: ['uno'] }
+    let release: (() => void) | null = null
+    const call = vi.fn(async (endpoint: string) => {
+      asked.push(endpoint)
+      if (release === null && hold) await new Promise<void>((resolve) => (release = resolve))
+      return {
+        data: endpoint.startsWith('/services/tags')
+          ? tagsOf
+          : endpoint.includes('parents')
+            ? {}
+            : [],
+      }
+    })
+    let hold = false
+    vi.doMock('@/lib/api', () => ({ api: { call } }))
+    const personal = await import('@/lib/personal')
+    const store = await import('@/lib/dashboard-store')
+    return {
+      personal,
+      store,
+      asked,
+      setTags: (next: Record<string, string[]>) => (tagsOf = next),
+      holdNext: () => {
+        hold = true
+        release = null
+      },
+      letGo: () => {
+        hold = false
+        release?.()
+      },
+    }
+  }
+
+  it("asks for the user's own extras, then waits before it asks again", async () => {
+    const { personal, asked } = await setup()
+    await personal.loadPersonalData()
+    expect(asked.sort()).toEqual([
+      '/groups/parents',
+      '/services/checks',
+      '/services/releases',
+      '/services/tags',
+    ])
+    expect(personal.getPersonalData().tags).toEqual({ s: ['uno'] })
+    await personal.loadPersonalData()
+    expect(asked).toHaveLength(4)
+    await personal.loadPersonalData(true)
+    expect(asked).toHaveLength(8)
+  })
+
+  it('asks again, for that board, when another board comes on screen', async () => {
+    const { personal, store, asked } = await setup()
+    await personal.loadPersonalData()
+    store.setBoardOnScreen('b-1')
+    await personal.loadPersonalData()
+    expect(asked.slice(4).sort()).toEqual([
+      '/groups/parents?board=b-1',
+      '/services/checks?board=b-1',
+      '/services/releases?board=b-1',
+      '/services/tags?board=b-1',
+    ])
+    // Back on the user's own default board
+    store.setBoardOnScreen('')
+    await personal.loadPersonalData()
+    expect(asked.slice(8).every((endpoint) => !endpoint.includes('?'))).toBe(true)
+    expect(asked).toHaveLength(12)
+  })
+
+  it('loads once more after a change made while a load was on its way', async () => {
+    const { personal, asked, setTags, holdNext, letGo } = await setup()
+    holdNext()
+    const first = personal.loadPersonalData()
+    // Saved while the first load waits for its answer
+    setTags({ s: ['uno', 'dos'] })
+    const afterSave = personal.loadPersonalData(true)
+    const again = personal.loadPersonalData(true)
+    letGo()
+    await Promise.all([first, afterSave, again])
+    expect(personal.getPersonalData().tags).toEqual({ s: ['uno', 'dos'] })
+    // The load on its way, and one more for both who asked meanwhile
+    expect(asked).toHaveLength(8)
+  })
+
+  it('keeps the dashboard going when the requests fail', async () => {
+    vi.resetModules()
+    vi.doMock('@/lib/api', () => ({ api: {} }))
+    const personal = await import('@/lib/personal')
+    await expect(personal.loadPersonalData()).resolves.toBeUndefined()
+    expect(personal.getPersonalData()).toEqual({
+      checks: {},
+      tags: {},
+      releases: {},
+      groupParents: {},
+    })
   })
 })

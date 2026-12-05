@@ -66,7 +66,7 @@ func TestPersonalPostgres_ServiceChecks(t *testing.T) {
 
 	now := time.Now().UTC().Truncate(time.Second)
 	certEnd := now.Add(90 * 24 * time.Hour)
-	require.NoError(t, repo.MarkChecked(ctx, services[0], now, &certEnd))
+	require.NoError(t, repo.MarkChecked(ctx, services[0], now, &certEnd, false))
 	require.NoError(t, repo.SaveSettings(ctx, services[0], models.ServiceCheckRequest{CheckType: "http", AcceptedCodes: "200-399,401", IntervalSeconds: 1800}))
 	check, err = repo.Get(ctx, services[0])
 	require.NoError(t, err)

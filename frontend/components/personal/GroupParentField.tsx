@@ -21,7 +21,6 @@ export default function GroupParentField({ group }: { group: Group }) {
     api.getGroups(group.board_id).then((response) => {
       if (!cancelled) setGroups(response.data ?? [])
     })
-    loadPersonalData()
     return () => {
       cancelled = true
     }

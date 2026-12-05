@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { api } from '@/lib/api'
+import { getBoardOnScreen, useBoardOnScreen } from '@/lib/dashboard-store'
 import type { ApiResponse, Service, User } from '@/types'
 
 // Personal fork (docs/PERSONAL.md): what this fork adds on top of services,
@@ -41,8 +42,12 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
+// The lists follow the board on screen: with the ID of a board someone
+// else shares, the server answers with what is on that board
+const onBoard = (board?: string) => (board ? `?board=${encodeURIComponent(board)}` : '')
+
 export const personalApi = {
-  getChecks: () => api.call<ServiceCheck[]>('/services/checks'),
+  getChecks: (board?: string) => api.call<ServiceCheck[]>(`/services/checks${onBoard(board)}`),
   getCheck: (id: string) => api.call<ServiceCheck>(`/services/${id}/checks`),
   updateCheck: (id: string, data: ServiceCheckRequest) =>
     api.call<ServiceCheck>(`/services/${id}/checks`, json('PUT', data)),
@@ -54,17 +59,20 @@ export const personalApi = {
       json('PUT', { minutes })
     ),
 
-  getTags: () => api.call<Record<string, string[]>>('/services/tags'),
+  getTags: (board?: string) =>
+    api.call<Record<string, string[]>>(`/services/tags${onBoard(board)}`),
   setTags: (id: string, tags: string[]) =>
     api.call<{ service_id: string; tags: string[] }>(`/services/${id}/tags`, json('PUT', { tags })),
 
-  getReleases: () => api.call<ServiceRelease[]>('/services/releases'),
+  getReleases: (board?: string) =>
+    api.call<ServiceRelease[]>(`/services/releases${onBoard(board)}`),
   setRepo: (id: string, repo: string) =>
     api.call<ServiceRelease>(`/services/${id}/release`, json('PUT', { repo })),
   markReleaseSeen: (id: string) =>
     api.call<ServiceRelease>(`/services/${id}/release/seen`, { method: 'POST' }),
 
-  getGroupParents: () => api.call<Record<string, string>>('/groups/parents'),
+  getGroupParents: (board?: string) =>
+    api.call<Record<string, string>>(`/groups/parents${onBoard(board)}`),
   setGroupParent: (id: string, parentId: string) =>
     api.call<{ group_id: string; parent_id: string }>(
       `/groups/${id}/parent`,
@@ -92,7 +100,12 @@ export interface PersonalData {
 const empty: PersonalData = { checks: {}, tags: {}, releases: {}, groupParents: {} }
 let state: PersonalData = empty
 let loading: Promise<void> | null = null
+let loadingBoard = ''
+// One more load after the one on its way, for whoever asked meanwhile
+let queued: Promise<void> | null = null
 let loadedAt = 0
+// The board the state is about; null before the first load
+let loadedBoard: string | null = null
 const listeners = new Set<() => void>()
 
 function publish(next: PersonalData) {
@@ -113,20 +126,33 @@ async function quiet<T>(request: () => Promise<ApiResponse<T>>): Promise<ApiResp
   }
 }
 
-// Reloads at most every few seconds, however many components ask; force
-// skips that wait after a change
+// Loads what the board on screen needs: the user's own extras, or those of
+// a board someone else shares. Reloads at most every few seconds, however
+// many components ask; force skips that wait after a change.
 export function loadPersonalData(force = false): Promise<void> {
-  if (loading) return loading
-  if (!force && Date.now() - loadedAt < 15000) return Promise.resolve()
+  const board = getBoardOnScreen() ?? ''
+  if (loading) {
+    if (!force && board === loadingBoard) return loading
+    // A change made meanwhile, or another board: what is on its way is
+    // already old, so one more load follows it
+    queued ??= loading.then(() => {
+      queued = null
+      return loadPersonalData(true)
+    })
+    return queued
+  }
+  if (!force && board === loadedBoard && Date.now() - loadedAt < 15000) return Promise.resolve()
+  loadingBoard = board
   loading = Promise.all([
-    quiet(personalApi.getChecks),
-    quiet(personalApi.getTags),
-    quiet(personalApi.getReleases),
-    quiet(personalApi.getGroupParents),
+    quiet(() => personalApi.getChecks(board)),
+    quiet(() => personalApi.getTags(board)),
+    quiet(() => personalApi.getReleases(board)),
+    quiet(() => personalApi.getGroupParents(board)),
   ])
     .then(([checks, tags, releases, parents]) => {
       loadedAt = Date.now()
-      // A request that failed (an older server, a shared board) leaves its part empty
+      loadedBoard = board
+      // A request that failed (an older server, no network) leaves its part empty
       publish({
         checks: byService(checks),
         tags: tags.data ?? {},
@@ -154,7 +180,13 @@ export function getPersonalData(): PersonalData {
   return state
 }
 
+// The extras of the board on screen. Whoever reads them keeps them loaded:
+// on first use, and again when another board comes on screen.
 export function usePersonalData(): PersonalData {
+  const board = useBoardOnScreen()
+  useEffect(() => {
+    loadPersonalData()
+  }, [board])
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
 

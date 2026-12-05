@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { useTranslations } from 'next-intl'
 import {
@@ -14,7 +14,7 @@ import {
 } from '@heroicons/react/24/outline'
 import type { Group } from '@/types'
 import { GROUP_DROP_PREFIX, type TileSection } from '@/lib/tiles'
-import { loadPersonalData, nestGroups, usePersonalData } from '@/lib/personal'
+import { nestGroups, usePersonalData } from '@/lib/personal'
 
 const STORAGE_KEY = 'nimbus-collapsed-sections'
 
@@ -60,9 +60,6 @@ export default function GroupSections({
   const [collapsed, setCollapsed] = useState(readCollapsed)
   // Personal fork: a group can sit under another group (docs/PERSONAL.md)
   const { groupParents } = usePersonalData()
-  useEffect(() => {
-    loadPersonalData()
-  }, [])
   const byId = new Map(sections.map((section) => [section.group.id, section]))
   const nested = nestGroups(
     sections.map((section) => section.group),

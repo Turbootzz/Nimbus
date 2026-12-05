@@ -71,6 +71,12 @@ services:
       API_TOKEN_RATE_LIMIT: ${API_TOKEN_RATE_LIMIT:-}
       # Days a "Remember me" login lasts, 1 to 365 (default 30):
       REMEMBER_ME_DAYS: ${REMEMBER_ME_DAYS:-}
+      # Personal fork: read-only access without a password from the home
+      # network (docs/PERSONAL.md). Off while LAN_GUEST_EMAIL is empty.
+      LAN_GUEST_EMAIL: ${LAN_GUEST_EMAIL:-}
+      LAN_GUEST_NETWORKS: ${LAN_GUEST_NETWORKS:-}
+      LAN_GUEST_EXCLUDE: ${LAN_GUEST_EXCLUDE:-}
+      LAN_GUEST_PROXIES: ${LAN_GUEST_PROXIES:-}
       # Docker integration over the socket (mount it below too):
       # DOCKER_SOCKET: /var/run/docker.sock
       # Dashboard from a config file (mount its directory below too);

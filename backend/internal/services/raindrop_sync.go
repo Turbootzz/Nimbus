@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/nimbus/backend/internal/integrations"
@@ -47,6 +48,9 @@ type RaindropGroups interface {
 
 // RaindropSync runs the actions of the Raindrop integration
 type RaindropSync struct {
+	// One run at a time: the periodic sync and a click at the same moment
+	// would both add the same tiles
+	mu       sync.Mutex
 	links    RaindropLinks
 	services RaindropServices
 	groups   RaindropGroups
@@ -85,6 +89,9 @@ func (s *RaindropSync) Run(ctx context.Context, integration *models.Integration,
 	if action != "adopt" && action != "sync" {
 		return "", errors.New("unknown action")
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	userID := integration.UserID
 	bookmarks, err := integrations.RaindropBookmarks(ctx, conn, integrations.RaindropCollection(conn))
 	if err != nil {

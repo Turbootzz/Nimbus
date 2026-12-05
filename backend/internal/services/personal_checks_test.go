@@ -19,11 +19,12 @@ type fakeCheckStore struct {
 	mu       sync.Mutex
 	settings map[string]*models.ServiceCheck
 	marked   map[string]*time.Time // service -> certificate end of the last MarkChecked
+	kept     map[string]bool       // service -> the last MarkChecked kept the recorded certificate
 	checks   int
 }
 
 func newFakeCheckStore(settings map[string]*models.ServiceCheck) *fakeCheckStore {
-	return &fakeCheckStore{settings: settings, marked: map[string]*time.Time{}}
+	return &fakeCheckStore{settings: settings, marked: map[string]*time.Time{}, kept: map[string]bool{}}
 }
 
 func (f *fakeCheckStore) Get(_ context.Context, serviceID string) (*models.ServiceCheck, error) {
@@ -32,10 +33,11 @@ func (f *fakeCheckStore) Get(_ context.Context, serviceID string) (*models.Servi
 	return f.settings[serviceID], nil
 }
 
-func (f *fakeCheckStore) MarkChecked(_ context.Context, serviceID string, _ time.Time, certExpiresAt *time.Time) error {
+func (f *fakeCheckStore) MarkChecked(_ context.Context, serviceID string, _ time.Time, certExpiresAt *time.Time, keepCert bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.marked[serviceID] = certExpiresAt
+	f.kept[serviceID] = keepCert
 	f.checks++
 	return nil
 }
@@ -178,4 +180,11 @@ func TestPersonalChecks_CertificateExpiry(t *testing.T) {
 	expiry, checked := store.marked["plain"]
 	assert.True(t, checked)
 	assert.Nil(t, expiry, "plain HTTP has no certificate")
+	assert.False(t, store.kept["plain"], "a check that worked replaces what was recorded")
+
+	// The server is gone: the check fails before it sees a certificate,
+	// which is no reason to forget the one recorded
+	tlsServer.Close()
+	require.NoError(t, health.CheckService(ctx, &models.Service{ID: "tls", URL: tlsServer.URL, MonitoringEnabled: true}))
+	assert.True(t, store.kept["tls"])
 }

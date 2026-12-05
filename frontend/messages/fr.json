@@ -1539,7 +1539,7 @@
       "codes": "Codes d'état comptant comme en ligne",
       "codesHint": "Par exemple 200-399,401. Vide équivaut à 200 à 399.",
       "interval": "Secondes entre les vérifications",
-      "intervalHint": "0 suit le serveur. Sinon de 30 à 86400 ; 1800 correspond à toutes les demi-heures.",
+      "intervalHint": "0 suit le serveur. Sinon de 30 à 86400 (1800 correspond à toutes les demi-heures). Jamais plus souvent que l'intervalle du serveur.",
       "saveCheck": "Enregistrer la vérification",
       "save": "Enregistrer",
       "saved": "Enregistré.",

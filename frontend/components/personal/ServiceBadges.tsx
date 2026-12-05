@@ -1,15 +1,8 @@
 'use client'
 
-import { useEffect } from 'react'
 import { useTranslations } from 'next-intl'
 import { ArrowUpCircleIcon, ShieldExclamationIcon, WrenchIcon } from '@heroicons/react/24/solid'
-import {
-  certExpiring,
-  daysUntil,
-  inMaintenance,
-  loadPersonalData,
-  usePersonalData,
-} from '@/lib/personal'
+import { certExpiring, daysUntil, inMaintenance, usePersonalData } from '@/lib/personal'
 
 // Personal fork (docs/PERSONAL.md): small marks on a tile for what the
 // status dot can't say: checks paused for maintenance, a certificate about
@@ -17,10 +10,6 @@ import {
 export default function ServiceBadges({ serviceId }: { serviceId: string }) {
   const t = useTranslations('personal.badges')
   const { checks, releases } = usePersonalData()
-  // One request for the whole dashboard: the store waits and shares it
-  useEffect(() => {
-    loadPersonalData()
-  }, [])
   const check = checks[serviceId]
   const release = releases[serviceId]
 

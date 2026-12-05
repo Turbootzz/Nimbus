@@ -13,6 +13,8 @@ interface IntegrationActionButtonProps {
   // Question asked before running; without one the action runs at once
   confirm?: string
   className?: string
+  // Shown but not usable, like on a board someone else shares
+  disabled?: boolean
   // Where the outcome goes; the button shows it itself when this is missing
   onResult?: (message: string, failed: boolean) => void
 }
@@ -24,6 +26,7 @@ export default function IntegrationActionButton({
   label,
   confirm,
   className,
+  disabled = false,
   onResult,
 }: IntegrationActionButtonProps) {
   const t = useTranslations('personal.actions')
@@ -51,7 +54,7 @@ export default function IntegrationActionButton({
       <button
         type="button"
         onClick={() => (confirm ? setAsking(true) : run())}
-        disabled={running}
+        disabled={running || disabled}
         className={
           className ??
           'border-card-border text-text-primary hover:bg-card-hover rounded-md border px-3 py-1.5 text-sm transition-colors disabled:opacity-50'
