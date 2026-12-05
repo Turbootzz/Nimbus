@@ -24,9 +24,27 @@ function signedOut(): boolean {
   }
 }
 
+// The page takes the guest session by itself only once in a while. If the
+// session does not stick (a cookie the browser refuses), the dashboard sends
+// the browser straight back here, and it must not go round in circles.
+const AUTO_KEY = 'nimbus-guest-auto'
+const AUTO_AGAIN_AFTER_MS = 30000
+
+function mayEnterByItself(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem(AUTO_KEY)) || 0
+    if (Date.now() - last < AUTO_AGAIN_AFTER_MS) return false
+    sessionStorage.setItem(AUTO_KEY, String(Date.now()))
+    return true
+  } catch {
+    return true
+  }
+}
+
 // Personal fork (docs/PERSONAL.md): on the home network the server offers a
 // read-only guest session without a password. The login page takes it by
-// itself, unless the user just signed out; then it is a button.
+// itself, unless the user just signed out or it did so a moment ago; then
+// it is a button.
 export default function GuestAccess() {
   const t = useTranslations('personal.guest')
   const [available, setAvailable] = useState(false)
@@ -50,7 +68,7 @@ export default function GuestAccess() {
     personalApi.guestStatus().then((response) => {
       if (cancelled || !response.data?.available) return
       setAvailable(true)
-      if (!signedOut()) enter()
+      if (!signedOut() && mayEnterByItself()) enter()
     })
     return () => {
       cancelled = true
