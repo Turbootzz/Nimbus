@@ -2,13 +2,12 @@ name: Personal
 
 # Checks and image of this personal fork. The upstream CI only runs on main
 # and develop, and publishes nothing outside the Turbootzz organisation.
-#   personal/<name>  -> checks only
-#   pull request     -> checks only
-#   personal         -> checks, then ghcr.io/<owner>/nimbus:personal
+#   pull request to personal -> checks only
+#   personal                 -> checks, then ghcr.io/<owner>/nimbus:personal
 
 on:
   push:
-    branches: [ personal, 'personal/**' ]
+    branches: [ personal ]
   pull_request:
     branches: [ personal ]
   workflow_dispatch:

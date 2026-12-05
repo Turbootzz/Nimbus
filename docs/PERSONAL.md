@@ -9,7 +9,7 @@ No es una versión oficial. No se abren solicitudes de cambio contra el reposito
 | Rama | Para qué |
 |---|---|
 | `personal` | La versión que se despliega. Cada cambio que llega aquí compila la imagen. |
-| `personal/<nombre>` | Trabajo en curso. Solo pasa las comprobaciones; se fusiona en `personal` con una solicitud de cambio dentro del fork. |
+| `tanda-<n>` y otras de trabajo | Trabajo en curso. Se fusionan en `personal` con una solicitud de cambio dentro del fork, que pasa las comprobaciones sin publicar nada. Git no admite una rama `personal/algo` mientras exista `personal`. |
 | El resto | Copia de las ramas del autor. No se tocan. |
 
 ## Compilación
