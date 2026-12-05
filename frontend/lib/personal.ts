@@ -258,3 +258,33 @@ export function nestGroups<G extends { id: string }>(
   }
   return ordered
 }
+
+// What the tabs view shows when groups sit inside groups: one tab per
+// top-level group, and under each tab the groups inside it. Follows
+// nestGroups, so tabs and sections agree on what is nested.
+export interface GroupTabTree<G> {
+  // The groups that get a tab, in order
+  tabs: G[]
+  // Group ID -> the ID of the group whose tab shows it (its own, or its parent's)
+  tabOf: Record<string, string>
+  // Tab group ID -> the groups inside it, in order
+  inside: Record<string, G[]>
+}
+
+export function groupTabs<G extends { id: string }>(
+  groups: G[],
+  parents: Record<string, string>
+): GroupTabTree<G> {
+  const tree: GroupTabTree<G> = { tabs: [], tabOf: {}, inside: {} }
+  for (const { group, parentId } of nestGroups(groups, parents)) {
+    if (parentId === null) {
+      tree.tabs.push(group)
+      tree.tabOf[group.id] = group.id
+      tree.inside[group.id] = []
+    } else {
+      tree.tabOf[group.id] = parentId
+      tree.inside[parentId].push(group)
+    }
+  }
+  return tree
+}
