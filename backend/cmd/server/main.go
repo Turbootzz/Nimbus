@@ -21,6 +21,7 @@ import (
 	"github.com/nimbus/backend/internal/mcpserver"
 	"github.com/nimbus/backend/internal/middleware"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/personal"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
 	"github.com/nimbus/backend/internal/utils"
@@ -468,14 +469,14 @@ func main() {
 	admin.Get("/settings/:key", settingsHandler.GetSetting)
 	admin.Put("/settings/:key", settingsHandler.UpdateSetting)
 
-	// Personal fork: its own routes and workers (personal.go)
-	stopPersonal := registerPersonal(personalDeps{
-		database:           database,
-		v1:                 v1,
-		serviceRepo:        serviceRepo,
-		healthCheckService: healthCheckService,
-		readServices:       middleware.AuthMiddleware(authService, userRepo, apiTokenRepo, models.ScopeReadServices),
-		lockDashboard:      lockDashboard,
+	// Personal fork: its own routes and workers (internal/personal)
+	stopPersonal := personal.Register(personal.Deps{
+		Database:           database,
+		V1:                 v1,
+		ServiceRepo:        serviceRepo,
+		HealthCheckService: healthCheckService,
+		ReadServices:       middleware.AuthMiddleware(authService, userRepo, apiTokenRepo, models.ScopeReadServices),
+		LockDashboard:      lockDashboard,
 	})
 
 	// MCP endpoint for AI assistants. Not under /api: clients are configured
