@@ -1,0 +1,185 @@
+name: Personal
+
+# Checks and image of this personal fork. The upstream CI only runs on main
+# and develop, and publishes nothing outside the Turbootzz organisation.
+#   personal/<name>  -> checks only
+#   pull request     -> checks only
+#   personal         -> checks, then ghcr.io/<owner>/nimbus:personal
+
+on:
+  push:
+    branches: [ personal, 'personal/**' ]
+  pull_request:
+    branches: [ personal ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/personal' }}
+
+jobs:
+  backend:
+    name: Backend (Go)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: nimbus_test
+          POSTGRES_USER: nimbus
+          POSTGRES_PASSWORD: test_password
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache-dependency-path: backend/go.sum
+
+      - name: Install dependencies
+        working-directory: ./backend
+        run: |
+          go mod download
+          go mod verify
+
+      - name: Run go fmt
+        working-directory: ./backend
+        run: |
+          if [ "$(gofmt -s -l . | wc -l)" -gt 0 ]; then
+            echo "Go code is not formatted:"
+            gofmt -s -l .
+            exit 1
+          fi
+
+      - name: Run go vet
+        working-directory: ./backend
+        run: go vet ./...
+
+      - name: Run tests
+        working-directory: ./backend
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: nimbus_test
+          DB_USER: nimbus
+          DB_PASSWORD: test_password
+          JWT_SECRET: test-jwt-secret-key-for-ci-minimum-32-characters-required
+          PORT: 8080
+          CORS_ORIGINS: http://localhost:3000
+        run: go test -race ./...
+
+      - name: Build
+        working-directory: ./backend
+        run: go build -o bin/nimbus cmd/server/main.go
+
+  frontend:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Check formatting
+        working-directory: ./frontend
+        run: npm run format-check
+
+      - name: Run linter
+        working-directory: ./frontend
+        run: npm run lint
+
+      - name: Type check
+        working-directory: ./frontend
+        run: npx tsc --noEmit
+
+      - name: Run tests
+        working-directory: ./frontend
+        env:
+          JWT_SECRET: test-jwt-secret-key-for-ci-minimum-32-characters-required
+        run: npm test
+
+  docker-setup:
+    name: Docker Setup
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Test entrypoint script
+        run: sh docker/entrypoint.test.sh
+
+      - name: Test postgres entrypoint script
+        run: sh docker/postgres/entrypoint.test.sh
+
+  # The image the homelab runs. The frontend is built here, inside the
+  # Dockerfile, so the frontend job above skips its own build.
+  image:
+    name: Personal Image
+    runs-on: ubuntu-latest
+    needs: [backend, frontend, docker-setup]
+    if: github.ref == 'refs/heads/personal' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # GHCR only takes lowercase names; the owner may have capitals
+      - name: Image name
+        id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "name=ghcr.io/${OWNER,,}/nimbus" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:personal
+            ${{ steps.image.outputs.name }}:personal-${{ github.sha }}
+          platforms: linux/amd64
+          cache-from: type=gha,scope=personal
+          cache-to: type=gha,scope=personal,mode=max
+          build-args: |
+            NEXT_PUBLIC_APP_NAME=Nimbus

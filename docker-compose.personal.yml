@@ -1,0 +1,65 @@
+# Nimbus personal (beta) - runs next to the production install
+#
+# Own containers, volumes and port (project "nimbus-beta"), so the migrations
+# of this fork never touch the production database. See docs/PERSONAL.md.
+#
+#   docker compose -f compose.yaml up -d     ->  http://<host>:3002
+
+name: nimbus-beta
+
+services:
+  db:
+    image: turboot/nimbus-postgres:18
+    container_name: nimbus-beta-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nimbus
+      POSTGRES_USER: nimbus
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-nimbus-default-password}
+      PGDATA: /var/lib/postgresql/data
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nimbus -d nimbus"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      wud.watch: "false"
+
+  nimbus:
+    image: ghcr.io/ismatron/nimbus:personal
+    container_name: nimbus-beta
+    restart: unless-stopped
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:-nimbus-default-password}
+      JWT_SECRET: ${JWT_SECRET:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      DB_HOST: db
+      FRONTEND_URL: ${FRONTEND_URL:-https://nimbus-beta.home.arpa}
+      # Days a "Remember me" login lasts (1 to 365)
+      REMEMBER_ME_DAYS: ${REMEMBER_ME_DAYS:-365}
+    volumes:
+      - uploads_data:/app/backend/uploads
+      # The host's CA bundle, so integrations can verify certificates of the
+      # home CA (https://pve.home.arpa:8006 and the like)
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+    ports:
+      - "3002:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    labels:
+      # WUD announces every new build of the :personal tag
+      wud.watch: "true"
+      wud.watch.digest: "true"
+
+volumes:
+  postgres_data:
+  uploads_data:
