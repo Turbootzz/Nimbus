@@ -14,7 +14,7 @@ No es una versión oficial. No se abren solicitudes de cambio contra el reposito
 
 ## Compilación
 
-El flujo `.github/workflows/personal.yml` pasa las mismas comprobaciones que el CI del autor (formato, `go vet`, pruebas del backend con PostgreSQL, lint, tipos y pruebas del frontend) y, en la rama `personal`, publica:
+El flujo `.github/workflows/personal.yml` pasa las mismas comprobaciones que el CI del autor (formato, `go vet`, pruebas del backend con PostgreSQL, lint, tipos y pruebas del frontend). En una solicitud de cambio compila además la imagen sin publicarla, que es donde se ejecuta la compilación de producción del frontend. En la rama `personal` publica:
 
 - `ghcr.io/ismatron/nimbus:personal`
 - `ghcr.io/ismatron/nimbus:personal-<commit>`, para volver a una compilación anterior.
