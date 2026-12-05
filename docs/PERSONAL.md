@@ -36,7 +36,7 @@ Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` sol
 |---|---|---|
 | 1 | Sesión de «Recordarme» configurable | Variable `REMEMBER_ME_DAYS` |
 | 2 | Solo lectura sin contraseña desde la red de casa | Variables `LAN_GUEST_*`; botón en la página de inicio de sesión |
-| 3 | Subgrupos (un nivel) | Editar un grupo → «Dentro del grupo» |
+| 3 | Subgrupos (un nivel), como bloques rotulados dentro de la pestaña o sección del padre | Editar un grupo → «Dentro del grupo» |
 | 4 | Etiquetas y filtro `#etiqueta` | Detalle del servicio → «Comprobaciones y extras»; buscador (`Ctrl+K`) |
 | 5 | Sincronización con Raindrop que no resucita lo borrado | Integración Raindrop.io → botones «Adopt» y «Sync» |
 | 6 | Intervalo y códigos HTTP aceptados por tarjeta | Detalle del servicio |
@@ -76,7 +76,12 @@ Cómo funciona y qué hay que saber:
 
 ### 3. Subgrupos
 
-Un grupo puede ir dentro de otro del mismo tablero, a un nivel. Se ve sangrado bajo su padre en la vista por secciones; en la vista por pestañas los grupos siguen siendo una lista plana. Al borrar el padre, el hijo vuelve al nivel superior.
+Un grupo puede ir dentro de otro del mismo tablero, a un nivel. Al borrar el padre, el hijo vuelve al nivel superior.
+
+- **Vista por secciones:** el subgrupo se ve sangrado bajo su padre.
+- **Vista por pestañas:** el subgrupo no tiene pestaña propia. La pestaña del padre muestra primero sus tarjetas y después cada subgrupo bajo un rótulo con su nombre y el número de tarjetas; un subgrupo vacío no se rotula. En modo edición vuelve a haber una pestaña por grupo, para poder editar, borrar y arrastrar como siempre.
+
+Para rotular un bloque de tarjetas dentro de una pestaña (por ejemplo «OSINT» dentro de Seguridad): crea un grupo con ese nombre, edítalo y elige el padre en «Dentro del grupo», y mueve a él las tarjetas.
 
 ### 4. Etiquetas
 

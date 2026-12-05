@@ -57,6 +57,8 @@ import GroupForm from '@/components/GroupForm'
 import DashboardHeader from '@/components/DashboardHeader'
 import DashboardStats from '@/components/DashboardStats'
 import GroupSections from '@/components/GroupSections'
+import SubgroupSections from '@/components/personal/SubgroupSections'
+import { groupTabs, usePersonalData } from '@/lib/personal'
 import ServicesGrid from '@/components/ServicesGrid'
 import WidgetCard from '@/components/widgets/WidgetCard'
 import WidgetModal from '@/components/widgets/WidgetModal'
@@ -184,12 +186,34 @@ export default function DashboardView({ board }: DashboardViewProps) {
     resolveGroupDisplay(groupDisplay, layoutMode) === 'sections'
   const tabbed = enableServiceGrouping && !sectioned
 
-  // Tiles of the selected group; the default group also shows ungrouped
-  // tiles (backwards compat). Sections, and no grouping, show everything.
-  const filteredTiles = useMemo(
-    () => (tabbed ? filterTilesByGroup(tiles, selectedGroupId, groups) : tiles),
-    [tiles, selectedGroupId, tabbed, groups]
+  // Personal fork (docs/PERSONAL.md): outside edit mode, a group that sits
+  // inside another one has no tab of its own; the tab of its parent shows
+  // it under a heading. Edit mode keeps one tab per group, as upstream.
+  const { groupParents } = usePersonalData()
+  const tabTree = useMemo(
+    () => groupTabs(groups, tabbed && !isEditMode ? groupParents : {}),
+    [groups, tabbed, isEditMode, groupParents]
   )
+  const shownGroupId = selectedGroupId
+    ? (tabTree.tabOf[selectedGroupId] ?? selectedGroupId)
+    : selectedGroupId
+  const shownGroup = groups.find((g) => g.id === shownGroupId)
+  const subgroups = useMemo(
+    () => (shownGroupId ? (tabTree.inside[shownGroupId] ?? []) : []),
+    [tabTree, shownGroupId]
+  )
+
+  // Tiles of the selected group, with those of the groups inside it; the
+  // default group also shows ungrouped tiles (backwards compat). Sections,
+  // and no grouping, show everything.
+  const filteredTiles = useMemo(() => {
+    if (!tabbed) return tiles
+    const own = filterTilesByGroup(tiles, shownGroupId, groups)
+    if (subgroups.length === 0) return own
+    const shown = new Set(own)
+    const inside = new Set(subgroups.map((g) => g.id))
+    return tiles.filter((tile) => shown.has(tile) || inside.has(tileGroupId(tile) ?? ''))
+  }, [tiles, shownGroupId, tabbed, groups, subgroups])
 
   const filteredServices = useMemo(
     () => filteredTiles.flatMap((t) => (t.kind === 'service' ? [t.service] : [])),
@@ -770,11 +794,11 @@ export default function DashboardView({ board }: DashboardViewProps) {
   // `from=dashboard` tells /services/new where to redirect after create.
   const addServiceHref = useMemo(() => {
     const params = new URLSearchParams()
-    if (tabbed && selectedGroupId) params.set('group', selectedGroupId)
+    if (tabbed && shownGroupId) params.set('group', shownGroupId)
     params.set('from', 'dashboard')
     if (boardId) params.set('board', boardId)
     return `/services/new?${params.toString()}`
-  }, [tabbed, selectedGroupId, boardId])
+  }, [tabbed, shownGroupId, boardId])
 
   // Sections have no tabs to drag, so a group swaps places with its neighbour
   const handleMoveGroup = (group: Group, direction: -1 | 1) => {
@@ -870,8 +894,8 @@ export default function DashboardView({ board }: DashboardViewProps) {
       readOnlyNote={
         kiosk ? null : viewer ? t('readOnlyShared') : configFile === undefined ? null : undefined
       }
-      groups={groups}
-      selectedGroupId={selectedGroupId}
+      groups={tabTree.tabs}
+      selectedGroupId={shownGroupId}
       onSelectGroup={handleSelectGroup}
       onCreateGroup={handleCreateGroup}
       onEditGroup={handleEditGroup}
@@ -932,11 +956,12 @@ export default function DashboardView({ board }: DashboardViewProps) {
     >
       {(section) => renderTiles(section.tiles, section.group.tile_style)}
     </GroupSections>
+  ) : shownGroup && subgroups.length > 0 ? (
+    <SubgroupSections group={shownGroup} subgroups={subgroups} tiles={filteredTiles}>
+      {renderTiles}
+    </SubgroupSections>
   ) : (
-    renderTiles(
-      filteredTiles,
-      tabbed ? groups.find((g) => g.id === selectedGroupId)?.tile_style : undefined
-    )
+    renderTiles(filteredTiles, tabbed ? shownGroup?.tile_style : undefined)
   )
 
   return (
@@ -1070,7 +1095,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
         <WidgetModal
           types={widgetTypes}
           widget={editingWidget}
-          groupId={tabbed ? selectedGroupId : null}
+          groupId={tabbed ? shownGroupId : null}
           boardId={boardId}
           onClose={() => {
             setShowWidgetModal(false)
