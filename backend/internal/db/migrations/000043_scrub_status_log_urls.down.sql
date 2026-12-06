@@ -1,0 +1,1 @@
+-- The URLs that were removed are not stored anywhere else
