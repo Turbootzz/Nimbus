@@ -44,6 +44,7 @@ Boards, sections, discovery, importers, a public status page, theming, translati
 
 - Buttons and text that sit directly on a wallpaper, such as Edit, Add Widget and the group tabs, could be unreadable. They get a card surface now. (#270)
 - Hover backgrounds never showed, because their colour was not defined. (#270)
+- Descriptions and hints on a see-through card over a wallpaper could be unreadable. Grey text now moves towards the main text colour as cards get more see-through, and a stale or missing value is also shown in italics. (#305)
 - Closing the emoji picker on the edit service page saved the form. (#271)
 - The widget dialog now closes with Esc, keeps keyboard focus inside and returns it to the button that opened it. (#271)
 - Uploaded profile pictures did not load. (#293)
