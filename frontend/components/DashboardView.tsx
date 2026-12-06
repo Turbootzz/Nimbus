@@ -57,15 +57,18 @@ import GroupForm from '@/components/GroupForm'
 import DashboardHeader from '@/components/DashboardHeader'
 import DashboardStats from '@/components/DashboardStats'
 import GroupSections from '@/components/GroupSections'
+import GroupOrganizer, { type WidgetSection } from '@/components/personal/GroupOrganizer'
 import LayoutBoard from '@/components/personal/LayoutBoard'
 import LayoutCard from '@/components/personal/LayoutCard'
 import SubgroupSections from '@/components/personal/SubgroupSections'
 import { newLayout } from '@/lib/layout'
+import type { GroupPlan } from '@/lib/organizer'
 import {
   groupTabs,
   loadPersonalData,
   personalApi,
   saveLayout,
+  showGroupParent,
   usePersonalData,
 } from '@/lib/personal'
 import { groupColor } from '@/lib/tile-styles'
@@ -127,6 +130,7 @@ interface DashboardViewProps {
 export default function DashboardView({ board }: DashboardViewProps) {
   const t = useTranslations('dashboard.view')
   const tLayout = useTranslations('personal.layout')
+  const tOrganizer = useTranslations('personal.organizer')
   const {
     openInNewTab,
     enableCardResizing,
@@ -248,6 +252,30 @@ export default function DashboardView({ board }: DashboardViewProps) {
     const inside = new Set(layoutSubgroups.map((g) => g.id))
     return tiles.filter((tile) => own.has(tile) || inside.has(tileGroupId(tile) ?? ''))
   }, [tiles, groups, layoutGroup, tabLayout, layoutSubgroups])
+
+  // Personal fork: the organizer lists every tab with its sections
+  const [organizing, setOrganizing] = useState(false)
+  const closeOrganizer = useCallback(() => setOrganizing(false), [])
+  const organizerData = useMemo(() => {
+    const counts: Record<string, number> = {}
+    const widgetSections: Record<string, WidgetSection[]> = {}
+    if (!organizing) return { counts, widgetSections }
+    const fallback = groups.find((g) => g.is_default)?.id
+    for (const tile of tiles) {
+      // The default group holds the tiles without a group
+      const groupId = tileGroupId(tile) || fallback
+      if (!groupId) continue
+      counts[groupId] = (counts[groupId] ?? 0) + 1
+      const tabId = nestedTree.tabOf[groupId]
+      if (tile.kind === 'widget' && tabId && layouts[tabId]?.widgetSections) {
+        ;(widgetSections[tabId] ??= []).push({
+          key: tileKey(tile),
+          name: tile.widget.title || tile.widget.type,
+        })
+      }
+    }
+    return { counts, widgetSections }
+  }, [organizing, tiles, groups, nestedTree, layouts])
 
   const filteredServices = useMemo(
     () => filteredTiles.flatMap((t) => (t.kind === 'service' ? [t.service] : [])),
@@ -875,6 +903,43 @@ export default function DashboardView({ board }: DashboardViewProps) {
     }
   }
 
+  // Personal fork: a move made in the organizer. Shown at once; if the server
+  // refuses it, the dashboard goes back to what the server has.
+  const applyGroupPlan = async (plan: GroupPlan) => {
+    const byId = new Map(groups.map((g) => [g.id, g]))
+    setGroups(plan.order.flatMap((id) => byId.get(id) ?? []))
+    if (plan.parent) showGroupParent(plan.parent.id, plan.parent.parentId)
+    try {
+      if (plan.parent) {
+        const nested = await personalApi.setGroupParent(plan.parent.id, plan.parent.parentId)
+        if (nested.error) throw new Error(nested.error.message)
+      }
+      const reordered = await api.reorderGroups({
+        groups: plan.order.map((id, position) => ({ id, position })),
+      })
+      if (reordered.error) throw new Error(reordered.error.message)
+    } catch (error) {
+      console.error('Failed to reorganize the groups:', error)
+      await fetchData(true)
+    }
+    await loadPersonalData(true)
+  }
+
+  // Personal fork: a name or a tile style changed in the organizer
+  const updateGroupFromOrganizer = async (
+    group: Group,
+    change: { name?: string; tile_style?: TileStyle }
+  ) => {
+    setGroups((current) => current.map((g) => (g.id === group.id ? { ...g, ...change } : g)))
+    try {
+      const response = await api.updateGroup(group.id, change)
+      if (response.error) throw new Error(response.error.message)
+    } catch (error) {
+      console.error('Failed to update the group:', error)
+      await fetchData(true)
+    }
+  }
+
   // Personal fork: a new group inside the group of the tab, from its layout
   const handleAddLayoutSection = async (name: string) => {
     if (!layoutGroup) return
@@ -1051,6 +1116,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
         onDeleteTile: (tile: Tile) => {
           if (tile.kind === 'widget') setDeletingWidget(tile.widget)
         },
+        onEditSection: handleEditGroup,
         onAddSection: handleAddLayoutSection,
         onRemove: () => saveLayout(layoutGroup.id, null),
       })}
@@ -1099,18 +1165,43 @@ export default function DashboardView({ board }: DashboardViewProps) {
           onDragCancel={handleDragCancel}
         >
           {header}
-          {/* Personal fork: a tab of its own can be given a free layout */}
-          {layoutGroup && !tabLayout && (
-            <div className="mb-3 flex justify-end">
+          {/* Personal fork: every tab and section on one screen, and a free
+              layout for a tab of its own */}
+          {tabbed && (
+            <div className="mb-3 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => saveLayout(layoutGroup.id, newLayout([]))}
-                title={tLayout('startHint')}
+                onClick={() => setOrganizing(true)}
                 className="border-card-border bg-card text-text-secondary hover:text-text-primary hover:border-primary rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
               >
-                {tLayout('start')}
+                {tOrganizer('open')}
               </button>
+              {layoutGroup && !tabLayout && (
+                <button
+                  type="button"
+                  onClick={() => saveLayout(layoutGroup.id, newLayout([]))}
+                  title={tLayout('startHint')}
+                  className="border-card-border bg-card text-text-secondary hover:text-text-primary hover:border-primary rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
+                >
+                  {tLayout('start')}
+                </button>
+              )}
             </div>
+          )}
+          {organizing && (
+            <GroupOrganizer
+              groups={groups}
+              parents={groupParents}
+              counts={organizerData.counts}
+              widgetSections={organizerData.widgetSections}
+              onPlan={applyGroupPlan}
+              onUpdate={updateGroupFromOrganizer}
+              onGo={(group) => {
+                setOrganizing(false)
+                setSelectedGroupId(group.id)
+              }}
+              onClose={closeOrganizer}
+            />
           )}
           {tileArea}
 

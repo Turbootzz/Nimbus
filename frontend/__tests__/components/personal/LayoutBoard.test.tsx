@@ -11,6 +11,7 @@ import {
   setNoteText,
   setSectionMode,
   setSectionWidth,
+  setWidgetSections,
   type TabContent,
   type TabLayout,
 } from '@/lib/layout'
@@ -88,6 +89,7 @@ interface HarnessProps {
   onMoveTile?: (tile: Tile, groupId: string) => void
   onEditTile?: (tile: Tile) => void
   onDeleteTile?: (tile: Tile) => void
+  onEditSection?: (group: Group) => void
   onAddSection?: (name: string) => void
   onRemove?: () => void
 }
@@ -434,5 +436,77 @@ describe('LayoutBoard, in edit mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove layout' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove it? Click again' }))
     expect(onRemove).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('LayoutBoard, widgets as sections', () => {
+  const withWidgets = () => setWidgetSections(newLayout(content), true)
+
+  it('gives every widget of the tab a section of its own', () => {
+    render(<Harness start={withWidgets()} />)
+    // Out of the section of its group, which is left with nothing to show
+    expect(section('news')).toBeNull()
+    const own = section('widget:web')
+    expect(own.style.gridColumn).toBe('span 2')
+    expect(within(own).getByRole('heading', { level: 3 })).toHaveTextContent('web')
+    expect(cell('widget:web')).toBe('1 / span 2 | 1 / span 2')
+    expect(tileOf('service:plex').closest('[data-layout-section]')).toBe(section('media'))
+  })
+
+  it('is switched on and off from the toolbar', () => {
+    const onChange = vi.fn()
+    render(<Harness editing onChange={onChange} />)
+    expect(section('widget:web')).toBeNull()
+    const toggle = screen.getByRole('checkbox', { name: 'Widgets as sections' })
+    fireEvent.click(toggle)
+    expect(onChange.mock.calls[0][0].widgetSections).toBe(true)
+    expect(section('widget:web')).not.toBeNull()
+    expect(tileOf('widget:web').closest('[data-layout-section]')).toBe(section('widget:web'))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Widgets as sections' }))
+    expect(section('widget:web')).toBeNull()
+    expect(tileOf('widget:web').closest('[data-layout-section]')).toBe(section('news'))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(section('widget:web')).not.toBeNull()
+  })
+
+  it('moves and sizes the section, not the tile inside it', () => {
+    render(<Harness start={withWidgets()} editing onEditTile={() => {}} onDeleteTile={() => {}} />)
+    const own = within(section('widget:web'))
+    // The section has its handle and its width; no free or ordered, no count
+    expect(own.getByRole('button', { name: 'Move the section web' })).toBeInTheDocument()
+    expect(own.queryByRole('button', { name: 'Ordered' })).toBeNull()
+    fireEvent.click(own.getByRole('button', { name: /^Width of web: 2 of 6/ }))
+    expect(section('widget:web').style.gridColumn).toBe('span 3')
+    expect(cell('widget:web')).toBe('1 / span 3 | 1 / span 2')
+    // The tile keeps the pencil and the bin, without handle, lock or size
+    expect(own.getByRole('button', { name: 'Edit web' })).toBeInTheDocument()
+    expect(own.getByRole('button', { name: 'Delete web' })).toBeInTheDocument()
+    expect(own.queryByRole('button', { name: 'Move web' })).toBeNull()
+    expect(own.queryByRole('button', { name: /^Size of web/ })).toBeNull()
+    // Only its height changes with the keyboard
+    press('widget:web', 'ArrowDown', true)
+    expect(cell('widget:web')).toBe('1 / span 3 | 1 / span 3')
+    press('widget:web', 'ArrowRight', true)
+    press('widget:web', 'ArrowDown')
+    expect(cell('widget:web')).toBe('1 / span 3 | 1 / span 3')
+    // Notes go to a section of a group
+    fireEvent.keyDown(own.getByRole('button', { name: 'Move the section web' }), {
+      key: 'ArrowLeft',
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Note' }))
+    expect(screen.getByRole('textbox', { name: 'Note' }).closest('[data-layout-section]')).toBe(
+      section('ocio')
+    )
+  })
+})
+
+describe('LayoutBoard, the heading of a section', () => {
+  it('opens the form of its group', () => {
+    const onEditSection = vi.fn()
+    render(<Harness editing onEditSection={onEditSection} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit the section Multimedia' }))
+    expect(onEditSection).toHaveBeenCalledWith(media)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit the section Ocio' }))
+    expect(onEditSection).toHaveBeenLastCalledWith(tab)
   })
 })

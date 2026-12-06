@@ -61,6 +61,9 @@ export interface TabLayout {
   // By tile key (lib/tiles tileKey, or noteKey)
   tiles: Record<string, Cell>
   notes: LayoutNote[]
+  // Every widget of the tab is a section of its own, instead of a tile of
+  // the section of its group
+  widgetSections?: boolean
 }
 
 // A tile of the tab and the size it has without a layout, in columns of the
@@ -71,9 +74,19 @@ export interface ContentTile {
   h: number
 }
 
-// What is on the tab: its sections, the tab's own group first, each with its
-// tiles in dashboard order
-export type TabContent = { id: string; tiles: ContentTile[] }[]
+// A section of the tab and its tiles in dashboard order. A solo section is
+// one tile shown as a section (a widget, with widgetSections): the tile is
+// as wide as the section, nothing else can be in it, and `width` is how wide
+// it starts, in columns of the six-column grid.
+export interface ContentSection {
+  id: string
+  tiles: ContentTile[]
+  solo?: boolean
+  width?: number
+}
+
+// What is on the tab: its sections, the tab's own group first
+export type TabContent = ContentSection[]
 
 export interface PlacedTile extends Cell {
   key: string
@@ -81,6 +94,7 @@ export interface PlacedTile extends Cell {
 
 export interface PlacedSection extends SectionLayout {
   id: string
+  solo?: boolean
   // In reading order
   tiles: PlacedTile[]
   // Rows the tiles take
@@ -218,6 +232,15 @@ function gravity(cells: Cell[]) {
     })
 }
 
+// A solo section: its tile is the section
+function fill(cells: Cell[], width: number) {
+  cells.forEach((cell) => {
+    cell.x = 0
+    cell.y = 0
+    cell.w = width
+  })
+}
+
 // Reads a stored document. Anything that is not a layout of this version is
 // null, and the tab shows the standard grid.
 export function parseLayout(raw: unknown): TabLayout | null {
@@ -269,6 +292,7 @@ export function parseLayout(raw: unknown): TabLayout | null {
     sections,
     tiles,
     notes: notes.slice(0, MAX_NOTES),
+    ...(doc.widgetSections === true && { widgetSections: true }),
   }
 }
 
@@ -306,18 +330,21 @@ export function reconcile(layout: TabLayout, content: TabContent): TabLayout {
   const ids = content.map((section) => section.id)
   const order = [...new Set(layout.order.filter((id) => ids.includes(id)))]
   order.push(...ids.filter((id) => !order.includes(id)))
-  // A note of a section that is gone moves to the first one
-  const notes = order.length
+  // A note of a section that is gone moves to the first one that takes notes
+  const homes = order.filter((id) => !content.find((section) => section.id === id)?.solo)
+  const notes = homes.length
     ? layout.notes.map((note) => ({
         ...note,
-        section: ids.includes(note.section) ? note.section : order[0],
+        section: homes.includes(note.section) ? note.section : homes[0],
       }))
     : []
   const next: TabLayout = { v: 1, cols, row: layout.row, order, sections: {}, tiles: {}, notes }
+  if (layout.widgetSections) next.widgetSections = true
 
-  for (const id of ids) {
+  for (const { id, solo, width: hint } of content) {
     const saved = layout.sections[id]
-    const width = clamp(whole(saved?.width, 0) || cols, Math.min(MIN_SECTION, cols), cols)
+    const start = hint ? Math.round((hint * cols) / 6) : cols
+    const width = clamp(whole(saved?.width, 0) || start, Math.min(MIN_SECTION, cols), cols)
     const mode: SectionMode = saved?.mode === 'free' ? 'free' : 'auto'
     next.sections[id] = { width, mode, ...(saved?.collapsed && { collapsed: true }) }
 
@@ -332,6 +359,10 @@ export function reconcile(layout: TabLayout, content: TabContent): TabLayout {
       if (stored) known.push(cell)
       else fresh.push(cell)
       next.tiles[member.key] = cell
+    }
+    if (solo) {
+      fill([...known, ...fresh], width)
+      continue
     }
     if (mode === 'free') {
       settle(known)
@@ -363,6 +394,7 @@ export function placed(layout: TabLayout, content: TabContent): PlacedSection[] 
       {
         id,
         ...section,
+        ...(content.find((s) => s.id === id)?.solo && { solo: true }),
         tiles,
         rows: tiles.reduce((rows, tile) => Math.max(rows, tile.y + tile.h), 0),
       },
@@ -385,6 +417,10 @@ function rearrange(
     layout.tiles[key] ? [layout.tiles[key]] : []
   )
   cells.forEach((cell) => fit(cell, section.width))
+  if (content.find((s) => s.id === sectionId)?.solo) {
+    fill(cells, section.width)
+    return
+  }
   if (section.mode === 'free') {
     settle(cells, moved, ignorePins)
     return
@@ -419,7 +455,10 @@ export function dropTile(
   y: number
 ): TabLayout {
   const from = sectionOf(layout, content, key)
+  const solo = (id: string) => !!content.find((section) => section.id === id)?.solo
   if (!from || !content.some((section) => section.id === sectionId)) return layout
+  // Nothing lands on a solo section, and its tile does not leave it
+  if (solo(sectionId) || solo(from)) return layout
   const next = reconcile(layout, content)
   let inside = content
   if (from !== sectionId) {
@@ -452,7 +491,10 @@ export function resizeTile(
   if (!sectionId) return layout
   const next = reconcile(layout, content)
   const cell = next.tiles[key]
-  const width = clamp(Math.round(w), 1, next.sections[sectionId].width)
+  // The tile of a solo section is as wide as the section: only its height changes
+  const width = content.find((section) => section.id === sectionId)?.solo
+    ? cell.w
+    : clamp(Math.round(w), 1, next.sections[sectionId].width)
   const height = clamp(Math.round(h), 1, MAX_ROWS)
   if (width === cell.w && height === cell.h) return layout
   cell.w = width
@@ -475,6 +517,7 @@ export function nudgeTile(
   const next = reconcile(layout, content)
   const section = next.sections[sectionId]
   const cell = next.tiles[key]
+  if (content.find((s) => s.id === sectionId)?.solo) return layout
   if (section.mode === 'free') {
     const x = clamp(cell.x + dx, 0, section.width - cell.w)
     const y = Math.max(0, cell.y + dy)
@@ -612,6 +655,16 @@ export function setCols(layout: TabLayout, content: TabContent, cols: LayoutCols
   return next
 }
 
+// Widgets as sections of their own, or back as tiles of their group. What is
+// on the tab changes with it: the caller works out the new content.
+export function setWidgetSections(layout: TabLayout, on: boolean): TabLayout {
+  if (!!layout.widgetSections === on) return layout
+  const next = { ...layout }
+  if (on) next.widgetSections = true
+  else delete next.widgetSections
+  return next
+}
+
 export function setRow(layout: TabLayout, row: RowHeight): TabLayout {
   return row === layout.row ? layout : { ...layout, row }
 }
@@ -626,7 +679,7 @@ export function addNote(
   if (
     layout.notes.length >= MAX_NOTES ||
     layout.notes.some((note) => note.id === id) ||
-    !content.some((section) => section.id === sectionId)
+    !content.some((section) => section.id === sectionId && !section.solo)
   ) {
     return layout
   }

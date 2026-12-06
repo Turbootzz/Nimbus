@@ -225,6 +225,15 @@ async function sendLayout(groupId: string) {
   }
 }
 
+// Shows a group inside another one (or as a tab of its own, with '') before
+// the server has saved it; the next load brings what the server has
+export function showGroupParent(groupId: string, parentId: string) {
+  const groupParents = { ...state.groupParents }
+  if (parentId) groupParents[groupId] = parentId
+  else delete groupParents[groupId]
+  publish({ ...state, groupParents })
+}
+
 // Shows a layout at once and saves it shortly after, so a drag that changes
 // it many times is one request. null removes the layout of the tab.
 export function saveLayout(groupId: string, layout: TabLayout | null) {

@@ -51,6 +51,7 @@ Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` sol
 | 20 | MCP con escritura | Herramientas `add_service` y `move_service` |
 | 21 | Doce estilos de mosaico más | Editar un grupo → «Estilo de mosaico» |
 | 22 | Diseño libre por pestaña: secciones con ancho, tarjetas de cualquier tamaño y en cualquier celda | Modo edición → «Diseño libre» |
+| 23 | Organizador: todas las pestañas y secciones en una pantalla, como lista o como tablero | Modo edición → «Organizar secciones» |
 
 ### 1. Sesión de «Recordarme»
 
@@ -191,6 +192,8 @@ Con diseño, la página de la pestaña es una rejilla de 6, 8 o 12 columnas. Sus
 | Columnas | 6, 8 o 12. Al cambiarlas todo conserva su proporción; con 12, una tarjeta de 2 columnas es la pequeña de siempre |
 | Notas | «+ Nota» crea una tarjeta de texto (500 caracteres, 50 por pestaña). Se escribe en modo edición; vacía, solo se ve ahí |
 | Sección nueva | «+ Sección» crea un grupo dentro del de la pestaña |
+| Editar una sección | El lápiz de su rótulo abre el formulario del grupo: nombre, color y estilo de mosaico |
+| Widgets como secciones | Casilla de la barra. Cada widget de la pestaña sale de su grupo y pasa a ser una sección propia, con su rótulo, su ancho (empieza en un tercio) y su sitio. Su altura se cambia tirando de la esquina |
 
 Detalles:
 
@@ -198,10 +201,34 @@ Detalles:
 - **El tamaño de la tarjeta fuera del diseño no cambia.** `card_size` (1x1, 2x1, 2x2) sigue siendo el de la rejilla estándar y el punto de partida de una tarjeta nueva en el diseño. El contenido de la tarjeta usa el dibujo que mejor encaja en su celda: el pequeño por debajo de columna y media de las seis estándar, el grande a partir de dos filas.
 - **A qué sección pertenece una tarjeta** sigue siendo su grupo. Si se mueve o se borra por otro lado, el diseño se ajusta solo: lo que ya no está pierde su celda y lo nuevo ocupa el primer hueco.
 - **Pantallas estrechas** (menos de 640 px de ancho del panel): las secciones se apilan y las tarjetas se leen por filas, a una o dos columnas. No hay una segunda colocación que mantener; en esas pantallas el modo edición solo deja editar o borrar tarjetas.
+- **Widgets como secciones.** El widget sigue perteneciendo a su grupo; solo cambia dónde se dibuja, así que al quitar la casilla vuelve a su sitio. En una sección de widget no cabe nada más: no se le sueltan tarjetas ni notas, y su tarjeta no se saca arrastrando.
 - **Secciones con otro estilo de mosaico** (lista, tabla, chips…): conservan su propia disposición. Tienen ancho, orden y pliegue, pero no celdas.
 - **Tableros compartidos:** quien mira un tablero ajeno ve su diseño (la lista de diseños sigue a `?board=`) y puede plegar secciones para sí, sin guardarlo.
 - **Límites:** en modo edición las tarjetas de un diseño no se pueden soltar sobre otra pestaña (se cambia el grupo desde el formulario del servicio). Deshacer no cubre crear una sección ni borrar un widget. La vista de lista global y la vista por secciones no usan el diseño.
 - Volver a la imagen del autor no rompe nada: la tabla se queda sin usar.
+
+### 23. Organizador de pestañas y secciones
+
+En modo edición cada grupo tiene su pestaña, también los que están dentro de otro, y con muchas divisiones la tira se hace larga. «Organizar secciones» abre todas las pestañas con sus secciones en una sola pantalla, en dos vistas que hacen lo mismo:
+
+- **Lista:** un árbol con filtro. En cada fila: nombre (se pulsa para cambiarlo), tarjetas que contiene, estilo de mosaico, pestaña a la que pertenece e «Ir».
+- **Tablero:** una columna por pestaña y una ficha por sección.
+
+| Qué | Cómo |
+|---|---|
+| Llevar una sección a otra pestaña | Arrastrarla sobre la pestaña (lista) o a su columna (tablero), o elegirla en el desplegable de su fila |
+| Reordenar secciones | Arrastrar una sobre otra: se coloca delante |
+| Reordenar pestañas | Arrastrar el asa de una sobre otra: ocupa su puesto, con sus secciones |
+| Convertir una sección en pestaña | «Pestaña propia» en su desplegable, o soltarla en el hueco que aparece al final del tablero mientras se arrastra |
+| Meter una pestaña dentro de otra | Su desplegable, solo si no tiene secciones dentro y no es el grupo por defecto (los grupos anidan un nivel) |
+| Ir a un grupo | «Ir» cierra el organizador y abre su pestaña |
+
+Detalles:
+
+- No hay tablas ni rutas nuevas: usa las de grupos (`PUT /groups/:id`, `PUT /groups/reorder`) y la de subgrupos. Cada movimiento se calcula en `frontend/lib/organizer.ts` como el orden nuevo de todos los grupos y, si cambia, el padre de uno.
+- Los cambios se ven al momento; si el servidor rechaza uno, el panel vuelve a cargar lo que tiene el servidor.
+- Los widgets que son sección propia (función 22) aparecen bajo su pestaña con la etiqueta «widget». Se ordenan desde el diseño de su pestaña, no desde aquí.
+- El arrastre usa el del navegador, que no funciona con el dedo: en pantallas táctiles, la vista de lista y sus desplegables.
 
 ### Rutas nuevas de la API
 

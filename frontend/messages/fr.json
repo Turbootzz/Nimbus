@@ -1667,7 +1667,9 @@
         "sectionName": "Nom de la section",
         "add": "Ajouter",
         "remove": "Retirer la disposition",
-        "removeConfirm": "La retirer ? Cliquez à nouveau"
+        "removeConfirm": "La retirer ? Cliquez à nouveau",
+        "widgetSections": "Widgets en sections",
+        "widgetSectionsHint": "Chaque widget de l'onglet est une section à part, avec sa largeur et sa place"
       },
       "templates": {
         "main": "Principale et latérale",
@@ -1692,7 +1694,8 @@
         "compactHint": "Remonter les tuiles et fermer les trous",
         "width": "Largeur de {name} : {width} colonnes sur {cols}. Cliquez pour la changer",
         "full": "Tout",
-        "edge": "Tirez pour changer la largeur de {name}"
+        "edge": "Tirez pour changer la largeur de {name}",
+        "edit": "Modifier la section {name}"
       },
       "tile": {
         "label": "{name}, {size}",
@@ -1712,6 +1715,34 @@
         "name": "Note",
         "placeholder": "Écrivez une note…"
       }
+    },
+    "organizer": {
+      "open": "Organiser les sections",
+      "title": "Organiser les onglets et les sections",
+      "close": "Fermer",
+      "filter": "Filtrer les onglets et les sections…",
+      "views": {
+        "label": "Vue",
+        "list": "Liste",
+        "board": "Tableau"
+      },
+      "hintList": "Faites glisser la poignée pour réordonner, ou sur un autre onglet pour y déplacer une section. Cliquez sur un nom pour le changer.",
+      "hintBoard": "Faites glisser une section vers une autre colonne ou une autre place. Faites glisser la poignée d'une colonne pour réordonner les onglets.",
+      "summary": "{sections, plural, =0 {aucune section} one {# section} other {# sections}} · {tiles}",
+      "name": "Nom",
+      "rename": "Renommer {name}",
+      "style": "Style de tuile de {name}",
+      "tabOf": "Onglet de {name}",
+      "ownTab": "Onglet à part",
+      "go": "Aller",
+      "goTo": "Aller à {name}",
+      "move": "Déplacer {name}",
+      "fold": "Replier {name}",
+      "unfold": "Déplier {name}",
+      "loose": "Tuiles libres",
+      "newTab": "Déposez ici : onglet à part",
+      "widget": "widget",
+      "nothing": "Rien ne correspond à « {query} »."
     }
   }
 }

@@ -1667,7 +1667,9 @@
         "sectionName": "Name des Abschnitts",
         "add": "Hinzufügen",
         "remove": "Layout entfernen",
-        "removeConfirm": "Entfernen? Noch einmal klicken"
+        "removeConfirm": "Entfernen? Noch einmal klicken",
+        "widgetSections": "Widgets als Abschnitte",
+        "widgetSectionsHint": "Jedes Widget des Tabs ist ein eigener Abschnitt, mit eigener Breite und eigenem Platz"
       },
       "templates": {
         "main": "Haupt- und Seitenbereich",
@@ -1692,7 +1694,8 @@
         "compactHint": "Kacheln nach oben schieben und Lücken schließen",
         "width": "Breite von {name}: {width} von {cols} Spalten. Klicken zum Ändern",
         "full": "Ganz",
-        "edge": "Ziehen, um die Breite von {name} zu ändern"
+        "edge": "Ziehen, um die Breite von {name} zu ändern",
+        "edit": "Abschnitt {name} bearbeiten"
       },
       "tile": {
         "label": "{name}, {size}",
@@ -1712,6 +1715,34 @@
         "name": "Notiz",
         "placeholder": "Notiz schreiben…"
       }
+    },
+    "organizer": {
+      "open": "Abschnitte ordnen",
+      "title": "Tabs und Abschnitte ordnen",
+      "close": "Schließen",
+      "filter": "Tabs und Abschnitte filtern…",
+      "views": {
+        "label": "Ansicht",
+        "list": "Liste",
+        "board": "Tafel"
+      },
+      "hintList": "Am Griff ziehen, um die Reihenfolge zu ändern, oder auf einen anderen Tab, um einen Abschnitt dorthin zu verschieben. Auf einen Namen klicken, um ihn zu ändern.",
+      "hintBoard": "Einen Abschnitt in eine andere Spalte oder an eine andere Stelle ziehen. Am Griff einer Spalte ziehen, um die Tabs neu zu ordnen.",
+      "summary": "{sections, plural, =0 {keine Abschnitte} one {# Abschnitt} other {# Abschnitte}} · {tiles}",
+      "name": "Name",
+      "rename": "{name} umbenennen",
+      "style": "Kachelstil von {name}",
+      "tabOf": "Tab von {name}",
+      "ownTab": "Eigener Tab",
+      "go": "Öffnen",
+      "goTo": "Zu {name}",
+      "move": "{name} verschieben",
+      "fold": "{name} einklappen",
+      "unfold": "{name} ausklappen",
+      "loose": "Lose Kacheln",
+      "newTab": "Hier ablegen: eigener Tab",
+      "widget": "Widget",
+      "nothing": "Nichts passt zu „{query}“."
     }
   }
 }
