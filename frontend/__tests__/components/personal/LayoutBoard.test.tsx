@@ -129,8 +129,8 @@ function Harness({
       editing={editing}
       canSave={canSave}
       cardScale="medium"
-      renderCard={(tile, size) => (
-        <a href="#card" data-card={`${tile.id} ${size}`}>
+      renderCard={(tile, size, style) => (
+        <a href="#card" data-card={`${tile.id} ${size}`} data-style={style}>
           {tile.id}
         </a>
       )}
@@ -764,5 +764,133 @@ describe('LayoutBoard, the heading of a section', () => {
     expect(onEditSection).toHaveBeenCalledWith(media)
     fireEvent.click(screen.getByRole('button', { name: 'Edit the section Ocio' }))
     expect(onEditSection).toHaveBeenLastCalledWith(tab)
+  })
+})
+
+// A section whose tiles are drawn in a style of its own (chips here) arranges
+// them itself until it is told to give each a cell
+describe('free layout: sections with a style of their own', () => {
+  const mode = (name: string) =>
+    within(section(name))
+      .getAllByRole('button')
+      .find((button) => ['As its style', 'Ordered', 'Free'].includes(button.textContent ?? ''))
+
+  it('starts as its style arranges it, and is given cells with a click', () => {
+    const onChange = vi.fn()
+    render(<Harness editing onChange={onChange} />)
+    // As before: one piece drawn by the style, no cells
+    expect(within(section('links')).getByTestId('styled')).toHaveAttribute('data-style', 'chips')
+    expect(tileOf('service:reddit')).toBeNull()
+    expect(mode('links')).toHaveTextContent('As its style')
+    // A section of cards has no such choice
+    expect(mode('media')).toHaveTextContent('Ordered')
+
+    fireEvent.click(mode('links')!)
+    expect(onChange.mock.calls[0][0].sections.links).toMatchObject({ cells: true, mode: 'auto' })
+    // Each tile in a cell of the size its style needs, drawn in that style
+    expect(within(section('links')).queryByTestId('styled')).toBeNull()
+    expect(cell('service:reddit')).toBe('1 / span 1 | 1 / span 1')
+    expect(tileOf('service:reddit')!.querySelector('[data-card]')).toHaveAttribute(
+      'data-style',
+      'chips'
+    )
+    // Its rows are those of a chip, not those of a card
+    const grid = section('links').querySelector<HTMLElement>('[data-layout-grid]')!
+    expect(grid.style.gridTemplateRows).toContain('40px')
+    expect(
+      section('media').querySelector<HTMLElement>('[data-layout-grid]')!.style.gridTemplateRows
+    ).toContain('168px')
+    // The cards of the other sections are drawn as cards
+    expect(tileOf('service:plex')!.querySelector('[data-card]')).not.toHaveAttribute('data-style')
+  })
+
+  it('goes round: in order, free, and back to its style', () => {
+    render(<Harness editing />)
+    fireEvent.click(mode('links')!)
+    expect(mode('links')).toHaveTextContent('Ordered')
+    fireEvent.click(mode('links')!)
+    expect(mode('links')).toHaveTextContent('Free')
+    expect(mode('links')).toHaveAttribute('aria-pressed', 'true')
+    expect(within(section('links')).getByRole('button', { name: 'Compact' })).toBeInTheDocument()
+    fireEvent.click(mode('links')!)
+    expect(mode('links')).toHaveTextContent('As its style')
+    expect(within(section('links')).getByTestId('styled')).toBeInTheDocument()
+    expect(tileOf('service:reddit')).toBeNull()
+    // Undo gives the cells back
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(mode('links')).toHaveTextContent('Free')
+    expect(tileOf('service:reddit')).not.toBeNull()
+  })
+
+  it('sizes its tiles by columns, and keeps the cells when it is read again', () => {
+    const start = newLayout(content)
+    start.sections.links = { ...start.sections.links, cells: true }
+    render(<Harness start={start} editing />)
+    expect(mode('links')).toHaveTextContent('Ordered')
+    const menu = openMenu('reddit')
+    expect(
+      menu
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+        .filter((text) => /col|row/i.test(text ?? ''))
+    ).toEqual(['1 col.', '2 col.', '3 col.', 'Whole row'])
+    fireEvent.click(menu.getByRole('menuitem', { name: '2 col.' }))
+    expect(cell('service:reddit')).toBe('1 / span 2 | 1 / span 1')
+    // On a low tile the size is in the menu, not over the tile
+    expect(screen.queryByRole('button', { name: /^Size of reddit/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Move reddit' })).toBeInTheDocument()
+  })
+
+  it('gives a tile the size of where it lands when the style is another', () => {
+    const start = newLayout(content)
+    start.sections.links = { ...start.sections.links, cells: true }
+    const calls: string[] = []
+    render(
+      <Harness
+        live
+        start={start}
+        editing
+        onMoveTile={(tile, groupId) => calls.push(`${tile.id} > ${groupId}`)}
+      />
+    )
+    // A card of two columns becomes a chip of one
+    expect(cell('service:plex')).toBe('1 / span 2 | 1 / span 1')
+    fireEvent.change(openMenu('plex').getByRole('combobox', { name: 'Move plex to' }), {
+      target: { value: 'links' },
+    })
+    expect(calls).toEqual(['plex > links'])
+    expect(within(section('links')).getByText('plex')).toBeInTheDocument()
+    expect(tileOf('service:plex')!.style.gridColumn).toContain('span 1')
+    // And a chip, a card of the size its card has
+    fireEvent.change(openMenu('reddit').getByRole('combobox', { name: 'Move reddit to' }), {
+      target: { value: 'media' },
+    })
+    expect(calls[1]).toBe('reddit > media')
+    expect(tileOf('service:reddit')!.style.gridColumn).toContain('span 2')
+  })
+
+  it('leaves the styles that are one piece as they are', () => {
+    const table = { ...links, tile_style: 'table' as const }
+    function Table() {
+      const [layout, setLayout] = useState(newLayout(content))
+      return (
+        <LayoutBoard
+          group={tab}
+          subgroups={[media, news, table, empty]}
+          tiles={tiles}
+          layout={layout}
+          editing
+          canSave
+          cardScale="medium"
+          renderCard={(tile) => <span>{tile.id}</span>}
+          renderGrid={(list, style) => <ul data-testid="styled" data-style={style} />}
+          onChange={setLayout}
+          onMoveTile={() => {}}
+        />
+      )
+    }
+    render(<Table />)
+    expect(within(section('links')).getByTestId('styled')).toHaveAttribute('data-style', 'table')
+    expect(mode('links')).toBeUndefined()
   })
 })

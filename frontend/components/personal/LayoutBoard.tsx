@@ -54,13 +54,19 @@ import {
   setCols,
   setNoteText,
   setRow,
+  setSectionCells,
   setSectionMode,
   setSectionWidth,
   setWidgetSections,
   shareLabel,
   sizeOfCard,
   sizeVariant,
+  styleCell,
+  styleRow,
+  isCellStyle,
   togglePin,
+  withTileIn,
+  type CellStyle,
   type LayoutCols,
   type PlacedSection,
   type PlacedTile,
@@ -93,7 +99,9 @@ interface LayoutBoardProps {
   canSave: boolean
   cardScale: CardScale
   // The card of a tile, in the design that suits its cell
-  renderCard: (tile: Tile, size: CardSize) => ReactNode
+  // tileStyle: the style of its section, when that is not cards and the
+  // section gives its tiles cells
+  renderCard: (tile: Tile, size: CardSize, tileStyle?: TileStyle) => ReactNode
   // The tiles of a section whose style is not cards: it keeps its own arrangement
   renderGrid: (tiles: Tile[], tileStyle?: TileStyle) => ReactNode
   onChange: (layout: TabLayout) => void
@@ -165,7 +173,23 @@ interface Ghost {
   h: number
 }
 
+// The size a tile starts with in a section. Among cards, that of its card.
+// In a section with a style of its own, a service has the cell of that
+// style; a widget is still a card, as tall as a card is in rows of the style.
+function startSize(tile: Tile, style: CellStyle | undefined, cols: number, cardRow: number) {
+  const card = sizeOfCard(tile.kind === 'service' ? tile.service.card_size : tile.widget.card_size)
+  if (!style) return card
+  if (tile.kind === 'service') return styleCell(style, cols)
+  const rows = Math.ceil((card.h * (cardRow + TILE_GAP)) / (styleRow(style) + TILE_GAP))
+  return { w: card.w, h: Math.min(rows, MAX_ROWS) }
+}
+
+// A section of cards: its tiles are on cells, and it takes notes
 const onGrid = (group: Group | undefined) => !group?.tile_style || group.tile_style === 'cards'
+// A section whose tiles are on cells: one of cards, or one of a style whose
+// tiles stand on their own that was given cells (SectionLayout.cells)
+const onCells = (group: Group | undefined, cells: boolean | undefined) =>
+  onGrid(group) || (!!cells && isCellStyle(group?.tile_style))
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
 const contains = (rect: DOMRect, x: number, y: number) =>
   x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
@@ -264,7 +288,14 @@ export default function LayoutBoard({
   // What is on the tab. Only sections of cards lay their tiles on the grid.
   // With widgetSections every widget leaves its group for a section of its own.
   const widgetSections = !!layout.widgetSections
+  // Which sections with a style of their own were given cells
+  const withCells = Object.entries(layout.sections)
+    .filter(([, section]) => section.cells)
+    .map(([id]) => id)
+    .join(' ')
+  const cardRow = Math.round(ROW_BASE[cardScale] * ROW_FACTOR[layout.row])
   const { tab, bySection, byKey, groups } = useMemo(() => {
+    const given = new Set(withCells ? withCells.split(' ') : [])
     const groups = new Map([group, ...subgroups].map((g) => [g.id, g]))
     const inside = new Set(subgroups.map((g) => g.id))
     const bySection = new Map<string, Tile[]>()
@@ -278,15 +309,12 @@ export default function LayoutBoard({
           ? grouped.filter((tile) => !inside.has(tileGroupId(tile) ?? ''))
           : grouped.filter((tile) => tileGroupId(tile) === g.id)
       bySection.set(g.id, own)
+      const style = !onGrid(g) && isCellStyle(g.tile_style) ? g.tile_style : undefined
+      const start = (tile: Tile) => startSize(tile, style, layout.cols, cardRow)
       return {
         id: g.id,
-        tiles: onGrid(g)
-          ? own.map((tile) => ({
-              key: tileKey(tile),
-              ...sizeOfCard(
-                tile.kind === 'service' ? tile.service.card_size : tile.widget.card_size
-              ),
-            }))
+        tiles: onCells(g, given.has(g.id))
+          ? own.map((tile) => ({ key: tileKey(tile), ...start(tile) }))
           : [],
       }
     })
@@ -302,7 +330,7 @@ export default function LayoutBoard({
       })
     }
     return { tab, bySection, byKey, groups }
-  }, [group, subgroups, tiles, widgetSections])
+  }, [group, subgroups, tiles, widgetSections, withCells, layout.cols, cardRow])
 
   const board = useMemo(() => {
     const current = reconcile(preview ?? layout, tab)
@@ -311,6 +339,36 @@ export default function LayoutBoard({
 
   const cols = board.layout.cols
   const rowPx = Math.round(ROW_BASE[cardScale] * ROW_FACTOR[board.layout.row])
+  // Whether the tiles of a section are on cells, and how tall its rows are:
+  // those of the cards, or those the style of the section needs
+  const cellsOf = (id: string) => onCells(groups.get(id), board.layout.sections[id]?.cells)
+  const styleOf = (id: string) => {
+    const style = groups.get(id)?.tile_style
+    return isCellStyle(style) && cellsOf(id) ? style : undefined
+  }
+  const rowOf = (id: string) => {
+    const style = styleOf(id)
+    return style ? styleRow(style) : rowPx
+  }
+  // The size a tile takes in a section: the one it has among tiles drawn
+  // like it, the one tiles start with there when the style is another
+  const sizeIn = (key: string, size: { w: number; h: number }, sectionId: string) => {
+    const from = sectionOf(board.layout, tab, key)
+    const real = byKey.get(key)
+    if (!real || !from || styleOf(from) === styleOf(sectionId)) return size
+    return startSize(real, styleOf(sectionId), cols, rowPx)
+  }
+  // A tile dropped on a cell of a section, at the size it takes there
+  const landed = (before: TabLayout, key: string, sectionId: string, x: number, y: number) => {
+    const cell = before.tiles[key]
+    const dropped = dropTile(before, tab, key, sectionId, x, y)
+    if (!cell) return dropped
+    const size = sizeIn(key, cell, sectionId)
+    // Sized where it now is: the content still has it in the section it left
+    return size.w === cell.w && size.h === cell.h
+      ? dropped
+      : resizeTile(dropped, withTileIn(tab, key, sectionId), key, size.w, size.h)
+  }
   // Arranging needs the page grid: on a narrow screen edit mode only edits the tiles
   const arranging = editing && !narrow
 
@@ -409,7 +467,6 @@ export default function LayoutBoard({
     tile: PlacedTile,
     grab: { dx: number; dy: number }
   ): Ghost | null => {
-    const rowStep = rowPx + TILE_GAP
     const within = [...sectionEls.current].find(([, el]) =>
       contains(el.getBoundingClientRect(), clientX, clientY)
     )?.[0]
@@ -420,6 +477,7 @@ export default function LayoutBoard({
         if (!grid || !groups.has(placedSection.id)) continue
         // Over another section, the row under this grid is that section's
         if (spare && within && within !== placedSection.id) continue
+        const rowStep = rowOf(placedSection.id) + TILE_GAP
         const rect = grid.getBoundingClientRect()
         const rows =
           Math.max(placedSection.rows, 1) + (placedSection.mode === 'free' ? 1 : 0) + spare
@@ -431,7 +489,8 @@ export default function LayoutBoard({
         ) {
           continue
         }
-        const w = Math.min(tile.w, placedSection.width)
+        const size = sizeIn(tile.key, tile, placedSection.id)
+        const w = Math.min(size.w, placedSection.width)
         const column = Math.floor(
           (clientX - rect.left) / ((rect.width + TILE_GAP) / placedSection.width)
         )
@@ -440,7 +499,7 @@ export default function LayoutBoard({
           x: clamp(column - grab.dx, 0, placedSection.width - w),
           y: Math.max(0, Math.floor((clientY - rect.top) / rowStep) - grab.dy),
           w,
-          h: tile.h,
+          h: size.h,
         }
       }
     }
@@ -464,9 +523,7 @@ export default function LayoutBoard({
     // tile will not take would push the sections below down and up again
     const landing = (target: Ghost | null): Ghost | null => {
       if (!target) return null
-      const cell = dropTile(before, tab, tile.key, target.section, target.x, target.y).tiles[
-        tile.key
-      ]
+      const cell = landed(before, tile.key, target.section, target.x, target.y).tiles[tile.key]
       return cell ? { section: target.section, x: cell.x, y: cell.y, w: cell.w, h: cell.h } : target
     }
     setDrag({ key: tile.key, ghost: null })
@@ -491,7 +548,7 @@ export default function LayoutBoard({
         const from = sectionOf(before, tab, tile.key)
         commit(
           before,
-          dropTile(before, tab, tile.key, target.section, target.x, target.y),
+          landed(before, tile.key, target.section, target.x, target.y),
           from && from !== target.section && byKey.has(tile.key)
             ? { key: tile.key, from, to: target.section }
             : undefined
@@ -547,8 +604,7 @@ export default function LayoutBoard({
     const from = sectionOf(before, tab, key)
     if (!from || from === id || !canJoin(key, id)) return
     const target = board.sections.find((section) => section.id === id)
-    const next =
-      target && onGrid(groups.get(id)) ? dropTile(before, tab, key, id, 0, target.rows) : before
+    const next = target && cellsOf(id) ? landed(before, key, id, 0, target.rows) : before
     commit(before, next, isNoteKey(key) ? undefined : { key, from, to: id })
   }
 
@@ -570,7 +626,7 @@ export default function LayoutBoard({
       (e) => {
         const w = clamp(Math.round((e.clientX - rect.left + TILE_GAP) / columnPx), 1, room)
         const h = clamp(
-          Math.round((e.clientY - rect.top + TILE_GAP) / (rowPx + TILE_GAP)),
+          Math.round((e.clientY - rect.top + TILE_GAP) / (rowOf(section.id) + TILE_GAP)),
           1,
           MAX_ROWS
         )
@@ -698,6 +754,9 @@ export default function LayoutBoard({
     if (note && !editing && !note.text.trim()) return null
     const name = nameOf(tile.key)
     const size = `${tile.w}x${tile.h}`
+    // A tile one low row tall (a chip, a row of a list) has no room for
+    // controls over its top: they go in its middle, and its size in its menu
+    const low = tile.h * (rowOf(section.id) + TILE_GAP) - TILE_GAP < 72
     return (
       <div
         key={tile.key}
@@ -734,7 +793,9 @@ export default function LayoutBoard({
       >
         {/* In edit mode the card is looked at, not used: links and iframes take no clicks */}
         <div
-          className={`layout-slot absolute inset-0 ${editing && real ? 'pointer-events-none' : ''}`}
+          className={`layout-slot absolute inset-y-0 ${low && arranging ? 'right-11 left-7' : 'inset-x-0'} ${
+            editing && real ? 'pointer-events-none' : ''
+          }`}
         >
           {note ? (
             <NoteCard
@@ -746,11 +807,31 @@ export default function LayoutBoard({
               onSave={(text) => change(setNoteText(board.layout, note.id, text))}
             />
           ) : (
-            real && renderCard(real, sizeVariant(tile.w, tile.h, cols))
+            real &&
+            renderCard(
+              real,
+              // A card among rows of another height (a widget in a section
+              // with a style): as tall as so many rows of cards
+              sizeVariant(
+                tile.w,
+                Math.max(
+                  1,
+                  Math.round((tile.h * (rowOf(section.id) + TILE_GAP)) / (rowPx + TILE_GAP))
+                ),
+                cols
+              ),
+              real.kind === 'service' ? styleOf(section.id) : undefined
+            )
           )}
         </div>
         {editing && (
-          <div className="absolute top-1 right-1 left-1 z-10 flex items-center justify-between gap-1">
+          <div
+            // On a low tile the corner that sizes it is where the menu
+            // would be: the menu stands clear of it
+            className={`absolute left-1 z-10 flex items-center justify-between gap-1 ${
+              low ? 'inset-y-0 right-5' : 'top-1 right-1'
+            }`}
+          >
             {arranging && !section.solo ? (
               <button
                 type="button"
@@ -779,7 +860,7 @@ export default function LayoutBoard({
                   <LockClosedIcon className="h-4 w-4" />
                 </button>
               )}
-              {arranging && !section.solo && (
+              {arranging && !section.solo && !low && (
                 <button
                   type="button"
                   aria-label={t('tile.size', { name, size })}
@@ -837,7 +918,10 @@ export default function LayoutBoard({
     const alone = section.solo ? bySection.get(section.id)?.[0] : undefined
     if (!sectionGroup && !alone) return null
     const own = section.id === group.id
-    const gridSection = onGrid(sectionGroup)
+    const gridSection = alone ? true : cellsOf(section.id)
+    // A style whose tiles can have cells: the section says whether they do
+    const canHaveCells = !alone && !onGrid(sectionGroup) && isCellStyle(sectionGroup?.tile_style)
+    const sectionRow = rowOf(section.id)
     const styled = gridSection ? [] : (bySection.get(section.id) ?? [])
     const shownNotes = section.tiles.filter(
       (tile) =>
@@ -929,24 +1013,43 @@ export default function LayoutBoard({
                 <PencilIcon className="h-3.5 w-3.5" />
               </button>
             )}
-            {arranging && gridSection && !alone && (
+            {arranging && !alone && (gridSection || canHaveCells) && (
               <button
                 type="button"
-                aria-pressed={section.mode === 'free'}
-                title={t(section.mode === 'free' ? 'section.freeHint' : 'section.autoHint')}
-                className={`${controlClass} ${section.mode === 'free' ? 'border-primary text-primary' : ''}`}
+                aria-pressed={gridSection && section.mode === 'free'}
+                title={t(
+                  !gridSection
+                    ? 'section.flowHint'
+                    : section.mode === 'free'
+                      ? 'section.freeHint'
+                      : 'section.autoHint'
+                )}
+                className={`${controlClass} ${gridSection && section.mode === 'free' ? 'border-primary text-primary' : ''}`}
                 onClick={() =>
                   change(
-                    setSectionMode(
-                      board.layout,
-                      tab,
-                      section.id,
-                      section.mode === 'free' ? 'auto' : 'free'
-                    )
+                    // A section of cards is ordered or free. One with a style
+                    // of its own starts as the style arranges it, and goes
+                    // round: with cells in order, with cells free, and back.
+                    !gridSection
+                      ? setSectionCells(board.layout, tab, section.id, true)
+                      : canHaveCells && section.mode === 'free'
+                        ? setSectionCells(board.layout, tab, section.id, false)
+                        : setSectionMode(
+                            board.layout,
+                            tab,
+                            section.id,
+                            section.mode === 'free' ? 'auto' : 'free'
+                          )
                   )
                 }
               >
-                {t(section.mode === 'free' ? 'section.free' : 'section.auto')}
+                {t(
+                  !gridSection
+                    ? 'section.flow'
+                    : section.mode === 'free'
+                      ? 'section.free'
+                      : 'section.auto'
+                )}
               </button>
             )}
             {arranging && gridSection && !alone && section.mode === 'free' && (
@@ -998,16 +1101,16 @@ export default function LayoutBoard({
               narrow
                 ? {
                     gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                    gridAutoRows: `minmax(${rowPx}px, auto)`,
+                    gridAutoRows: `minmax(${sectionRow}px, auto)`,
                     gridAutoFlow: 'dense',
                     gap: TILE_GAP,
                   }
                 : ({
                     gridTemplateColumns: `repeat(${section.width}, minmax(0, 1fr))`,
-                    gridTemplateRows: `repeat(${rows}, ${rowPx}px)`,
+                    gridTemplateRows: `repeat(${rows}, ${sectionRow}px)`,
                     gap: TILE_GAP,
                     '--layout-cols': section.width,
-                    '--layout-row': `${rowPx}px`,
+                    '--layout-row': `${sectionRow}px`,
                   } as CSSProperties)
             }
           >
@@ -1057,13 +1160,24 @@ export default function LayoutBoard({
     const places = [here, ...(note || section.solo ? [] : (destinations ?? []))].filter(
       (place) => place.options.length > 0
     )
-    // The sizes of the standard grid, and the whole row
-    const sizes = [
-      { label: t('menu.small'), ...sizeOfCard('1x1') },
-      { label: t('menu.wide'), ...sizeOfCard('2x1') },
-      { label: t('menu.large'), ...sizeOfCard('2x2') },
-      { label: t('menu.row'), w: section.width, h: cell.h },
-    ].filter(
+    // The sizes of the standard grid, and the whole row. In a section with
+    // a style of its own a tile is so many columns wide.
+    const styled = !!sectionId && !!styleOf(sectionId) && real?.kind === 'service'
+    const sizes = (
+      styled
+        ? [
+            ...[1, 2, 3]
+              .filter((w) => w < section.width)
+              .map((w) => ({ label: t('menu.cols', { count: w }), w, h: cell.h })),
+            { label: t('menu.row'), w: section.width, h: cell.h },
+          ]
+        : [
+            { label: t('menu.small'), ...sizeOfCard('1x1') },
+            { label: t('menu.wide'), ...sizeOfCard('2x1') },
+            { label: t('menu.large'), ...sizeOfCard('2x2') },
+            { label: t('menu.row'), w: section.width, h: cell.h },
+          ]
+    ).filter(
       (size, i, all) => all.findIndex((other) => other.w === size.w && other.h === size.h) === i
     )
     return (

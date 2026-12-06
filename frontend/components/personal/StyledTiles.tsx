@@ -865,6 +865,47 @@ function StyledGrid({
   )
 }
 
+// One tile of a style, for where each has a place of its own: a section of a
+// free layout that gives its tiles cells (LayoutBoard). Always as it is
+// looked at; the layout puts its own controls over it.
+export function StyledTile({
+  tileStyle,
+  service,
+  openInNewTab,
+  groupMonitoringMap,
+}: {
+  tileStyle: Exclude<PersonalTileStyle, 'dock' | 'featured' | 'table'>
+  service: Service
+  openInNewTab: boolean
+  groupMonitoringMap?: StyledTilesProps['groupMonitoringMap']
+}) {
+  const props = {
+    service,
+    monitored: isServiceEffectivelyMonitored(service, groupMonitoringMap),
+    openInNewTab,
+  }
+  switch (tileStyle) {
+    case 'list':
+      return <ListTile {...props} />
+    case 'icons':
+      return <IconTile {...props} />
+    case 'compact':
+      return <CompactTile {...props} wide />
+    case 'monitor':
+      return <MonitorTile {...props} />
+    case 'banner':
+      return <BannerTile {...props} />
+    case 'pill':
+      return <PillTile {...props} />
+    case 'status':
+      return <StatusTile {...props} />
+    case 'detail':
+      return <DetailTile {...props} />
+    case 'actions':
+      return <ActionsTile {...props} />
+  }
+}
+
 // A tile outside edit mode needs no wrapper of its own
 function TileSlot({ children }: { children: ReactNode }) {
   return <>{children}</>

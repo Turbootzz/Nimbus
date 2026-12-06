@@ -1697,7 +1697,9 @@
         "full": "Todo",
         "edge": "Tira para cambiar el ancho de {name}",
         "edit": "Editar la sección {name}",
-        "empty": "Suelta aquí una tarjeta"
+        "empty": "Suelta aquí una tarjeta",
+        "flow": "Fluida",
+        "flowHint": "Las tarjetas se colocan solas, como hace su estilo. Pulsa para dar a cada una su celda: primero ordenadas, después libres"
       },
       "tile": {
         "label": "{name}, {size}",
@@ -1732,7 +1734,8 @@
         "pin": "Fijar aquí",
         "unpin": "Soltar",
         "pinHint": "Las demás tarjetas la rodean en vez de empujarla",
-        "delete": "Eliminar"
+        "delete": "Eliminar",
+        "cols": "{count} col."
       }
     },
     "organizer": {

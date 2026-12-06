@@ -1697,7 +1697,9 @@
         "full": "Ganz",
         "edge": "Ziehen, um die Breite von {name} zu ändern",
         "edit": "Abschnitt {name} bearbeiten",
-        "empty": "Karte hier ablegen"
+        "empty": "Karte hier ablegen",
+        "flow": "Fließend",
+        "flowHint": "Die Kacheln ordnen sich selbst an, wie es ihr Stil tut. Klicken, um jeder eine Zelle zu geben: erst geordnet, dann frei"
       },
       "tile": {
         "label": "{name}, {size}",
@@ -1732,7 +1734,8 @@
         "pin": "Hier fixieren",
         "unpin": "Lösen",
         "pinHint": "Die anderen Karten weichen ihr aus, statt sie zu verschieben",
-        "delete": "Löschen"
+        "delete": "Löschen",
+        "cols": "{count} Sp."
       }
     },
     "organizer": {

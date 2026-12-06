@@ -1697,7 +1697,9 @@
         "full": "Full",
         "edge": "Pull to change the width of {name}",
         "edit": "Edit the section {name}",
-        "empty": "Drop a card here"
+        "empty": "Drop a card here",
+        "flow": "As its style",
+        "flowHint": "The tiles arrange themselves, the way their style does. Click to give each one a cell: in order first, then free"
       },
       "tile": {
         "label": "{name}, {size}",
@@ -1732,7 +1734,8 @@
         "pin": "Pin here",
         "unpin": "Unpin",
         "pinHint": "The other cards go around it instead of pushing it",
-        "delete": "Delete"
+        "delete": "Delete",
+        "cols": "{count} col."
       }
     },
     "organizer": {

@@ -65,6 +65,7 @@ import GroupOrganizer, {
 import EditBar from '@/components/personal/EditBar'
 import LayoutBoard, { boardSectionAt } from '@/components/personal/LayoutBoard'
 import LayoutCard from '@/components/personal/LayoutCard'
+import { StyledTile } from '@/components/personal/StyledTiles'
 import SubgroupSections from '@/components/personal/SubgroupSections'
 import { newLayout } from '@/lib/layout'
 import type { GroupPlan } from '@/lib/organizer'
@@ -1257,18 +1258,37 @@ export default function DashboardView({ board }: DashboardViewProps) {
       editing={isEditMode}
       canSave={!readOnly}
       cardScale={cardScale}
-      renderCard={(tile, size) => (
-        <LayoutCard
-          tile={tile}
-          size={size}
-          openInNewTab={openInNewTab}
-          cardScale={cardScale}
-          groupMonitoringMap={groupMonitoringMap}
-          widgetTypes={widgetTypeMap}
-          snapshots={snapshots}
-          integrationKpis={integrationKpis}
-        />
-      )}
+      renderCard={(tile, size, tileStyle) =>
+        // A service of a section with a style of its own that has cells
+        tile.kind === 'service' && tileStyle && tileStyle !== 'cards' ? (
+          tileStyle === 'chips' ? (
+            <ServiceChip
+              service={tile.service}
+              openInNewTab={openInNewTab}
+              cardScale={cardScale}
+              isMonitored={isServiceEffectivelyMonitored(tile.service, groupMonitoringMap)}
+            />
+          ) : tileStyle === 'dock' || tileStyle === 'featured' || tileStyle === 'table' ? null : (
+            <StyledTile
+              tileStyle={tileStyle}
+              service={tile.service}
+              openInNewTab={openInNewTab}
+              groupMonitoringMap={groupMonitoringMap}
+            />
+          )
+        ) : (
+          <LayoutCard
+            tile={tile}
+            size={size}
+            openInNewTab={openInNewTab}
+            cardScale={cardScale}
+            groupMonitoringMap={groupMonitoringMap}
+            widgetTypes={widgetTypeMap}
+            snapshots={snapshots}
+            integrationKpis={integrationKpis}
+          />
+        )
+      }
       renderGrid={renderTiles}
       onChange={(next) => saveLayout(layoutGroup.id, next)}
       onMoveTile={moveTileToGroup}

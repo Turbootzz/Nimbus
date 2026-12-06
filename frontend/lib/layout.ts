@@ -42,6 +42,10 @@ export interface SectionLayout {
   width: number
   mode: SectionMode
   collapsed?: boolean
+  // A section whose tiles are drawn in a style of its own (chips, detail…)
+  // arranges them itself, as that style does on the standard grid. With
+  // this, each tile has a cell instead, like the cards of any other section.
+  cells?: boolean
 }
 
 export interface LayoutNote {
@@ -259,6 +263,7 @@ export function parseLayout(raw: unknown): TabLayout | null {
       width: whole(section.width, 0),
       mode: section.mode === 'free' ? 'free' : 'auto',
       ...(section.collapsed === true && { collapsed: true }),
+      ...(section.cells === true && { cells: true }),
     }
   }
   const tiles: Record<string, Cell> = {}
@@ -346,7 +351,12 @@ export function reconcile(layout: TabLayout, content: TabContent): TabLayout {
     const start = hint ? Math.round((hint * cols) / 6) : cols
     const width = clamp(whole(saved?.width, 0) || start, Math.min(MIN_SECTION, cols), cols)
     const mode: SectionMode = saved?.mode === 'free' ? 'free' : 'auto'
-    next.sections[id] = { width, mode, ...(saved?.collapsed && { collapsed: true }) }
+    next.sections[id] = {
+      width,
+      mode,
+      ...(saved?.collapsed && { collapsed: true }),
+      ...(saved?.cells && { cells: true }),
+    }
 
     const known: Cell[] = []
     const fresh: Cell[] = []
@@ -576,6 +586,71 @@ export function setSectionMode(
   if (!section || section.mode === mode) return layout
   section.mode = mode
   rearrange(next, content, sectionId)
+  return next
+}
+
+// The styles whose tiles stand each on its own, so that each can have a cell.
+// A table, a dock and the featured style are one piece made of all of them.
+export const CELL_STYLES = [
+  'chips',
+  'list',
+  'icons',
+  'compact',
+  'monitor',
+  'banner',
+  'pill',
+  'status',
+  'detail',
+  'actions',
+] as const
+export type CellStyle = (typeof CELL_STYLES)[number]
+
+export function isCellStyle(style: string | undefined): style is CellStyle {
+  return CELL_STYLES.includes(style as CellStyle)
+}
+
+// What a tile of each style needs: the height of a row of its section, in
+// pixels, and how many of six columns it takes until it is given a size
+const STYLE_CELLS: Record<CellStyle, { row: number; w: number }> = {
+  chips: { row: 40, w: 1 },
+  list: { row: 44, w: 3 },
+  icons: { row: 104, w: 1 },
+  compact: { row: 60, w: 2 },
+  monitor: { row: 60, w: 2 },
+  banner: { row: 76, w: 6 },
+  pill: { row: 36, w: 1 },
+  status: { row: 32, w: 1 },
+  detail: { row: 104, w: 2 },
+  actions: { row: 132, w: 2 },
+}
+
+export function styleRow(style: CellStyle): number {
+  return STYLE_CELLS[style].row
+}
+
+// The cell of a tile of a style, on a page of `cols` columns: as wide in
+// pixels whatever the columns are, which is what its text needs
+export function styleCell(style: CellStyle, cols: number): { w: number; h: number } {
+  return { w: Math.max(1, Math.round((STYLE_CELLS[style].w * cols) / 6)), h: 1 }
+}
+
+// Gives the tiles of a section with a style of its own a cell each, or
+// hands them back to the style. The cells come with the content the section
+// has from then on (reconcile); going back, they are forgotten.
+export function setSectionCells(
+  layout: TabLayout,
+  content: TabContent,
+  sectionId: string,
+  cells: boolean,
+  mode: SectionMode = 'auto'
+): TabLayout {
+  const next = reconcile(layout, content)
+  const section = next.sections[sectionId]
+  if (!section) return layout
+  if (!!section.cells === cells && section.mode === mode) return layout
+  if (cells) section.cells = true
+  else delete section.cells
+  section.mode = mode
   return next
 }
 
