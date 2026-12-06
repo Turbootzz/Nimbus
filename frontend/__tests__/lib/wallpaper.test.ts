@@ -103,6 +103,21 @@ describe('wallpaper helpers', () => {
     }
   })
 
+  it('does not sample a GIF, which can move on from its first frame', async () => {
+    const loaded = vi.fn()
+    vi.stubGlobal(
+      'Image',
+      class {
+        set src(url: string) {
+          loaded(url)
+        }
+      }
+    )
+    await expect(measureWallpaper('https://a.test/bg.gif')).resolves.toBeNull()
+    await expect(measureWallpaper('https://a.test/BG.GIF?v=2')).resolves.toBeNull()
+    expect(loaded).not.toHaveBeenCalled()
+  })
+
   it('samples a wallpaper through a small canvas', async () => {
     stubImage('onload')
     const drawImage = vi.fn()

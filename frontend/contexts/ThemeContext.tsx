@@ -478,8 +478,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (tone) root.setAttribute('data-wallpaper-tone', tone)
       else root.removeAttribute('data-wallpaper-tone')
       root.toggleAttribute('data-wallpaper-even', even)
-      root.toggleAttribute('data-tone-cards', cardsFollowTone(tone, effectiveTheme, glass))
     }
+    // The cards go by the tone on the page, measured or still the cached one,
+    // so a change of mode or opacity counts at once
+    const shown = root.getAttribute('data-wallpaper-tone')
+    root.toggleAttribute(
+      'data-tone-cards',
+      preset === 'default' &&
+        (shown === 'dark' || shown === 'light') &&
+        cardsFollowTone(shown, effectiveTheme, glass)
+    )
     localStorage.setItem(
       'glassVars',
       JSON.stringify({

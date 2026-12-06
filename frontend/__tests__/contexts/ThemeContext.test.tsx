@@ -538,6 +538,13 @@ describe('ThemeContext', () => {
       expect(root.getAttribute('data-wallpaper-tone')).toBe('dark')
       expect(root.hasAttribute('data-wallpaper-even')).toBe(true)
 
+      // The cards go by that tone with the settings of now
+      expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      act(() => {
+        result.current.setGlass({ cardOpacity: 40 })
+      })
+      expect(root.hasAttribute('data-tone-cards')).toBe(true)
+
       act(() => {
         result.current.setBackground(undefined)
       })

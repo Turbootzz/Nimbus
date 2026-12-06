@@ -87,9 +87,11 @@ export function cardsFollowTone(
 
 // measureWallpaper loads the picture and gives the luminance of a small
 // sample of it, or null when there is nothing to go by: a broken image, no
-// canvas, another site that does not allow reading it (CORS), or a picture
-// with see-through parts
+// canvas, another site that does not allow reading it (CORS), a picture with
+// see-through parts, or a GIF, which can change after the one frame a canvas
+// reads
 export function measureWallpaper(url: string): Promise<number[] | null> {
+  if (/\.gif($|[?#])/i.test(url)) return Promise.resolve(null)
   return new Promise((resolve) => {
     const image = new Image()
     image.crossOrigin = 'anonymous'
