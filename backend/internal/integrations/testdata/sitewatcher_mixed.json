@@ -1,0 +1,379 @@
+{
+  "days": 1,
+  "timezone": "Europe/Moscow",
+  "totals": {
+    "successful": 1000,
+    "failed": 143,
+    "unknown": 7,
+    "sample_count": 1150,
+    "success_percent": 87.48906386701662,
+    "failure_percent": 12.510936132983377
+  },
+  "domains": [
+    {
+      "domain": "rutube.ru",
+      "days": 1,
+      "timezone": "Europe/Moscow",
+      "window_start": "2026-12-05T14:19:27.167464Z",
+      "window_end": "2026-12-06T14:19:27.167464Z",
+      "bucket_seconds": 720,
+      "latest_observed_at": "2026-12-06T14:15:05.000000Z",
+      "latest_availability": "available",
+      "checks": [
+        {
+          "name": "http_basic",
+          "status": "OK",
+          "checked_at": "2026-12-06T14:15:05+00:00",
+          "stale": false,
+          "missing": false,
+          "attention": false
+        },
+        {
+          "name": "tls_cert",
+          "status": "OK",
+          "checked_at": "2026-12-05T14:22:47.497813+00:00",
+          "stale": false,
+          "missing": false,
+          "attention": false
+        }
+      ],
+      "attention_count": 0,
+      "last_checked_at": "2026-12-06T14:15:05+00:00",
+      "current_state": "available",
+      "totals": {
+        "successful": 251,
+        "failed": 3,
+        "unknown": 0,
+        "sample_count": 254,
+        "success_percent": 98.81889763779527,
+        "failure_percent": 1.1811023622047243,
+        "latency_ms": 136.8207171314741
+      },
+      "response_times": [
+        {
+          "minutes": 15,
+          "sample_count": 2,
+          "latency_ms": 132.5
+        }
+      ],
+      "buckets": [
+        {
+          "index": 0,
+          "start_at": "2026-12-05T14:19:27.167464Z",
+          "label": "2026-12-05 17:19 MSK",
+          "latency_ms": 120.5,
+          "successful": 2,
+          "failed": 0,
+          "unknown": 0,
+          "sample_count": 2,
+          "success_percent": 100.0,
+          "failure_percent": 0.0
+        },
+        {
+          "index": 1,
+          "start_at": "2026-12-05T14:31:27.167464Z",
+          "label": "2026-12-05 17:31 MSK",
+          "latency_ms": 68.33333333333333,
+          "successful": 3,
+          "failed": 0,
+          "unknown": 0,
+          "sample_count": 3,
+          "success_percent": 100.0,
+          "failure_percent": 0.0
+        }
+      ]
+    },
+    {
+      "domain": "vc.ru",
+      "days": 1,
+      "timezone": "Europe/Moscow",
+      "window_start": "2026-12-05T14:19:27.517291Z",
+      "window_end": "2026-12-06T14:19:27.517291Z",
+      "bucket_seconds": 720,
+      "latest_observed_at": "2026-12-06T14:15:06.000000Z",
+      "latest_availability": "unavailable",
+      "checks": [
+        {
+          "name": "http_basic",
+          "status": "OK",
+          "checked_at": "2026-12-06T14:15:06+00:00",
+          "stale": false,
+          "missing": false,
+          "attention": false
+        },
+        {
+          "name": "tls_cert",
+          "status": "OK",
+          "checked_at": "2026-12-06T14:11:03.917238+00:00",
+          "stale": false,
+          "missing": false,
+          "attention": false
+        }
+      ],
+      "attention_count": 0,
+      "last_checked_at": "2026-12-06T14:17:05+00:00",
+      "current_state": "unavailable",
+      "totals": {
+        "successful": 245,
+        "failed": 1,
+        "unknown": 0,
+        "sample_count": 246,
+        "success_percent": 99.59349593495935,
+        "failure_percent": 0.40650406504065045,
+        "latency_ms": 683.1142857142858
+      },
+      "response_times": [
+        {
+          "minutes": 15,
+          "sample_count": 2,
+          "latency_ms": 829.0
+        }
+      ],
+      "buckets": [
+        {
+          "index": 0,
+          "start_at": "2026-12-05T14:19:27.517291Z",
+          "label": "2026-12-05 17:19 MSK",
+          "latency_ms": 1091.5,
+          "successful": 2,
+          "failed": 0,
+          "unknown": 0,
+          "sample_count": 2,
+          "success_percent": 100.0,
+          "failure_percent": 0.0
+        },
+        {
+          "index": 1,
+          "start_at": "2026-12-05T14:31:27.517291Z",
+          "label": "2026-12-05 17:31 MSK",
+          "latency_ms": 705.0,
+          "successful": 2,
+          "failed": 0,
+          "unknown": 0,
+          "sample_count": 2,
+          "success_percent": 100.0,
+          "failure_percent": 0.0
+        }
+      ]
+    },
+    {
+      "domain": "www.google.com",
+      "days": 1,
+      "timezone": "Europe/Moscow",
+      "window_start": "2026-12-05T14:19:27.906384Z",
+      "window_end": "2026-12-06T14:19:27.906384Z",
+      "bucket_seconds": 720,
+      "latest_observed_at": "2026-12-06T14:15:06.000000Z",
+      "latest_availability": "available",
+      "checks": [
+        {
+          "name": "http_basic",
+          "status": "OK",
+          "checked_at": "2026-12-06T14:15:06+00:00",
+          "stale": false,
+          "missing": false,
+          "attention": false
+        },
+        {
+          "name": "tls_cert",
+          "status": "OK",
+          "checked_at": "2026-12-05T22:01:48.484230+00:00",
+          "stale": false,
+          "missing": false,
+          "attention": false
+        }
+      ],
+      "attention_count": 0,
+      "last_checked_at": "2026-12-06T14:15:06+00:00",
+      "current_state": "available",
+      "totals": {
+        "successful": 256,
+        "failed": 0,
+        "unknown": 0,
+        "sample_count": 256,
+        "success_percent": 100.0,
+        "failure_percent": 0.0,
+        "latency_ms": 260.078125
+      },
+      "response_times": [
+        {
+          "minutes": 15,
+          "sample_count": 2,
+          "latency_ms": 222.99999999999997
+        }
+      ],
+      "buckets": [
+        {
+          "index": 0,
+          "start_at": "2026-12-05T14:19:27.906384Z",
+          "label": "2026-12-05 17:19 MSK",
+          "latency_ms": 264.5,
+          "successful": 2,
+          "failed": 0,
+          "unknown": 0,
+          "sample_count": 2,
+          "success_percent": 100.0,
+          "failure_percent": 0.0
+        },
+        {
+          "index": 1,
+          "start_at": "2026-12-05T14:31:27.906384Z",
+          "label": "2026-12-05 17:31 MSK",
+          "latency_ms": 268.5,
+          "successful": 2,
+          "failed": 0,
+          "unknown": 0,
+          "sample_count": 2,
+          "success_percent": 100.0,
+          "failure_percent": 0.0
+        }
+      ]
+    },
+    {
+      "domain": "www.mos.ru",
+      "days": 1,
+      "timezone": "Europe/Moscow",
+      "window_start": "2026-12-05T14:19:28.499944Z",
+      "window_end": "2026-12-06T14:19:28.499944Z",
+      "bucket_seconds": 720,
+      "latest_observed_at": "2026-12-06T14:15:09.000000Z",
+      "latest_availability": "available",
+      "checks": [
+        {
+          "name": "http_basic",
+          "status": "OK",
+          "checked_at": "2026-12-06T14:15:09+00:00",
+          "stale": false,
+          "missing": false,
+          "attention": false
+        },
+        {
+          "name": "tls_cert",
+          "status": "OK",
+          "checked_at": "2026-12-06T14:15:06.702040+00:00",
+          "stale": false,
+          "missing": false,
+          "attention": false
+        }
+      ],
+      "attention_count": 0,
+      "last_checked_at": "2026-12-06T14:17:06+00:00",
+      "current_state": "paused",
+      "totals": {
+        "successful": 252,
+        "failed": 0,
+        "unknown": 0,
+        "sample_count": 252,
+        "success_percent": 100.0,
+        "failure_percent": 0.0,
+        "latency_ms": 161.57936507936506
+      },
+      "response_times": [
+        {
+          "minutes": 15,
+          "sample_count": 2,
+          "latency_ms": 248.0
+        }
+      ],
+      "buckets": [
+        {
+          "index": 0,
+          "start_at": "2026-12-05T14:19:28.499944Z",
+          "label": "2026-12-05 17:19 MSK",
+          "latency_ms": 81.0,
+          "successful": 2,
+          "failed": 0,
+          "unknown": 0,
+          "sample_count": 2,
+          "success_percent": 100.0,
+          "failure_percent": 0.0
+        },
+        {
+          "index": 1,
+          "start_at": "2026-12-05T14:31:28.499944Z",
+          "label": "2026-12-05 17:31 MSK",
+          "latency_ms": 109.5,
+          "successful": 2,
+          "failed": 0,
+          "unknown": 0,
+          "sample_count": 2,
+          "success_percent": 100.0,
+          "failure_percent": 0.0
+        }
+      ]
+    },
+    {
+      "domain": "www.wikipedia.org",
+      "days": 1,
+      "timezone": "Europe/Moscow",
+      "window_start": "2026-12-05T14:19:28.906114Z",
+      "window_end": "2026-12-06T14:19:28.906114Z",
+      "bucket_seconds": 720,
+      "latest_observed_at": "2026-12-06T14:15:09.000000Z",
+      "latest_availability": "unknown",
+      "checks": [
+        {
+          "name": "http_basic",
+          "status": "OK",
+          "checked_at": "2026-12-06T14:15:09+00:00",
+          "stale": false,
+          "missing": false,
+          "attention": false
+        },
+        {
+          "name": "tls_cert",
+          "status": "OK",
+          "checked_at": "2026-12-06T14:15:07.394443+00:00",
+          "stale": false,
+          "missing": false,
+          "attention": false
+        }
+      ],
+      "attention_count": 0,
+      "last_checked_at": "2026-12-06T14:17:07+00:00",
+      "current_state": "no_recent_data",
+      "totals": {
+        "successful": 249,
+        "failed": 0,
+        "unknown": 0,
+        "sample_count": 249,
+        "success_percent": 100.0,
+        "failure_percent": 0.0,
+        "latency_ms": 244.06024096385534
+      },
+      "response_times": [
+        {
+          "minutes": 15,
+          "sample_count": 2,
+          "latency_ms": 278.5
+        }
+      ],
+      "buckets": [
+        {
+          "index": 0,
+          "start_at": "2026-12-05T14:19:28.906114Z",
+          "label": "2026-12-05 17:19 MSK",
+          "latency_ms": 200.5,
+          "successful": 2,
+          "failed": 0,
+          "unknown": 0,
+          "sample_count": 2,
+          "success_percent": 100.0,
+          "failure_percent": 0.0
+        },
+        {
+          "index": 1,
+          "start_at": "2026-12-05T14:31:28.906114Z",
+          "label": "2026-12-05 17:31 MSK",
+          "latency_ms": 219.0,
+          "successful": 2,
+          "failed": 0,
+          "unknown": 0,
+          "sample_count": 2,
+          "success_percent": 100.0,
+          "failure_percent": 0.0
+        }
+      ]
+    }
+  ]
+}
