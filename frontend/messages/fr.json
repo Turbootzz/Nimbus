@@ -532,6 +532,54 @@
           "chips": {
             "label": "Puces",
             "description": "Une ligne chacune, pour de nombreux liens rapides"
+          },
+          "compact": {
+            "label": "Compacte",
+            "description": "Tuiles à mi-hauteur avec icône, nom et une ligne"
+          },
+          "list": {
+            "label": "Liste",
+            "description": "Une ligne par service, avec la description à côté"
+          },
+          "detail": {
+            "label": "Fiche",
+            "description": "Toute la description, les étiquettes et l'adresse"
+          },
+          "banner": {
+            "label": "Bannière",
+            "description": "Une ligne sur toute la largeur pour les plus importants"
+          },
+          "featured": {
+            "label": "À la une",
+            "description": "Le premier en grand, les autres en petit à côté"
+          },
+          "actions": {
+            "label": "Avec actions",
+            "description": "Boutons pour ouvrir, copier l'adresse, vérifier et mettre en pause"
+          },
+          "icons": {
+            "label": "Icônes",
+            "description": "Un lanceur : l'icône avec le nom dessous"
+          },
+          "dock": {
+            "label": "Dock",
+            "description": "Icônes seules, dans une barre ; le nom s'affiche au survol"
+          },
+          "pill": {
+            "label": "Pastilles",
+            "description": "Seulement le nom, sur la couleur du groupe"
+          },
+          "status": {
+            "label": "Mur d'état",
+            "description": "Point d'état et nom, autant qu'il en tient"
+          },
+          "monitor": {
+            "label": "Moniteur",
+            "description": "Les dernières 24 heures de chaque service et sa latence"
+          },
+          "table": {
+            "label": "Tableau",
+            "description": "Nom, adresse, étiquettes et état en colonnes triables"
           }
         },
         "monitoring": "Activer la surveillance",
@@ -1582,6 +1630,26 @@
       "entering": "Entrée…",
       "hint": "Lecture seule, sans mot de passe, car vous êtes sur le réseau domestique.",
       "failed": "L'accès invité n'a pas fonctionné."
+    },
+    "tiles": {
+      "width": "Changer la largeur de {name}",
+      "noHistory": "Pas encore de vérifications",
+      "uptime": "En ligne {percent} % des dernières 24 heures",
+      "table": {
+        "name": "Nom",
+        "host": "Adresse",
+        "tags": "Étiquettes",
+        "status": "État"
+      },
+      "actions": {
+        "open": "Ouvrir",
+        "copy": "Copier l'adresse",
+        "copied": "Copiée",
+        "check": "Vérifier maintenant",
+        "pause": "Pause 1 h",
+        "resume": "Reprendre",
+        "failed": "Cela n'a pas fonctionné."
+      }
     }
   }
 }

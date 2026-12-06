@@ -199,7 +199,7 @@ func (h *GroupHandler) UpdateGroup(c *fiber.Ctx) error {
 	if req.TileStyle != "" {
 		if !models.IsValidTileStyle(req.TileStyle) {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-				"error": "Invalid tile style. Must be cards or chips",
+				"error": "Invalid tile style",
 			})
 		}
 		existingGroup.TileStyle = req.TileStyle

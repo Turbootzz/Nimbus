@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import type { Group, Tile, TileStyle } from '@/types'
 import { tileGroupId } from '@/lib/tiles'
+import { groupColor } from '@/lib/tile-styles'
 
 interface SubgroupSectionsProps {
   // The group of the tab
@@ -36,7 +37,9 @@ export default function SubgroupSections({
 
   return (
     <div>
-      {own.length > 0 && children(own, group.tile_style)}
+      {own.length > 0 && (
+        <div style={groupColor(group.color)}>{children(own, group.tile_style)}</div>
+      )}
       {blocks.map(({ subgroup, tiles: subgroupTiles }) => (
         <section key={subgroup.id} aria-label={subgroup.name} className="mt-6 first:mt-0">
           <h3 className="mb-3 flex items-center gap-2">
@@ -51,7 +54,9 @@ export default function SubgroupSections({
             <span className="text-text-muted text-xs tabular-nums">{subgroupTiles.length}</span>
             <span className="border-card-border h-px flex-1 border-t" aria-hidden="true" />
           </h3>
-          {children(subgroupTiles, subgroup.tile_style)}
+          <div style={groupColor(subgroup.color)}>
+            {children(subgroupTiles, subgroup.tile_style)}
+          </div>
         </section>
       ))}
     </div>

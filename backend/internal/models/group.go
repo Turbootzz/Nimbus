@@ -16,7 +16,7 @@ const (
 
 // IsValidTileStyle checks if the given tile style exists
 func IsValidTileStyle(style string) bool {
-	return style == TileStyleCards || style == TileStyleChips
+	return style == TileStyleCards || style == TileStyleChips || isPersonalTileStyle(style)
 }
 
 // hexColorRegex validates hex color format #RRGGBB

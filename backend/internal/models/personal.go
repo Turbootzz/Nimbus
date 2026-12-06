@@ -87,3 +87,21 @@ func NormalizeGitHubRepo(input string) (string, error) {
 // the home network who was let in without a password. It exists in sessions
 // only, never in the users table, and such a session can only read.
 const SessionRoleGuest = "guest"
+
+// PersonalTileStyles are the tile styles of the personal fork, on top of
+// upstream's cards and chips (docs/PERSONAL.md). The frontend draws them;
+// here they are only names a group may carry. Migration 900006 lists the
+// same names in the check on groups.tile_style.
+var PersonalTileStyles = []string{
+	"list", "icons", "compact", "monitor", "banner", "dock",
+	"pill", "status", "detail", "featured", "table", "actions",
+}
+
+func isPersonalTileStyle(style string) bool {
+	for _, known := range PersonalTileStyles {
+		if style == known {
+			return true
+		}
+	}
+	return false
+}

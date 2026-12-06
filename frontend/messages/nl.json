@@ -532,6 +532,54 @@
           "chips": {
             "label": "Chips",
             "description": "Eén regel per stuk, voor veel snelle links"
+          },
+          "compact": {
+            "label": "Compact",
+            "description": "Tegels van halve hoogte met pictogram, naam en één regel"
+          },
+          "list": {
+            "label": "Lijst",
+            "description": "Eén rij per service, met de beschrijving ernaast"
+          },
+          "detail": {
+            "label": "Detail",
+            "description": "De hele beschrijving, de tags en het adres"
+          },
+          "banner": {
+            "label": "Banner",
+            "description": "Een rij over de volle breedte voor de belangrijkste"
+          },
+          "featured": {
+            "label": "Uitgelicht",
+            "description": "De eerste groot, de rest klein ernaast"
+          },
+          "actions": {
+            "label": "Met acties",
+            "description": "Knoppen om te openen, het adres te kopiëren, te controleren en te pauzeren"
+          },
+          "icons": {
+            "label": "Pictogrammen",
+            "description": "Een starter: het pictogram met de naam eronder"
+          },
+          "dock": {
+            "label": "Dock",
+            "description": "Alleen pictogrammen, in één balk; de naam verschijnt bij aanwijzen"
+          },
+          "pill": {
+            "label": "Pillen",
+            "description": "Alleen de naam, op de kleur van de groep"
+          },
+          "status": {
+            "label": "Statuswand",
+            "description": "Statusstip en naam, zoveel als er passen"
+          },
+          "monitor": {
+            "label": "Monitor",
+            "description": "De laatste 24 uur van elke service en de latentie"
+          },
+          "table": {
+            "label": "Tabel",
+            "description": "Naam, adres, tags en status in sorteerbare kolommen"
           }
         },
         "monitoring": "Monitoring inschakelen",
@@ -1582,6 +1630,26 @@
       "entering": "Bezig…",
       "hint": "Alleen lezen, zonder wachtwoord, omdat je op het thuisnetwerk zit.",
       "failed": "Gasttoegang is niet gelukt."
+    },
+    "tiles": {
+      "width": "Breedte van {name} wijzigen",
+      "noHistory": "Nog geen controles",
+      "uptime": "{percent}% online in de laatste 24 uur",
+      "table": {
+        "name": "Naam",
+        "host": "Adres",
+        "tags": "Tags",
+        "status": "Status"
+      },
+      "actions": {
+        "open": "Openen",
+        "copy": "Adres kopiëren",
+        "copied": "Gekopieerd",
+        "check": "Nu controleren",
+        "pause": "1 u pauzeren",
+        "resume": "Hervatten",
+        "failed": "Dat is niet gelukt."
+      }
     }
   }
 }

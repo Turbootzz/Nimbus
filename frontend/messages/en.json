@@ -532,6 +532,54 @@
           "chips": {
             "label": "Chips",
             "description": "One line each, for many quick links"
+          },
+          "compact": {
+            "label": "Compact",
+            "description": "Half-height tiles with icon, name and one line"
+          },
+          "list": {
+            "label": "List",
+            "description": "One row each, with the description beside it"
+          },
+          "detail": {
+            "label": "Detail",
+            "description": "The whole description, the tags and the address"
+          },
+          "banner": {
+            "label": "Banner",
+            "description": "A full-width row for the few that matter most"
+          },
+          "featured": {
+            "label": "Featured",
+            "description": "The first one large, the rest small beside it"
+          },
+          "actions": {
+            "label": "With actions",
+            "description": "Buttons to open, copy the address, check and pause"
+          },
+          "icons": {
+            "label": "Icons",
+            "description": "A launcher: the icon with the name under it"
+          },
+          "dock": {
+            "label": "Dock",
+            "description": "Icons only, in one bar; the name shows on hover"
+          },
+          "pill": {
+            "label": "Pills",
+            "description": "Just the name, on the color of the group"
+          },
+          "status": {
+            "label": "Status wall",
+            "description": "Status dot and name, as many as fit"
+          },
+          "monitor": {
+            "label": "Monitor",
+            "description": "The last 24 hours of each service and its latency"
+          },
+          "table": {
+            "label": "Table",
+            "description": "Name, address, tags and status in columns to sort"
           }
         },
         "monitoring": "Enable Monitoring",
@@ -1582,6 +1630,26 @@
       "entering": "Entering…",
       "hint": "Read-only, without a password, because you are on the home network.",
       "failed": "Guest access did not work."
+    },
+    "tiles": {
+      "width": "Change the width of {name}",
+      "noHistory": "No checks yet",
+      "uptime": "Online {percent}% of the last 24 hours",
+      "table": {
+        "name": "Name",
+        "host": "Address",
+        "tags": "Tags",
+        "status": "Status"
+      },
+      "actions": {
+        "open": "Open",
+        "copy": "Copy address",
+        "copied": "Copied",
+        "check": "Check now",
+        "pause": "Pause 1 h",
+        "resume": "Resume checks",
+        "failed": "That did not work."
+      }
     }
   }
 }

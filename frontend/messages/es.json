@@ -532,6 +532,54 @@
           "chips": {
             "label": "Chips",
             "description": "Una línea cada uno, para muchos enlaces rápidos"
+          },
+          "compact": {
+            "label": "Compacta",
+            "description": "Tarjetas de media altura con icono, nombre y una línea"
+          },
+          "list": {
+            "label": "Lista",
+            "description": "Una fila por servicio, con la descripción al lado"
+          },
+          "detail": {
+            "label": "Ficha",
+            "description": "La descripción completa, las etiquetas y la dirección"
+          },
+          "banner": {
+            "label": "Banner",
+            "description": "Una fila a todo el ancho para los pocos que más importan"
+          },
+          "featured": {
+            "label": "Destacado",
+            "description": "El primero en grande y el resto pequeños a su lado"
+          },
+          "actions": {
+            "label": "Con acciones",
+            "description": "Botones para abrir, copiar la dirección, comprobar y pausar"
+          },
+          "icons": {
+            "label": "Iconos",
+            "description": "Un lanzador: el icono con el nombre debajo"
+          },
+          "dock": {
+            "label": "Dock",
+            "description": "Solo iconos, en una barra; el nombre sale al pasar el ratón"
+          },
+          "pill": {
+            "label": "Píldoras",
+            "description": "Solo el nombre, sobre el color del grupo"
+          },
+          "status": {
+            "label": "Semáforo",
+            "description": "Punto de estado y nombre, todos los que quepan"
+          },
+          "monitor": {
+            "label": "Monitor",
+            "description": "Las últimas 24 horas de cada servicio y su latencia"
+          },
+          "table": {
+            "label": "Tabla",
+            "description": "Nombre, dirección, etiquetas y estado en columnas ordenables"
           }
         },
         "monitoring": "Activar monitorización",
@@ -1582,6 +1630,26 @@
       "entering": "Entrando…",
       "hint": "Solo lectura y sin contraseña, porque estás en la red de casa.",
       "failed": "El acceso de invitado no ha funcionado."
+    },
+    "tiles": {
+      "width": "Cambiar el ancho de {name}",
+      "noHistory": "Aún sin comprobaciones",
+      "uptime": "En línea el {percent} % de las últimas 24 horas",
+      "table": {
+        "name": "Nombre",
+        "host": "Dirección",
+        "tags": "Etiquetas",
+        "status": "Estado"
+      },
+      "actions": {
+        "open": "Abrir",
+        "copy": "Copiar dirección",
+        "copied": "Copiada",
+        "check": "Comprobar ahora",
+        "pause": "Pausar 1 h",
+        "resume": "Reanudar",
+        "failed": "No se ha podido hacer."
+      }
     }
   }
 }

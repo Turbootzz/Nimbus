@@ -51,6 +51,8 @@ export const personalApi = {
   getCheck: (id: string) => api.call<ServiceCheck>(`/services/${id}/checks`),
   updateCheck: (id: string, data: ServiceCheckRequest) =>
     api.call<ServiceCheck>(`/services/${id}/checks`, json('PUT', data)),
+  // A check of one service now, whatever its interval or maintenance says
+  checkNow: (id: string) => api.call<unknown>(`/services/${id}/check`, { method: 'POST' }),
   setMaintenance: (id: string, minutes: number) =>
     api.call<ServiceCheck>(`/services/${id}/maintenance`, json('PUT', { minutes })),
   setMaintenanceAll: (minutes: number) =>

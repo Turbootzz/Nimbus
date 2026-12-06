@@ -59,6 +59,7 @@ import DashboardStats from '@/components/DashboardStats'
 import GroupSections from '@/components/GroupSections'
 import SubgroupSections from '@/components/personal/SubgroupSections'
 import { groupTabs, usePersonalData } from '@/lib/personal'
+import { groupColor } from '@/lib/tile-styles'
 import ServicesGrid from '@/components/ServicesGrid'
 import WidgetCard from '@/components/widgets/WidgetCard'
 import WidgetModal from '@/components/widgets/WidgetModal'
@@ -954,14 +955,20 @@ export default function DashboardView({ board }: DashboardViewProps) {
       onDeleteGroup={handleDeleteGroup}
       onMoveGroup={handleMoveGroup}
     >
-      {(section) => renderTiles(section.tiles, section.group.tile_style)}
+      {(section) => (
+        <div style={groupColor(section.group.color)}>
+          {renderTiles(section.tiles, section.group.tile_style)}
+        </div>
+      )}
     </GroupSections>
   ) : shownGroup && subgroups.length > 0 ? (
     <SubgroupSections group={shownGroup} subgroups={subgroups} tiles={filteredTiles}>
       {renderTiles}
     </SubgroupSections>
   ) : (
-    renderTiles(filteredTiles, tabbed ? shownGroup?.tile_style : undefined)
+    <div style={tabbed ? groupColor(shownGroup?.color) : undefined}>
+      {renderTiles(filteredTiles, tabbed ? shownGroup?.tile_style : undefined)}
+    </div>
   )
 
   return (
