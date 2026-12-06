@@ -128,6 +128,75 @@ body::before {
   filter: blur(var(--wallpaper-blur, 0px));
 }
 
+/* Personal fork (docs/PERSONAL.md): the gradient of the open tab, made from
+   the color of its group (GroupBackdrop sets the colors on <html>). It takes
+   the place of the wallpaper. The four colors are registered so that going
+   from one tab to another fades them instead of swapping them; they live on
+   the layer alone, so the fade repaints nothing else. */
+@property --backdrop-1 {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --backdrop-2 {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --backdrop-3 {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --backdrop-4 {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+html[data-group-backdrop] body::before {
+  --backdrop-1: var(--backdrop-light-1);
+  --backdrop-2: var(--backdrop-light-2);
+  --backdrop-3: var(--backdrop-light-3);
+  --backdrop-4: var(--backdrop-light-4);
+  background: linear-gradient(
+    135deg in oklab,
+    var(--backdrop-1) 0%,
+    var(--backdrop-2) 35%,
+    var(--backdrop-3) 70%,
+    var(--backdrop-4) 100%
+  );
+  transition:
+    --backdrop-1 0.5s ease,
+    --backdrop-2 0.5s ease,
+    --backdrop-3 0.5s ease,
+    --backdrop-4 0.5s ease;
+}
+html.dark[data-group-backdrop] body::before {
+  --backdrop-1: var(--backdrop-dark-1);
+  --backdrop-2: var(--backdrop-dark-2);
+  --backdrop-3: var(--backdrop-dark-3);
+  --backdrop-4: var(--backdrop-dark-4);
+}
+@media (prefers-color-scheme: dark) {
+  html.auto[data-group-backdrop] body::before {
+    --backdrop-1: var(--backdrop-dark-1);
+    --backdrop-2: var(--backdrop-dark-2);
+    --backdrop-3: var(--backdrop-dark-3);
+    --backdrop-4: var(--backdrop-dark-4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-group-backdrop] body::before {
+    transition: none;
+  }
+}
+/* Opaque cards would hide it: see-through and blurred, unless the user has
+   set their own glass (then the attribute has no value) */
+html[data-group-backdrop='glass'] {
+  --card-opacity: 60% !important;
+  --card-backdrop: blur(12px) !important;
+}
+
 /* Page cards: see-through and blurred when the user turns that on. Modals
    keep bg-card so they stay readable.
    At the defaults (100%, no blur) this is plain bg-card. */
@@ -144,10 +213,10 @@ body::before {
    Controls with their own shape use wallpaper-surface, bare text blocks
    wallpaper-panel, which also pads and hugs the text. Leaf elements only: a
    backdrop filter re-anchors fixed children such as modals. */
-@custom-variant wallpaper (html[data-wallpaper] &);
+@custom-variant wallpaper (html:is([data-wallpaper], [data-group-backdrop]) &);
 
 @utility wallpaper-surface {
-  html[data-wallpaper] & {
+  html:is([data-wallpaper], [data-group-backdrop]) & {
     background-color: color-mix(
       in srgb,
       var(--color-card) max(var(--card-opacity, 100%), 80%),
@@ -159,7 +228,7 @@ body::before {
 
 @utility wallpaper-panel {
   @apply wallpaper-surface;
-  html[data-wallpaper] & {
+  html:is([data-wallpaper], [data-group-backdrop]) & {
     width: fit-content;
     border-radius: 0.5rem;
     padding: 0.75rem 1rem;
@@ -239,7 +308,7 @@ html[data-layout='pending'] [data-main-content] {
   border-color: var(--group-color, var(--color-primary));
 }
 /* Over a wallpaper the tint needs something under it to be read on */
-html[data-wallpaper] .personal-pill {
+html:is([data-wallpaper], [data-group-backdrop]) .personal-pill {
   background-color: color-mix(
     in srgb,
     var(--group-color, var(--color-primary)) 16%,

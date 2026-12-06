@@ -1785,6 +1785,14 @@
       "row": "Une ligne",
       "sectionsOf": "Sections de {name}"
     },
+    "backdrop": {
+      "label": "Arrière-plan",
+      "contrast": "Couleur du groupe, avec contraste",
+      "analogous": "Couleur du groupe, avec une voisine",
+      "mono": "La couleur du groupe seule",
+      "off": "Aucun",
+      "hint": "Un dégradé fait à partir de la couleur de l’onglet ouvert. Enregistré dans ce navigateur."
+    },
     "editBar": {
       "label": "Barre d'édition",
       "add": "+ Ajouter",

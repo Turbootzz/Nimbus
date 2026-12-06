@@ -1785,6 +1785,14 @@
       "row": "Una fila",
       "sectionsOf": "Secciones de {name}"
     },
+    "backdrop": {
+      "label": "Fondo",
+      "contrast": "Color del grupo, con contraste",
+      "analogous": "Color del grupo, con un vecino",
+      "mono": "Solo el color del grupo",
+      "off": "Ninguno",
+      "hint": "Un degradado hecho con el color de la pestaña abierta. Se guarda en este navegador."
+    },
     "editBar": {
       "label": "Barra de edición",
       "add": "+ Añadir",

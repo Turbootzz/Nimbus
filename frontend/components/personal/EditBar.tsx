@@ -13,6 +13,7 @@ import {
 import type { Group } from '@/types'
 import { TAB_BARS, type TabBar } from '@/lib/tab-bar'
 import { setEditHelp, useEditHelp } from '@/lib/edit-help'
+import { BACKDROPS, setBackdrop, useBackdrop } from '@/lib/group-backdrop'
 
 interface EditBarProps {
   // The group on screen, and the tab it is or is inside of
@@ -152,6 +153,8 @@ export default function EditBar({
 }: EditBarProps) {
   const t = useTranslations('personal.editBar')
   const tBar = useTranslations('personal.tabBar')
+  const tBackdrop = useTranslations('personal.backdrop')
+  const backdrop = useBackdrop()
   const tLayout = useTranslations('personal.layout')
   const [naming, setNaming] = useState(false)
   const isSection = !!group && !!tab && group.id !== tab.id
@@ -333,6 +336,30 @@ export default function EditBar({
                   </button>
                 ))}
               </div>
+              <p className={headingClass} id="edit-bar-backdrop">
+                {tBackdrop('label')}
+              </p>
+              <div role="radiogroup" aria-labelledby="edit-bar-backdrop">
+                {BACKDROPS.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    role="radio"
+                    aria-checked={backdrop === name}
+                    className={`${itemClass} flex items-center gap-2`}
+                    onClick={() => setBackdrop(name)}
+                  >
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full border ${
+                        backdrop === name ? 'border-primary bg-primary' : 'border-card-border'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {tBackdrop(name)}
+                  </button>
+                ))}
+              </div>
+              <p className="text-text-muted px-2 pb-1 text-xs">{tBackdrop('hint')}</p>
             </>
           )}
         </Menu>
