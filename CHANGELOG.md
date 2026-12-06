@@ -29,7 +29,7 @@ Boards, sections, discovery, importers, a public status page, theming, translati
 - **Installable app (PWA)**: install Nimbus from the user menu; an offline page shows the services from the last sync. Needs HTTPS or localhost. See [docs/PWA.md](docs/PWA.md). (#203)
 - **Docker through Portainer**: the Docker integration takes a Portainer environment URL and an API key. (#267)
 - **Integration options**: Proxmox VE limited to one node, Uptime Kuma read from a public status page, and up to two extra Home Assistant entities. (#216, #218, #219)
-- **SiteWatcher integration**: the sites that are available and unavailable and their 24 hour uptime, read from a public SiteWatcher status page without credentials. See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#sitewatcher). (#299)
+- **SiteWatcher integration**: how many sites are available and unavailable and the 24 hour uptime of the page, read from a public SiteWatcher status page without credentials. See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#sitewatcher). (#299)
 - **Helm chart** in [`charts/nimbus`](charts/nimbus) with optional built-in PostgreSQL, and a Portainer template and app store listing files in [`distribution/`](distribution/README.md) (not submitted to the stores yet). (#235)
 
 ### Changed

@@ -12,7 +12,9 @@ import (
 )
 
 // siteWatcherFile answers like SiteWatcher's public /data endpoint with a
-// file from testdata (real responses with the per-site arrays trimmed)
+// file from testdata: the demo file is a real response with the per-site
+// arrays trimmed, the mixed file is that response with states and totals
+// edited by hand
 func siteWatcherFile(t *testing.T, name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "days=1", r.URL.RawQuery)
