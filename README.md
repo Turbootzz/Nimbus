@@ -4,10 +4,12 @@
 
 ### Your Homelab, Beautifully Organized
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+[![Release](https://img.shields.io/github/v/release/Turbootzz/Nimbus?logo=github)](https://github.com/Turbootzz/Nimbus/releases/latest)
+[![Docker Pulls](https://img.shields.io/docker/pulls/turboot/nimbus?logo=docker&logoColor=white)](https://hub.docker.com/r/turboot/nimbus)
+[![CI](https://img.shields.io/github/actions/workflow/status/Turbootzz/Nimbus/ci.yml?branch=main&label=CI)](https://github.com/Turbootzz/Nimbus/actions/workflows/ci.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js&logoColor=white)](https://nextjs.org/)
-[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 
 A modern, self-hosted dashboard for monitoring and managing your homelab services.
 Multi-user support, real-time health checks, beautiful themes, and Prometheus metrics.
@@ -19,6 +21,8 @@ Multi-user support, real-time health checks, beautiful themes, and Prometheus me
 <br />
 
 [Quick Start](#-quick-start) · [Features](#-features) · [Configuration](docs/CONFIGURATION.md) · [Contributing](#-contributing)
+
+[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/Turbootzz/Nimbus/discussions)
 
 </div>
 
@@ -54,10 +58,13 @@ Multi-user support, real-time health checks, beautiful themes, and Prometheus me
 - Groups as tabs or as stacked sections that collapse (sections are the default on the canvas)
 - Compact chips per group for a quick-launch row of links
 - Status strip: key numbers from your apps and an "Operational / N down" pill at the top
+- Boards: more than one dashboard per user, a board an admin shares read-only with everyone, and a chrome-less kiosk view for wall screens (`?kiosk=1`) ([docs](docs/BOARDS.md))
 - Search: press `/` or Ctrl+K to find and open a service
 - Installable app (PWA): add Nimbus to your home screen or desktop; your services list stays readable offline. See [docs/PWA.md](docs/PWA.md)
 - Light/dark mode toggle
+- In English, Dutch, German, French or Spanish: your browser's language, or the one you pick in your profile (machine-translated for now, corrections welcome: [docs](docs/TRANSLATING.md))
 - Accent color themes
+- Theme presets (Catppuccin, Nord, Dracula, Gruvbox, Tokyo Night), self-hosted fonts, custom CSS and theme export/import ([docs](docs/THEMING.md))
 - Drag & drop service tiles
 
 **📈 Metrics & Integration**
@@ -71,7 +78,7 @@ Multi-user support, real-time health checks, beautiful themes, and Prometheus me
 </tr>
 </table>
 
-### 🧩 Widgets & integrations (2.0, `dev` image)
+### 🧩 Widgets & integrations
 
 Add widgets next to your services with **Add Widget** on the dashboard: Clock, Note (Markdown), Bookmarks, Embed, Weather, RSS, Calendar, Custom API, System stats and Docker containers. Widget data is fetched by the server and pushed to the dashboard live. See [docs/WIDGETS.md](docs/WIDGETS.md).
 
@@ -79,12 +86,26 @@ Integrations show live numbers from your apps on a service tile. Add one under *
 
 | App | Status |
 |---|---|
-| AdGuard Home, Docker, Home Assistant, Jellyfin, Pi-hole v6, Proxmox VE, qBittorrent, Radarr, Sonarr, Uptime Kuma | native |
+| AdGuard Home, Docker, Home Assistant, Jellyfin, Pi-hole v6, Proxmox VE, qBittorrent, Radarr, SiteWatcher, Sonarr, Uptime Kuma | native |
 | Portainer, Prowlarr, SABnzbd, Immich, Tautulli, Jellyseerr / Overseerr, TrueNAS SCALE, Nextcloud, Speedtest Tracker, Beszel, Nginx Proxy Manager, Kavita, Mealie, Gotify, Gluetun, Traefik, Paperless-ngx, Navidrome, Grafana | planned, [up for grabs](https://github.com/Turbootzz/Nimbus/issues/196) |
 
 With a Docker integration, admins get a **Discovered** tray on the Services page that turns containers into services in one click, using `nimbus.*` (or Homepage's `homepage.*`) labels where present. See [Docker discovery](docs/INTEGRATIONS.md#docker-discovery).
 
 What each app shows and how it signs in is in [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md). Adding one is a single Go file plus a test; the same page explains how.
+
+---
+
+## 🔀 Switch from Homepage/Homarr in one minute
+
+Already have a dashboard? Bring it along:
+
+1. Open **Settings → Export & Import → Import from another dashboard**.
+2. Paste your config or choose the file: Homepage `services.yaml`, a Homarr 0.x board JSON (Homarr 1.x is not supported yet), Homer `config.yml`, Dashy `conf.yml`, or a `docker-compose.yml`.
+3. Check the preview, choose which groups it goes into, and press **Import**.
+
+Groups, links, descriptions and icons come along, and apps Nimbus has an integration for (Sonarr, Radarr, Pi-hole, ...) get one. API keys and passwords are never copied: enter them under **Settings → Integrations** afterwards. Anything that can't be taken over is listed before you import, and nothing you already have is changed. Details per dashboard are in [docs/CONFIGURATION.md](docs/CONFIGURATION.md#import-from-another-dashboard).
+
+Rather keep the dashboard in Git? Set `NIMBUS_CONFIG_FILE` and Nimbus follows a YAML or JSON file, with secrets from the environment: see [Config File](docs/CONFIGURATION.md#config-file).
 
 ---
 
@@ -183,6 +204,7 @@ Nimbus uses **convention over configuration** — sensible defaults are applied 
 | `JWT_SECRET` | *auto-generated* | Auth secret (persisted in volume) |
 | `ENCRYPTION_KEY` | *auto-generated* | Encrypts integration credentials and notification tokens (persisted in volume, back it up) |
 | `DOCKER_SOCKET` | *(none)* | Docker socket the Docker integration may use, e.g. `/var/run/docker.sock` |
+| `NIMBUS_CONFIG_FILE` | *(none)* | Keep an admin's dashboard in sync with a YAML or JSON file ([Config File](docs/CONFIGURATION.md#config-file)); with `NIMBUS_CONFIG_MODE` and `NIMBUS_CONFIG_READONLY` |
 | `DB_HOST` | `db` | Database hostname |
 | `DB_PORT` | `5432` | Database port |
 | `DB_USER` | `nimbus` | Database username |
@@ -272,36 +294,35 @@ Run `make help` for all available commands.
 | [WIDGETS.md](docs/WIDGETS.md) | Widget types, RSS and custom API paths |
 | [INTEGRATIONS.md](docs/INTEGRATIONS.md) | Supported apps and how to add one |
 | [NOTIFICATIONS.md](docs/NOTIFICATIONS.md) | Alerts through webhooks, Discord, Slack, ntfy, Gotify, Telegram and Pushover |
+| [BOARDS.md](docs/BOARDS.md) | Several boards, the shared board and kiosk mode for wall screens |
 | [MCP.md](docs/MCP.md) | Connect Claude, Open WebUI or Home Assistant to your dashboard |
 | [PWA.md](docs/PWA.md) | Install Nimbus as an app, offline behaviour |
+| [THEMING.md](docs/THEMING.md) | Theme presets, fonts, icon source, custom CSS and theme files |
+| [TRANSLATING.md](docs/TRANSLATING.md) | Languages, improving a translation, adding a language |
+| [ROADMAP.md](ROADMAP.md) | What is planned |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
+| [charts/nimbus](charts/nimbus) | Helm chart for Kubernetes |
+| [distribution/](distribution/README.md) | Portainer template and app store listings |
+| [SQLITE.md](docs/SQLITE.md) | Research: could Nimbus run on SQLite instead of PostgreSQL |
 
 ---
 
 ## 📋 Roadmap
 
-- [x] JWT & OAuth2 authentication
-- [x] Real-time health monitoring
-- [x] User themes & customization
-- [x] Admin panel & RBAC
-- [x] Prometheus metrics export
-- [x] Mobile responsive design
-- [x] Service groups
-- [x] Card resizing & dashboard scaling
-- [x] List view mode
-- [x] Custom service icons (image uploads)
-- [x] Uptime webhook notifications
-- [x] Optional landing page
-- [x] Zero-config Docker deployment
-- [ ] Widgets and app integrations (in progress on `dev`)
-- [x] PWA support (installable, offline services list)
+What is planned and what is being built is in [ROADMAP.md](ROADMAP.md). What shipped in each release is in [CHANGELOG.md](CHANGELOG.md).
+
+Ideas, questions and dashboards to show off are welcome in [Discussions](https://github.com/Turbootzz/Nimbus/discussions).
 
 ---
 
 ## 🎨 Icon attributions
 
-When you click "Auto-fetch icon", Nimbus may download an SVG from the following open-source icon collection via the jsDelivr CDN. The icon is cached in your `uploads/service-icons/` volume; the origin is never re-fetched for rendering.
+When you click "Auto-fetch icon", Nimbus may download an icon from one of the following open-source icon collections via the jsDelivr CDN. The icon is cached in your `uploads/service-icons/` volume; the origin is never re-fetched for rendering.
 
 - [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) — Apache License 2.0
+- [selfh.st icons](https://github.com/selfhst/icons) — CC BY 4.0, when you pick it as the icon source in Theme settings
+
+The fonts you can pick in Theme settings ship with Nimbus: [Inter](https://github.com/rsms/inter) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), both under the SIL Open Font License 1.1 (licences in `frontend/styles/fonts/`).
 
 You can point the curated lookup at a self-hosted mirror or disable it entirely with the `DASHBOARD_ICONS_BASE_URL` env var (see [.env.example](.env.example)).
 
