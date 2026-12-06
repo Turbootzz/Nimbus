@@ -257,11 +257,12 @@ func updateService(ctx context.Context, q rowQuerier, read, service *models.Serv
 	}
 	set("name", service.Name != read.Name, service.Name)
 	set("url", service.URL != read.URL, service.URL)
-	set("icon", service.Icon != read.Icon, service.Icon)
-	// Checked as a pair (an upload's file name, an image URL), so written as one
-	image := service.IconType != read.IconType || service.IconImagePath != read.IconImagePath
-	set("icon_type", image, service.IconType)
-	set("icon_image_path", image, service.IconImagePath)
+	// One icon: the type and image are checked as a pair, and an emoji only
+	// shows with its type, so the three are written as one
+	icon := service.Icon != read.Icon || service.IconType != read.IconType || service.IconImagePath != read.IconImagePath
+	set("icon", icon, service.Icon)
+	set("icon_type", icon, service.IconType)
+	set("icon_image_path", icon, service.IconImagePath)
 	set("description", service.Description != read.Description, service.Description)
 	set("card_size", service.CardSize != read.CardSize, service.CardSize)
 	set("group_id", move || !models.SameID(service.GroupID, read.GroupID), service.GroupID)
