@@ -2,15 +2,14 @@ package services
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"os"
 	"testing"
 
 	"github.com/nimbus/backend/internal/dashdoc"
 	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -367,16 +366,10 @@ func TestSyncOnlyWorksOnTheBoardsOfTheDocument(t *testing.T) {
 // default group index and the foreign keys. See TestSyncOnPostgres for how
 // to run it (NIMBUS_TEST_POSTGRES_DSN, an EMPTY throwaway database).
 func TestBoardsTransferOnPostgres(t *testing.T) {
-	dsn := os.Getenv("NIMBUS_TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("NIMBUS_TEST_POSTGRES_DSN is not set")
-	}
-	database, err := sql.Open("postgres", dsn)
-	require.NoError(t, err)
-	t.Cleanup(func() { database.Close() })
+	database := testutil.Postgres(t)
 	t.Chdir("../..")
 	require.NoError(t, db.RunMigrations(database))
-	_, err = database.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'boards-admin@example.com', 'Admin', 'x', 'admin')`, transferFresh)
+	_, err := database.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'boards-admin@example.com', 'Admin', 'x', 'admin')`, transferFresh)
 	require.NoError(t, err)
 
 	env := newTransferEnvOn(t, database)
