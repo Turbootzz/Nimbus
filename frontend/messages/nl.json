@@ -1667,7 +1667,9 @@
         "sectionName": "Naam van de sectie",
         "add": "Toevoegen",
         "remove": "Indeling verwijderen",
-        "removeConfirm": "Verwijderen? Klik nogmaals"
+        "removeConfirm": "Verwijderen? Klik nogmaals",
+        "widgetSections": "Widgets als secties",
+        "widgetSectionsHint": "Elke widget van het tabblad is een eigen sectie, met eigen breedte en plek"
       },
       "templates": {
         "main": "Hoofd en zijkant",
@@ -1692,7 +1694,8 @@
         "compactHint": "Tegels omhoog schuiven en gaten sluiten",
         "width": "Breedte van {name}: {width} van {cols} kolommen. Klik om te wijzigen",
         "full": "Alles",
-        "edge": "Trek om de breedte van {name} te wijzigen"
+        "edge": "Trek om de breedte van {name} te wijzigen",
+        "edit": "Sectie {name} bewerken"
       },
       "tile": {
         "label": "{name}, {size}",
@@ -1712,6 +1715,34 @@
         "name": "Notitie",
         "placeholder": "Schrijf een notitie…"
       }
+    },
+    "organizer": {
+      "open": "Secties ordenen",
+      "title": "Tabbladen en secties ordenen",
+      "close": "Sluiten",
+      "filter": "Tabbladen en secties filteren…",
+      "views": {
+        "label": "Weergave",
+        "list": "Lijst",
+        "board": "Bord"
+      },
+      "hintList": "Sleep de greep om te herordenen, of naar een ander tabblad om een sectie daarheen te verplaatsen. Klik op een naam om die te wijzigen.",
+      "hintBoard": "Sleep een sectie naar een andere kolom of een andere plek. Sleep de greep van een kolom om de tabbladen te herordenen.",
+      "summary": "{sections, plural, =0 {geen secties} one {# sectie} other {# secties}} · {tiles}",
+      "name": "Naam",
+      "rename": "{name} hernoemen",
+      "style": "Tegelstijl van {name}",
+      "tabOf": "Tabblad van {name}",
+      "ownTab": "Eigen tabblad",
+      "go": "Ga",
+      "goTo": "Ga naar {name}",
+      "move": "{name} verplaatsen",
+      "fold": "{name} inklappen",
+      "unfold": "{name} uitklappen",
+      "loose": "Losse tegels",
+      "newTab": "Hier neerzetten: eigen tabblad",
+      "widget": "widget",
+      "nothing": "Niets komt overeen met “{query}”."
     }
   }
 }

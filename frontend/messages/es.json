@@ -1667,7 +1667,9 @@
         "sectionName": "Nombre de la sección",
         "add": "Añadir",
         "remove": "Quitar diseño",
-        "removeConfirm": "¿Quitarlo? Pulsa otra vez"
+        "removeConfirm": "¿Quitarlo? Pulsa otra vez",
+        "widgetSections": "Widgets como secciones",
+        "widgetSectionsHint": "Cada widget de la pestaña es una sección propia, con su ancho y su sitio"
       },
       "templates": {
         "main": "Principal y lateral",
@@ -1692,7 +1694,8 @@
         "compactHint": "Subir las tarjetas y quitar los huecos",
         "width": "Ancho de {name}: {width} de {cols} columnas. Pulsa para cambiarlo",
         "full": "Todo",
-        "edge": "Tira para cambiar el ancho de {name}"
+        "edge": "Tira para cambiar el ancho de {name}",
+        "edit": "Editar la sección {name}"
       },
       "tile": {
         "label": "{name}, {size}",
@@ -1712,6 +1715,34 @@
         "name": "Nota",
         "placeholder": "Escribe una nota…"
       }
+    },
+    "organizer": {
+      "open": "Organizar secciones",
+      "title": "Organizar pestañas y secciones",
+      "close": "Cerrar",
+      "filter": "Filtrar pestañas y secciones…",
+      "views": {
+        "label": "Vista",
+        "list": "Lista",
+        "board": "Tablero"
+      },
+      "hintList": "Arrastra el asa para reordenar, o sobre otra pestaña para llevar ahí una sección. Pulsa un nombre para cambiarlo.",
+      "hintBoard": "Arrastra una sección a otra columna o a otro puesto. Arrastra el asa de una columna para reordenar las pestañas.",
+      "summary": "{sections, plural, =0 {sin secciones} one {# sección} other {# secciones}} · {tiles}",
+      "name": "Nombre",
+      "rename": "Cambiar el nombre de {name}",
+      "style": "Estilo de mosaico de {name}",
+      "tabOf": "Pestaña de {name}",
+      "ownTab": "Pestaña propia",
+      "go": "Ir",
+      "goTo": "Ir a {name}",
+      "move": "Mover {name}",
+      "fold": "Plegar {name}",
+      "unfold": "Desplegar {name}",
+      "loose": "Tarjetas sueltas",
+      "newTab": "Suelta aquí: pestaña propia",
+      "widget": "widget",
+      "nothing": "Nada coincide con «{query}»."
     }
   }
 }

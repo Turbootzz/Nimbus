@@ -50,6 +50,7 @@ import {
   setRow,
   setSectionMode,
   setSectionWidth,
+  setWidgetSections,
   shareLabel,
   sizeOfCard,
   sizeVariant,
@@ -94,6 +95,8 @@ interface LayoutBoardProps {
   onMoveTile: (tile: Tile, groupId: string) => void
   onEditTile?: (tile: Tile) => void
   onDeleteTile?: (tile: Tile) => void
+  // Opens the form of the group of a section: name, color, tile style
+  onEditSection?: (group: Group) => void
   // Adds a group inside the group of the tab
   onAddSection?: (name: string) => void
   // Back to the standard grid
@@ -116,8 +119,8 @@ interface Ghost {
 
 const onGrid = (group: Group | undefined) => !group?.tile_style || group.tile_style === 'cards'
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
-const contains = (rect: DOMRect, x: number, y: number, below = 0) =>
-  x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom + below
+const contains = (rect: DOMRect, x: number, y: number) =>
+  x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
 
 // Follows the pointer until it is released; end gets null when the gesture is cancelled
 function track(move: (event: PointerEvent) => void, end: (event: PointerEvent | null) => void) {
@@ -166,6 +169,7 @@ export default function LayoutBoard({
   onMoveTile,
   onEditTile,
   onDeleteTile,
+  onEditSection,
   onAddSection,
   onRemove,
 }: LayoutBoardProps) {
@@ -197,18 +201,22 @@ export default function LayoutBoard({
   }, [])
 
   // What is on the tab. Only sections of cards lay their tiles on the grid.
+  // With widgetSections every widget leaves its group for a section of its own.
+  const widgetSections = !!layout.widgetSections
   const { tab, bySection, byKey, groups } = useMemo(() => {
     const groups = new Map([group, ...subgroups].map((g) => [g.id, g]))
     const inside = new Set(subgroups.map((g) => g.id))
     const bySection = new Map<string, Tile[]>()
     const byKey = new Map<string, Tile>()
+    const alone: Tile[] = widgetSections ? tiles.filter((tile) => tile.kind === 'widget') : []
+    const grouped = tiles.filter((tile) => !alone.includes(tile))
+    tiles.forEach((tile) => byKey.set(tileKey(tile), tile))
     const tab: TabContent = [...groups.values()].map((g) => {
       const own =
         g.id === group.id
-          ? tiles.filter((tile) => !inside.has(tileGroupId(tile) ?? ''))
-          : tiles.filter((tile) => tileGroupId(tile) === g.id)
+          ? grouped.filter((tile) => !inside.has(tileGroupId(tile) ?? ''))
+          : grouped.filter((tile) => tileGroupId(tile) === g.id)
       bySection.set(g.id, own)
-      own.forEach((tile) => byKey.set(tileKey(tile), tile))
       return {
         id: g.id,
         tiles: onGrid(g)
@@ -221,8 +229,19 @@ export default function LayoutBoard({
           : [],
       }
     })
+    for (const tile of alone) {
+      const key = tileKey(tile)
+      bySection.set(key, [tile])
+      tab.push({
+        id: key,
+        tiles: [{ key, ...sizeOfCard(tile.kind === 'widget' ? tile.widget.card_size : undefined) }],
+        solo: true,
+        // A third of the page until it is given another width
+        width: 2,
+      })
+    }
     return { tab, bySection, byKey, groups }
-  }, [group, subgroups, tiles])
+  }, [group, subgroups, tiles, widgetSections])
 
   const board = useMemo(() => {
     const current = reconcile(preview ?? layout, tab)
@@ -299,26 +318,50 @@ export default function LayoutBoard({
     return tile.kind === 'service' ? tile.service.name : tile.widget.title || tile.widget.type
   }
 
-  // The cell of a section under the pointer, for a tile grabbed at one of its own cells
+  // The cell of a section under the pointer, for a tile grabbed at one of its
+  // own cells. A grid is measured by the rows its tiles take, not by its
+  // element: the ghost of the drag makes the element grow, and a grid that
+  // followed the pointer down would never let a tile leave. Just under a
+  // grid counts as its next row, unless another section is there.
   const cellAt = (
     clientX: number,
     clientY: number,
     tile: PlacedTile,
     grab: { dx: number; dy: number }
   ): Ghost | null => {
-    for (const [sectionId, grid] of gridEls.current) {
-      const rect = grid.getBoundingClientRect()
-      const section = board.layout.sections[sectionId]
-      if (!section || !contains(rect, clientX, clientY, rowPx)) continue
-      const w = Math.min(tile.w, section.width)
-      const column = Math.floor((clientX - rect.left) / ((rect.width + TILE_GAP) / section.width))
-      const row = Math.floor((clientY - rect.top) / (rowPx + TILE_GAP))
-      return {
-        section: sectionId,
-        x: clamp(column - grab.dx, 0, section.width - w),
-        y: Math.max(0, row - grab.dy),
-        w,
-        h: tile.h,
+    const rowStep = rowPx + TILE_GAP
+    const within = [...sectionEls.current].find(([, el]) =>
+      contains(el.getBoundingClientRect(), clientX, clientY)
+    )?.[0]
+    for (const spare of [0, 1]) {
+      for (const placedSection of board.sections) {
+        const grid = gridEls.current.get(placedSection.id)
+        // A section that is one widget takes nothing else
+        if (!grid || !groups.has(placedSection.id)) continue
+        // Over another section, the row under this grid is that section's
+        if (spare && within && within !== placedSection.id) continue
+        const rect = grid.getBoundingClientRect()
+        const rows =
+          Math.max(placedSection.rows, 1) + (placedSection.mode === 'free' ? 1 : 0) + spare
+        if (
+          clientX < rect.left ||
+          clientX > rect.right ||
+          clientY < rect.top ||
+          clientY > rect.top + rows * rowStep
+        ) {
+          continue
+        }
+        const w = Math.min(tile.w, placedSection.width)
+        const column = Math.floor(
+          (clientX - rect.left) / ((rect.width + TILE_GAP) / placedSection.width)
+        )
+        return {
+          section: placedSection.id,
+          x: clamp(column - grab.dx, 0, placedSection.width - w),
+          y: Math.max(0, Math.floor((clientY - rect.top) / rowStep) - grab.dy),
+          w,
+          h: tile.h,
+        }
       }
     }
     return null
@@ -336,9 +379,19 @@ export default function LayoutBoard({
         }
       : { dx: 0, dy: 0 }
     const before = board.layout
+    // The ghost shows where the tile would end up, not the cell under the
+    // pointer: in an ordered section those differ, and a ghost on a row the
+    // tile will not take would push the sections below down and up again
+    const landing = (target: Ghost | null): Ghost | null => {
+      if (!target) return null
+      const cell = dropTile(before, tab, tile.key, target.section, target.x, target.y).tiles[
+        tile.key
+      ]
+      return cell ? { section: target.section, x: cell.x, y: cell.y, w: cell.w, h: cell.h } : target
+    }
     setDrag({ key: tile.key, ghost: null })
     track(
-      (e) => setDrag({ key: tile.key, ghost: cellAt(e.clientX, e.clientY, tile, grab) }),
+      (e) => setDrag({ key: tile.key, ghost: landing(cellAt(e.clientX, e.clientY, tile, grab)) }),
       (e) => {
         setDrag(null)
         const target = e && cellAt(e.clientX, e.clientY, tile, grab)
@@ -440,6 +493,8 @@ export default function LayoutBoard({
       >
     )[event.key]
     let next: TabLayout
+    // The tile of a section of its own only changes height
+    if (section.solo && !(step && event.shiftKey && step[1])) return
     if (step) {
       next = event.shiftKey
         ? resizeTile(board.layout, tab, tile.key, tile.w + step[0], tile.h + step[1])
@@ -459,7 +514,9 @@ export default function LayoutBoard({
     else setFolded((f) => ({ ...f, [section.id]: collapsed }))
   }
 
-  const noteSection = board.sections.find((section) => onGrid(groups.get(section.id)))
+  const noteSection = board.sections.find(
+    (section) => groups.has(section.id) && onGrid(groups.get(section.id))
+  )
   const addNoteHere = () => {
     if (!noteSection) return
     const id =
@@ -525,7 +582,7 @@ export default function LayoutBoard({
         </div>
         {editing && (
           <div className="absolute top-1 right-1 left-1 z-10 flex items-center justify-between gap-1">
-            {arranging ? (
+            {arranging && !section.solo ? (
               <button
                 type="button"
                 tabIndex={-1}
@@ -578,7 +635,7 @@ export default function LayoutBoard({
                   <TrashIcon className="h-4 w-4" />
                 </button>
               )}
-              {arranging && (
+              {arranging && !section.solo && (
                 <button
                   type="button"
                   aria-label={t('tile.size', { name, size })}
@@ -611,7 +668,9 @@ export default function LayoutBoard({
 
   const renderSection = (section: PlacedSection, index: number) => {
     const sectionGroup = groups.get(section.id)
-    if (!sectionGroup) return null
+    // A widget as a section: named after it, in the color of the tab
+    const alone = section.solo ? bySection.get(section.id)?.[0] : undefined
+    if (!sectionGroup && !alone) return null
     const own = section.id === group.id
     const gridSection = onGrid(sectionGroup)
     const styled = gridSection ? [] : (bySection.get(section.id) ?? [])
@@ -627,8 +686,9 @@ export default function LayoutBoard({
     const ghost = drag?.ghost?.section === section.id ? drag.ghost : null
     const rows =
       Math.max(section.rows, ghost ? ghost.y + ghost.h : 0, arranging ? 1 : 0) +
-      (arranging && section.mode === 'free' ? 1 : 0)
-    const name = sectionGroup.name
+      (arranging && section.mode === 'free' && !alone ? 1 : 0)
+    const name = sectionGroup?.name ?? nameOf(section.id)
+    const color = sectionGroup?.color ?? group.color
     const share = shareLabel(section.width, cols)
 
     return (
@@ -646,7 +706,7 @@ export default function LayoutBoard({
           sectionDrag?.id === section.id ? 'opacity-50' : ''
         }`}
         style={{
-          ...groupColor(sectionGroup.color),
+          ...groupColor(color),
           ...(!narrow && { gridColumn: `span ${section.width}` }),
         }}
       >
@@ -683,15 +743,26 @@ export default function LayoutBoard({
             )}
             <span
               className="h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: sectionGroup.color }}
+              style={{ backgroundColor: color }}
               aria-hidden="true"
             />
             <span className="text-text-secondary truncate text-xs font-semibold tracking-wider uppercase">
               {name}
             </span>
-            <span className="text-text-muted text-xs tabular-nums">{count}</span>
+            {!alone && <span className="text-text-muted text-xs tabular-nums">{count}</span>}
             <span className="border-card-border h-px min-w-3 flex-1 border-t" aria-hidden="true" />
-            {arranging && gridSection && (
+            {editing && sectionGroup && onEditSection && (
+              <button
+                type="button"
+                aria-label={t('section.edit', { name })}
+                title={t('section.edit', { name })}
+                className="text-text-muted hover:text-text-primary"
+                onClick={() => onEditSection(sectionGroup)}
+              >
+                <PencilIcon className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {arranging && gridSection && !alone && (
               <button
                 type="button"
                 aria-pressed={section.mode === 'free'}
@@ -711,7 +782,7 @@ export default function LayoutBoard({
                 {t(section.mode === 'free' ? 'section.free' : 'section.auto')}
               </button>
             )}
-            {arranging && gridSection && section.mode === 'free' && (
+            {arranging && gridSection && !alone && section.mode === 'free' && (
               <button
                 type="button"
                 title={t('section.compactHint')}
@@ -747,7 +818,7 @@ export default function LayoutBoard({
             onPointerDown={(event) => startEdge(event, section.id)}
           />
         )}
-        {!collapsed && styled.length > 0 && renderGrid(styled, sectionGroup.tile_style)}
+        {!collapsed && styled.length > 0 && renderGrid(styled, sectionGroup?.tile_style)}
         {!collapsed && (section.tiles.length > 0 || (arranging && gridSection)) && (
           <div
             ref={(el) => {
@@ -863,6 +934,14 @@ export default function LayoutBoard({
                 </option>
               ))}
             </select>
+          </label>
+          <label className="flex items-center gap-1" title={t('toolbar.widgetSectionsHint')}>
+            <input
+              type="checkbox"
+              checked={widgetSections}
+              onChange={(event) => change(setWidgetSections(board.layout, event.target.checked))}
+            />
+            {t('toolbar.widgetSections')}
           </label>
           {noteSection && (
             <button

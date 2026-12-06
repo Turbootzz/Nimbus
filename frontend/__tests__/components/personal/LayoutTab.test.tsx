@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom'
 import DashboardView from '@/components/DashboardView'
@@ -27,6 +27,8 @@ vi.mock('@/lib/api', () => ({
     getIntegrationKinds: vi.fn(),
     getCurrentUser: vi.fn(),
     createGroup: vi.fn(),
+    updateGroup: vi.fn(),
+    reorderGroups: vi.fn(),
     updateService: vi.fn(),
     reorderTiles: vi.fn(),
     // The requests of lib/personal.ts
@@ -152,6 +154,10 @@ beforeEach(() => {
   vi.mocked(api.getBoardIntegrations).mockResolvedValue({ data: [] })
   vi.mocked(api.getIntegrations).mockResolvedValue({ data: [] })
   vi.mocked(api.getIntegrationKinds).mockResolvedValue({ data: [] })
+  vi.mocked(api.reorderGroups).mockResolvedValue({ data: { message: 'ok' } })
+  vi.mocked(api.updateGroup).mockImplementation(async (id, change) => ({
+    data: { ...groups.find((g) => g.id === id)!, ...change },
+  }))
   vi.mocked(api.call).mockImplementation(async (endpoint: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     if (method !== 'GET') {
@@ -266,5 +272,63 @@ describe('a tab with a free layout', () => {
       endpoint: '/groups/juegos/parent',
       body: { parent_id: 'ocio' },
     })
+  })
+})
+
+describe('the organizer', () => {
+  const openOrganizer = async () => {
+    await open()
+    expect(screen.queryByRole('button', { name: 'Organize sections' })).toBeNull()
+    act(() => setEditMode(true))
+    fireEvent.click(await screen.findByRole('button', { name: 'Organize sections' }))
+    return screen.getByRole('dialog', { name: 'Organize tabs and sections' })
+  }
+  const tabNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent)
+
+  it('moves a section to another tab and saves the new order', async () => {
+    const dialog = await openOrganizer()
+    expect(tabNames()).toEqual(['Ocio', 'Railway', 'Multimedia'])
+    await act(async () => {
+      fireEvent.change(within(dialog).getByRole('combobox', { name: 'Tab of Multimedia' }), {
+        target: { value: 'rail' },
+      })
+    })
+    expect(sent).toContainEqual({
+      method: 'PUT',
+      endpoint: '/groups/media/parent',
+      body: { parent_id: 'rail' },
+    })
+    expect(api.reorderGroups).toHaveBeenCalledWith({
+      groups: [
+        { id: 'ocio', position: 0 },
+        { id: 'rail', position: 1 },
+        { id: 'media', position: 2 },
+      ],
+    })
+  })
+
+  it('renames a section, restyles it, and goes to it', async () => {
+    const dialog = await openOrganizer()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename Multimedia' }))
+    const name = within(dialog).getByRole('textbox', { name: 'Name' })
+    fireEvent.change(name, { target: { value: 'Cine y series' } })
+    await act(async () => {
+      fireEvent.blur(name)
+    })
+    expect(api.updateGroup).toHaveBeenCalledWith('media', { name: 'Cine y series' })
+    expect(tabNames()).toContain('Cine y series')
+    await act(async () => {
+      fireEvent.change(
+        within(dialog).getByRole('combobox', { name: 'Tile style of Cine y series' }),
+        {
+          target: { value: 'chips' },
+        }
+      )
+    })
+    expect(api.updateGroup).toHaveBeenLastCalledWith('media', { tile_style: 'chips' })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Go to Railway' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Railway' })).toHaveAttribute('aria-selected', 'true')
   })
 })

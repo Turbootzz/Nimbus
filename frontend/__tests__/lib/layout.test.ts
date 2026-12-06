@@ -23,6 +23,7 @@ import {
   setRow,
   setSectionMode,
   setSectionWidth,
+  setWidgetSections,
   shareLabel,
   sizeOfCard,
   sizeVariant,
@@ -346,6 +347,71 @@ describe('notes', () => {
     let layout = newLayout(content)
     for (let i = 0; i < 60; i++) layout = addNote(layout, content, 'tab', `n${i}`)
     expect(layout.notes).toHaveLength(50)
+    expectSound(layout)
+  })
+})
+
+describe('widgets as sections', () => {
+  // The same tab once its widget is a section of its own
+  const solo: TabContent = [
+    content[0],
+    content[1],
+    { id: 'news', tiles: [] },
+    { id: 'widget:web', tiles: [{ key: 'widget:web', w: 2, h: 2 }], solo: true, width: 2 },
+  ]
+
+  it('is a switch of the layout that reads back', () => {
+    const on = setWidgetSections(newLayout(content), true)
+    expect(on.widgetSections).toBe(true)
+    expect(setWidgetSections(on, true)).toBe(on)
+    expect(parseLayout(JSON.parse(JSON.stringify(on)))).toEqual(on)
+    const off = setWidgetSections(on, false)
+    expect('widgetSections' in off).toBe(false)
+    expect(reconcile(on, content).widgetSections).toBe(true)
+  })
+
+  it('gives the widget a section it fills', () => {
+    let layout = reconcile(setWidgetSections(newLayout(content), true), solo)
+    expect(layout.order).toEqual(['tab', 'media', 'news', 'widget:web'])
+    // A third of the page to start with, and the tile as wide as the section
+    expect(layout.sections['widget:web'].width).toBe(2)
+    expect(at(layout, 'widget:web')).toBe('0,0 2x2')
+    expect(placed(layout, solo)[3]).toMatchObject({ id: 'widget:web', solo: true, rows: 2 })
+    expectSound(layout, solo)
+
+    layout = setSectionWidth(layout, solo, 'widget:web', 5)
+    expect(at(layout, 'widget:web')).toBe('0,0 5x2')
+    // Only the height is the tile's own
+    layout = resizeTile(layout, solo, 'widget:web', 1, 6)
+    expect(at(layout, 'widget:web')).toBe('0,0 5x6')
+    expect(nudgeTile(layout, solo, 'widget:web', 0, 1)).toBe(layout)
+    layout = setCols(layout, solo, 12)
+    expect(at(layout, 'widget:web')).toBe('0,0 10x6')
+    layout = applyTemplate(layout, solo, 'thirds')
+    expect(at(layout, 'widget:web')).toBe('0,0 4x6')
+    layout = moveSection(layout, solo, 'widget:web', 0)
+    expect(layout.order[0]).toBe('widget:web')
+    expectSound(layout, solo)
+  })
+
+  it('takes nothing else in, and keeps the notes elsewhere', () => {
+    let layout = reconcile(setWidgetSections(newLayout(content), true), solo)
+    expect(dropTile(layout, solo, 'service:a', 'widget:web', 0, 0)).toBe(layout)
+    expect(dropTile(layout, solo, 'widget:web', 'tab', 0, 0)).toBe(layout)
+    expect(addNote(layout, solo, 'widget:web', 'n1')).toBe(layout)
+    layout = moveSection(addNote(layout, solo, 'media', 'n1'), solo, 'widget:web', 0)
+    // The section of the note goes away: not to the widget, though it is first
+    const fewer = solo.filter((section) => section.id !== 'media')
+    expect(reconcile(layout, fewer).notes[0].section).toBe('tab')
+    expect(reconcile(layout, [solo[3]]).notes).toEqual([])
+  })
+
+  it('goes back to a tile of its group', () => {
+    let layout = reconcile(setWidgetSections(newLayout(content), true), solo)
+    layout = setSectionWidth(layout, solo, 'widget:web', 6)
+    layout = reconcile(setWidgetSections(layout, false), content)
+    expect(layout.order).toEqual(['tab', 'media', 'news'])
+    expect(at(layout, 'widget:web')).toBe('0,0 6x2')
     expectSound(layout)
   })
 })

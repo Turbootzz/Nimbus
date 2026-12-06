@@ -1667,7 +1667,9 @@
         "sectionName": "Name of the section",
         "add": "Add",
         "remove": "Remove layout",
-        "removeConfirm": "Remove it? Click again"
+        "removeConfirm": "Remove it? Click again",
+        "widgetSections": "Widgets as sections",
+        "widgetSectionsHint": "Every widget of the tab is a section of its own, with its width and its place"
       },
       "templates": {
         "main": "Main and side",
@@ -1692,7 +1694,8 @@
         "compactHint": "Move the tiles up and close the gaps",
         "width": "Width of {name}: {width} of {cols} columns. Click to change it",
         "full": "Full",
-        "edge": "Pull to change the width of {name}"
+        "edge": "Pull to change the width of {name}",
+        "edit": "Edit the section {name}"
       },
       "tile": {
         "label": "{name}, {size}",
@@ -1712,6 +1715,34 @@
         "name": "Note",
         "placeholder": "Write a note…"
       }
+    },
+    "organizer": {
+      "open": "Organize sections",
+      "title": "Organize tabs and sections",
+      "close": "Close",
+      "filter": "Filter tabs and sections…",
+      "views": {
+        "label": "View",
+        "list": "List",
+        "board": "Board"
+      },
+      "hintList": "Drag the handle to reorder, or onto another tab to move a section there. Click a name to change it.",
+      "hintBoard": "Drag a section to another column or to another place. Drag the handle of a column to reorder the tabs.",
+      "summary": "{sections, plural, =0 {no sections} one {# section} other {# sections}} · {tiles}",
+      "name": "Name",
+      "rename": "Rename {name}",
+      "style": "Tile style of {name}",
+      "tabOf": "Tab of {name}",
+      "ownTab": "Tab of its own",
+      "go": "Go",
+      "goTo": "Go to {name}",
+      "move": "Move {name}",
+      "fold": "Fold {name}",
+      "unfold": "Unfold {name}",
+      "loose": "Loose tiles",
+      "newTab": "Drop here: a tab of its own",
+      "widget": "widget",
+      "nothing": "Nothing matches “{query}”."
     }
   }
 }
