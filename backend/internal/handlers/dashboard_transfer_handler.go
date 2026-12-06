@@ -33,6 +33,11 @@ func (h *DashboardTransferHandler) Export(c *fiber.Ctx) error {
 		return err
 	}
 	doc, err := h.service.Export(c.Context(), userID)
+	if errors.Is(err, services.ErrExportTooLarge) {
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
+			"error": fmt.Sprintf("Even without images the export exceeds the maximum size of %d MB an import takes", MaxImportSize/(1024*1024)),
+		})
+	}
 	if err != nil {
 		return serviceError(c, err, "export dashboard", nil)
 	}

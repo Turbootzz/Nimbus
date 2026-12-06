@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"github.com/nimbus/backend/internal/testutil"
 	"testing"
 	"time"
 
@@ -44,6 +45,7 @@ func setupTestDB(t *testing.T) *sql.DB {
 	if _, err := db.Exec(schema); err != nil {
 		t.Fatalf("Failed to create test table: %v", err)
 	}
+	testutil.AddBoards(t, db)
 
 	return db
 }
@@ -418,6 +420,7 @@ func TestServiceRepository_GetAllForMonitoring(t *testing.T) {
 	if _, err := db.Exec(servicesSchema); err != nil {
 		t.Fatalf("Failed to create services table: %v", err)
 	}
+	testutil.AddBoards(t, db)
 
 	// Create groups table (needed for LEFT JOIN)
 	groupsSchema := `
@@ -436,6 +439,7 @@ func TestServiceRepository_GetAllForMonitoring(t *testing.T) {
 	if _, err := db.Exec(groupsSchema); err != nil {
 		t.Fatalf("Failed to create groups table: %v", err)
 	}
+	testutil.AddBoards(t, db)
 
 	repo := NewServiceRepository(db)
 	ctx := context.Background()
@@ -516,6 +520,7 @@ func TestServiceRepository_GetAllForMonitoring_GroupMonitoring(t *testing.T) {
 	if _, err := db.Exec(servicesSchema); err != nil {
 		t.Fatalf("Failed to create services table: %v", err)
 	}
+	testutil.AddBoards(t, db)
 
 	// Create groups table
 	groupsSchema := `
@@ -534,6 +539,7 @@ func TestServiceRepository_GetAllForMonitoring_GroupMonitoring(t *testing.T) {
 	if _, err := db.Exec(groupsSchema); err != nil {
 		t.Fatalf("Failed to create groups table: %v", err)
 	}
+	testutil.AddBoards(t, db)
 
 	// Insert test groups
 	now := time.Now()
@@ -626,6 +632,10 @@ func TestServiceRepository_Update(t *testing.T) {
 	}
 
 	createServiceDirectly(t, db, testService)
+	stored, err := repo.GetByID(ctx, "service-1")
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
 
 	tests := []struct {
 		name    string
@@ -633,10 +643,23 @@ func TestServiceRepository_Update(t *testing.T) {
 		wantErr bool
 	}{
 		{
+			name: "Update a service moved to another board since it was read",
+			service: &models.Service{
+				ID:        "service-1",
+				UserID:    "user-1",
+				BoardID:   "another-board",
+				Name:      "Stale Name",
+				URL:       "https://stale.com",
+				UpdatedAt: time.Now(),
+			},
+			wantErr: true,
+		},
+		{
 			name: "Update existing service",
 			service: &models.Service{
 				ID:          "service-1",
 				UserID:      "user-1",
+				BoardID:     stored.BoardID,
 				Name:        "Updated Name",
 				URL:         "https://updated.com",
 				Icon:        "⭐",
@@ -671,7 +694,7 @@ func TestServiceRepository_Update(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := repo.Update(ctx, tt.service)
+			err := repo.Update(ctx, stored, tt.service)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Update() error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -688,6 +711,88 @@ func TestServiceRepository_Update(t *testing.T) {
 	}
 	if updated.URL != "https://updated.com" {
 		t.Errorf("Update() URL = %v, want %v", updated.URL, "https://updated.com")
+	}
+}
+
+// An edit saved after a resize read the service keeps its fields
+func TestServiceRepository_UpdateKeepsWhatChangedMeanwhile(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	repo := NewServiceRepository(db)
+	ctx := context.Background()
+	createServiceDirectly(t, db, &models.Service{
+		ID: "service-1", UserID: "user-1", Name: "Plex", URL: "https://plex.lan", Icon: "🎬",
+		Description: "Movies", Status: models.StatusUnknown, CardSize: models.CardSize2x1,
+		MonitoringEnabled: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	})
+	read, err := repo.GetByID(ctx, "service-1")
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
+
+	edit := *read
+	edit.Name, edit.URL, edit.Description = "Jellyfin", "https://jellyfin.lan", "Shows"
+	if err := repo.Update(ctx, read, &edit); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	resize := *read
+	resize.CardSize = models.CardSize1x1
+	if err := repo.Update(ctx, read, &resize); err != nil {
+		t.Fatalf("resize: %v", err)
+	}
+
+	stored, err := repo.GetByID(ctx, "service-1")
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
+	if stored.Name != "Jellyfin" || stored.URL != "https://jellyfin.lan" || stored.Description != "Shows" || stored.CardSize != models.CardSize1x1 {
+		t.Errorf("stored %q %q %q %q, want the edit and the new size", stored.Name, stored.URL, stored.Description, stored.CardSize)
+	}
+	if resize.Name != "Jellyfin" || resize.CardSize != models.CardSize1x1 {
+		t.Errorf("the resize returned %q %q, not the stored service", resize.Name, resize.CardSize)
+	}
+}
+
+// An emoji picked after another request switched the same icon to an image
+// must show: the emoji, type and image are written as one icon
+func TestServiceRepository_UpdateWritesTheIconAsOne(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	repo := NewServiceRepository(db)
+	ctx := context.Background()
+	createServiceDirectly(t, db, &models.Service{
+		ID: "service-1", UserID: "user-1", Name: "Plex", URL: "https://plex.lan", Icon: "🎬",
+		Status: models.StatusUnknown, CardSize: models.CardSize2x1,
+		MonitoringEnabled: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	})
+	read, err := repo.GetByID(ctx, "service-1")
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
+
+	upload := *read
+	upload.IconType, upload.IconImagePath = models.IconTypeImageUpload, "a.png"
+	if err := repo.Update(ctx, read, &upload); err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	emoji := *read
+	emoji.Icon = "🚀"
+	if err := repo.Update(ctx, read, &emoji); err != nil {
+		t.Fatalf("emoji: %v", err)
+	}
+	// A resize that read the first icon leaves the one stored now
+	resize := *read
+	resize.CardSize = models.CardSize1x1
+	if err := repo.Update(ctx, read, &resize); err != nil {
+		t.Fatalf("resize: %v", err)
+	}
+
+	stored, err := repo.GetByID(ctx, "service-1")
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
+	if stored.Icon != "🚀" || stored.IconType != models.IconTypeEmoji || stored.IconImagePath != "" {
+		t.Errorf("stored icon %q %q %q, want the emoji picked last", stored.Icon, stored.IconType, stored.IconImagePath)
 	}
 }
 
