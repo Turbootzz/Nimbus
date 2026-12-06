@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nimbus/backend/internal/testutil"
 	"regexp"
 	"strings"
 	"testing"
@@ -121,6 +122,7 @@ const transferSchema = `
 		kpi_mono BOOLEAN NOT NULL DEFAULT 0,
 		icon_source TEXT NOT NULL DEFAULT 'dashboard-icons-svg',
 		custom_css TEXT NOT NULL DEFAULT '',
+		language TEXT,
 		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
@@ -200,6 +202,7 @@ func newTransferEnv(t *testing.T) *transferEnv {
 	t.Cleanup(func() { db.Close() })
 	_, err = db.Exec(transferSchema)
 	require.NoError(t, err)
+	testutil.AddBoards(t, db)
 	return newTransferEnvOn(t, db)
 }
 
@@ -326,6 +329,7 @@ func (e *transferEnv) seedDashboard(t *testing.T) {
 		KpiMono:          new(true),
 		IconSource:       new("selfhst"),
 		CustomCSS:        new(seededCSS),
+		Language:         models.NullableString{Value: new("nl"), Set: true},
 		StatusStrip: &models.StatusStrip{Enabled: true, Chips: []models.StatusChip{
 			{Source: "integration", ID: sonarr.ID, KPI: "queue"},
 			{Source: "widget", ID: api.ID, KPI: "Temp"},
@@ -398,6 +402,7 @@ func TestExportUsesRefsAndCarriesNoSecrets(t *testing.T) {
 	assert.Equal(t, new(true), doc.Preferences.KpiMono)
 	assert.Equal(t, new("selfhst"), doc.Preferences.IconSource)
 	assert.Equal(t, new(seededCSS), doc.Preferences.CustomCSS)
+	assert.Equal(t, new("nl"), doc.Preferences.Language)
 
 	require.Len(t, doc.Integrations, 2)
 	assert.Equal(t, "plain", doc.Integrations[0].Ref)
@@ -694,6 +699,109 @@ func TestReplaceOnlyTouchesTheUsersOwnRows(t *testing.T) {
 	assert.Equal(t, theirs, toJSON(t, env.export(t, transferUser)))
 }
 
+// fakeStatusPage is a status page that shows one group; failing makes
+// UseGroup fail
+type fakeStatusPage struct {
+	models.StatusPageSettings
+	failing bool
+}
+
+func (f *fakeStatusPage) Settings(context.Context) (models.StatusPageSettings, error) {
+	return f.StatusPageSettings, nil
+}
+
+func (f *fakeStatusPage) UseGroup(_ context.Context, _, groupID string) error {
+	if f.failing {
+		return errors.New("database is down")
+	}
+	f.GroupID = groupID
+	return nil
+}
+
+func (e *transferEnv) groupID(t *testing.T, userID, name string) string {
+	t.Helper()
+	var id string
+	require.NoError(t, e.db.QueryRow(`SELECT id FROM groups WHERE user_id = ? AND name = ?`, userID, name).Scan(&id))
+	return id
+}
+
+func TestReplaceKeepsTheStatusPageOnItsGroup(t *testing.T) {
+	env := newTransferEnv(t)
+	env.seedDashboard(t)
+	ctx := context.Background()
+	media := env.groupID(t, transferAdmin, "Media")
+	page := &fakeStatusPage{StatusPageSettings: models.StatusPageSettings{Enabled: true, GroupID: media}}
+	env.svc.SetStatusPage(page)
+	doc := env.export(t, transferAdmin)
+
+	// Another user's replace leaves the page alone
+	summary, err := env.svc.Apply(ctx, transferFresh, reparse(t, doc), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Nil(t, summary.StatusPage)
+	assert.Equal(t, media, page.GroupID)
+
+	preview, err := env.svc.Preview(ctx, transferAdmin, reparse(t, doc), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Equal(t, &dashdoc.StatusPageImpact{Group: "Media", Kept: true}, preview.StatusPage)
+	assert.Equal(t, media, page.GroupID, "a preview moves nothing")
+
+	summary, err = env.svc.Apply(ctx, transferAdmin, reparse(t, doc), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Equal(t, preview.StatusPage, summary.StatusPage)
+	recreated := env.groupID(t, transferAdmin, "Media")
+	assert.NotEqual(t, media, recreated, "a replace creates new groups")
+	assert.Equal(t, recreated, page.GroupID, "the page follows its group")
+
+	// A page that is off follows too, but is not worth a note
+	page.Enabled = false
+	summary, err = env.svc.Apply(ctx, transferAdmin, reparse(t, doc), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Nil(t, summary.StatusPage)
+	assert.Equal(t, env.groupID(t, transferAdmin, "Media"), page.GroupID)
+
+	// Without a group of that name it stays on the removed one: offline
+	page.Enabled = true
+	for i := range doc.Groups {
+		if doc.Groups[i].Name == "Media" {
+			doc.Groups[i].Name = "Movies"
+		}
+	}
+	before := page.GroupID
+	summary, err = env.svc.Apply(ctx, transferAdmin, reparse(t, doc), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Equal(t, &dashdoc.StatusPageImpact{Group: "Media", Kept: false}, summary.StatusPage)
+	assert.Equal(t, before, page.GroupID)
+}
+
+// The page belongs to an admin: the replace of a demoted owner leaves it
+func TestReplaceOfANonAdminLeavesTheStatusPage(t *testing.T) {
+	env := newTransferEnv(t)
+	ctx := context.Background()
+	group := env.addGroup(t, transferUser, "Media", 0, true)
+	page := &fakeStatusPage{StatusPageSettings: models.StatusPageSettings{Enabled: true, GroupID: group}}
+	env.svc.SetStatusPage(page)
+
+	doc := &dashdoc.Document{Version: 1, Groups: []dashdoc.Group{{Ref: "media", Name: "Media", Default: true}}}
+	summary, err := env.svc.Apply(ctx, transferUser, doc, dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Nil(t, summary.StatusPage)
+	assert.Equal(t, group, page.GroupID)
+}
+
+// A page that could not be moved shows the removed group, and the summary says so
+func TestReplaceSaysWhenTheStatusPageCouldNotMove(t *testing.T) {
+	env := newTransferEnv(t)
+	env.seedDashboard(t)
+	media := env.groupID(t, transferAdmin, "Media")
+	page := &fakeStatusPage{StatusPageSettings: models.StatusPageSettings{Enabled: true, GroupID: media}, failing: true}
+	env.svc.SetStatusPage(page)
+
+	summary, err := env.svc.Apply(context.Background(), transferAdmin, reparse(t, env.export(t, transferAdmin)), dashdoc.ModeReplace)
+	require.NoError(t, err, "the import itself is done")
+	assert.Equal(t, &dashdoc.StatusPageImpact{Group: "Media", Kept: false}, summary.StatusPage)
+	assert.Equal(t, media, page.GroupID)
+}
+
 func TestMergeAddsBehindWhatTheUserHas(t *testing.T) {
 	env := newTransferEnv(t)
 	ctx := context.Background()
@@ -899,6 +1007,8 @@ func TestInvalidDocuments(t *testing.T) {
 		{"wallpaper not an image", prefs(dashdoc.Preferences{WallpaperData: base64.StdEncoding.EncodeToString([]byte("nope"))}), "preferences.wallpaper_data"},
 		{"accent color", prefs(dashdoc.Preferences{ThemeAccentColor: new("blue")}), "preferences.theme_accent_color"},
 		{"accent color with alpha", prefs(dashdoc.Preferences{ThemeAccentColor: new("#11223344")}), "preferences.theme_accent_color"},
+		{"language", prefs(dashdoc.Preferences{Language: new("xx")}), "preferences.language"},
+		{"language in capitals", prefs(dashdoc.Preferences{Language: new("NL")}), "preferences.language"},
 		{"theme mode", prefs(dashdoc.Preferences{ThemeMode: new("neon")}), "preferences"},
 		{"wallpaper blur", prefs(dashdoc.Preferences{WallpaperBlur: new(99)}), "preferences"},
 		{"chip without a target", prefs(dashdoc.Preferences{StatusStrip: &dashdoc.StatusStrip{Chips: []dashdoc.Chip{{Source: "integration", Ref: "nope", KPI: "queue"}}}}), "preferences.status_strip.chips[0].ref"},
@@ -939,6 +1049,32 @@ func TestImportKeepsTheAccentColorAsGiven(t *testing.T) {
 	assert.Nil(t, prefs.ThemeAccentColor)
 }
 
+// The language: an export says "" when it follows the browser, and a file
+// from before it keeps the user's
+func TestImportLanguage(t *testing.T) {
+	env := newTransferEnv(t)
+	ctx := context.Background()
+	apply := func(raw string) *string {
+		t.Helper()
+		var doc dashdoc.Document
+		require.NoError(t, json.Unmarshal([]byte(raw), &doc))
+		_, err := env.svc.Apply(ctx, transferUser, &doc, dashdoc.ModeReplace)
+		require.NoError(t, err)
+		prefs, err := env.preferences.GetByUserID(ctx, transferUser)
+		require.NoError(t, err)
+		return prefs.Language
+	}
+
+	assert.Nil(t, apply(`{"version": 1, "preferences": {"theme_mode": "dark"}}`))
+	assert.Equal(t, new(""), env.export(t, transferUser).Preferences.Language)
+
+	assert.Equal(t, new("de"), apply(`{"version": 1, "preferences": {"language": "de"}}`))
+	assert.Equal(t, new("de"), env.export(t, transferUser).Preferences.Language)
+	assert.Equal(t, new("de"), apply(`{"version": 1, "preferences": {"theme_mode": "light"}}`), "left out, it keeps the user's")
+
+	assert.Nil(t, apply(`{"version": 1, "preferences": {"language": ""}}`))
+}
+
 func TestImportStaysUnderThePerUserLimits(t *testing.T) {
 	env := newTransferEnv(t)
 	ctx := context.Background()
@@ -958,4 +1094,24 @@ func TestImportStaysUnderThePerUserLimits(t *testing.T) {
 	summary, err := env.svc.Apply(ctx, transferUser, doc, dashdoc.ModeReplace)
 	require.NoError(t, err)
 	assert.Equal(t, dashdoc.Count{Created: maxWidgetsPerUser, Removed: 1}, summary.Widgets)
+}
+
+// The browser saves <, > and & as one byte each where json.Marshal writes
+// six, so a document full of them is measured as the file it becomes
+func TestFitImagesMeasuresTheSavedFile(t *testing.T) {
+	doc := &dashdoc.Document{Version: 1, Services: []dashdoc.Service{
+		{Name: "A & B", URL: "http://a.lan/?x=<1>&y=2", IconData: "aWNvbg=="},
+	}}
+	escaped, err := json.MarshalIndent(doc, "", "  ")
+	require.NoError(t, err)
+	saved := strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&").Replace(string(escaped))
+	size, err := savedSize(doc)
+	require.NoError(t, err)
+	assert.Equal(t, len(saved), size)
+
+	// 2.5 MiB as saved, 15 MiB as json.Marshal escapes it
+	doc.Services[0].Description = strings.Repeat("&", MaxDocumentSize/4)
+	require.NoError(t, fitImages(doc))
+	assert.Zero(t, doc.OmittedImages, "an image was left out of an export that fits")
+	assert.NotEmpty(t, doc.Services[0].IconData)
 }

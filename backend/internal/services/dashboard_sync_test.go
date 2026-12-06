@@ -601,6 +601,21 @@ widgets:
 	assert.NotContains(t, logged.String(), "SENTINEL", "and nothing of what it holds there")
 }
 
+// A sync that removes a service keeps its icon file while another service
+// uses it, as the import does
+func TestSyncKeepsAnIconAnotherServiceUses(t *testing.T) {
+	env := newTransferEnv(t)
+	env.images.files["shared.png"] = pngImage
+	for _, user := range []string{transferAdmin, transferUser} {
+		env.addService(t, user, models.Service{Name: "NAS", URL: "http://nas.lan", IconType: models.IconTypeImageUpload, IconImagePath: "shared.png"})
+	}
+
+	summary := env.sync(t, transferAdmin, &dashdoc.Document{Version: dashdoc.Version, Services: []dashdoc.Service{}}, true)
+
+	assert.Equal(t, 1, summary.Services.Removed)
+	assert.Contains(t, env.images.files, "shared.png")
+}
+
 func TestSyncAppliesTheThemeSettings(t *testing.T) {
 	env := newTransferEnv(t)
 	theme := func() (preset, font, source, css string, mono bool) {
@@ -638,6 +653,40 @@ func TestSyncAppliesTheThemeSettings(t *testing.T) {
 	assert.True(t, env.sync(t, transferAdmin, doc, true).Preferences)
 	_, _, _, css, _ = theme()
 	assert.Empty(t, css)
+	assertNothingChanged(t, env.sync(t, transferAdmin, doc, true))
+}
+
+func TestSyncAppliesTheLanguage(t *testing.T) {
+	env := newTransferEnv(t)
+	language := func() *string {
+		t.Helper()
+		var code *string
+		require.NoError(t, env.db.QueryRow(`SELECT language FROM user_preferences WHERE user_id = ?`, transferAdmin).Scan(&code))
+		return code
+	}
+	doc := &dashdoc.Document{Version: dashdoc.Version, Preferences: &dashdoc.Preferences{ThemeMode: new("dark"), Language: new("")}}
+
+	// "" is what an export says for the browser's language: no change of
+	// its own
+	assert.True(t, env.sync(t, transferAdmin, doc, true).Preferences)
+	assert.Nil(t, language())
+	assertNothingChanged(t, env.sync(t, transferAdmin, doc, true))
+
+	// A change of the language alone is a change
+	doc.Preferences.Language = new("nl")
+	assert.True(t, env.sync(t, transferAdmin, doc, true).Preferences)
+	assert.Equal(t, new("nl"), language())
+	before := env.dump(t, transferAdmin)
+	assertNothingChanged(t, env.sync(t, transferAdmin, doc, true))
+	assert.Equal(t, before, env.dump(t, transferAdmin))
+
+	// Left out, it keeps the user's; "" goes back to the browser's
+	doc.Preferences.Language = nil
+	assertNothingChanged(t, env.sync(t, transferAdmin, doc, true))
+	assert.Equal(t, new("nl"), language())
+	doc.Preferences.Language = new("")
+	assert.True(t, env.sync(t, transferAdmin, doc, true).Preferences)
+	assert.Nil(t, language())
 	assertNothingChanged(t, env.sync(t, transferAdmin, doc, true))
 }
 

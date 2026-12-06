@@ -3,17 +3,14 @@ package services
 import (
 	"context"
 	"database/sql"
-	"os"
 	"testing"
-	"time"
 
 	"github.com/nimbus/backend/internal/configfile"
 	"github.com/nimbus/backend/internal/dashdoc"
 	"github.com/nimbus/backend/internal/db"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	_ "github.com/lib/pq"
 )
 
 // TestSyncOnPostgres runs a config file's life on a real PostgreSQL: create,
@@ -27,25 +24,11 @@ import (
 //	NIMBUS_TEST_POSTGRES_DSN='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable' \
 //	  go test ./internal/services/ -run TestSyncOnPostgres -v
 func TestSyncOnPostgres(t *testing.T) {
-	dsn := os.Getenv("NIMBUS_TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("NIMBUS_TEST_POSTGRES_DSN is not set")
-	}
-	database, err := sql.Open("postgres", dsn)
-	require.NoError(t, err)
-	t.Cleanup(func() { database.Close() })
-	// A container that was just started takes a few seconds to accept
-	// connections on its published port
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(500 * time.Millisecond) {
-		if err = database.Ping(); err == nil || time.Now().After(deadline) {
-			break
-		}
-	}
-	require.NoError(t, err, "PostgreSQL did not accept connections within 30 seconds")
+	database := testutil.Postgres(t)
 	// The migration runner reads its files relative to the backend directory
 	t.Chdir("../..")
 	require.NoError(t, db.RunMigrations(database))
-	_, err = database.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'sync-admin@example.com', 'Admin', 'x', 'admin')
+	_, err := database.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'sync-admin@example.com', 'Admin', 'x', 'admin')
 		ON CONFLICT (id) DO NOTHING`, transferFresh)
 	require.NoError(t, err)
 
@@ -112,6 +95,7 @@ preferences:
   theme_preset: nord
   kpi_mono: true
   custom_css: ".card { border-radius: 0; }"
+  language: nl
   status_strip:
     enabled: true
     chips:
@@ -129,6 +113,7 @@ preferences:
 	assert.Equal(t, "chips", one(`SELECT tile_style FROM groups WHERE user_id = $1 AND name = 'Media'`, transferFresh))
 	assert.Equal(t, "sections", one(`SELECT group_display FROM user_preferences WHERE user_id = $1`, transferFresh))
 	assert.Equal(t, "nord", one(`SELECT theme_preset FROM user_preferences WHERE user_id = $1`, transferFresh))
+	assert.Equal(t, "nl", one(`SELECT language FROM user_preferences WHERE user_id = $1`, transferFresh))
 
 	sonarrService := one(`SELECT id FROM services WHERE user_id = $1 AND name = 'Sonarr'`, transferFresh)
 	sonarr := one(`SELECT id FROM integrations WHERE user_id = $1 AND name = 'Sonarr'`, transferFresh)
@@ -185,7 +170,7 @@ preferences:
 	assert.Equal(t, "1", one(`SELECT COUNT(*) FROM integrations WHERE user_id = $1`, transferFresh))
 	assert.Equal(t, "2", one(`SELECT COUNT(*) FROM groups WHERE user_id = $1`, transferFresh))
 	assert.Equal(t, "light", one(`SELECT theme_mode FROM user_preferences WHERE user_id = $1`, transferFresh))
-	assert.Equal(t, "dracula|true|.card { border-radius: 0; }", one(`SELECT theme_preset || '|' || kpi_mono::text || '|' || custom_css FROM user_preferences WHERE user_id = $1`, transferFresh),
+	assert.Equal(t, "dracula|true|.card { border-radius: 0; }|nl", one(`SELECT theme_preset || '|' || kpi_mono::text || '|' || custom_css || '|' || COALESCE(language, '') FROM user_preferences WHERE user_id = $1`, transferFresh),
 		"the preset changed; the settings the file left out kept their value")
 	assert.Equal(t, "", one(`SELECT COALESCE(group_display, '') FROM user_preferences WHERE user_id = $1`, transferFresh), "left out, it follows the layout")
 

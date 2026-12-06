@@ -1,3 +1,5 @@
+import type { Language } from '@/i18n/locale'
+
 // User types
 export interface User {
   id: string
@@ -46,8 +48,41 @@ export type CardSize = '1x1' | '2x1' | '1x2' | '2x2'
 export type CardScale = 'small' | 'medium' | 'large'
 export type ViewMode = 'grid' | 'list'
 
+// Board types. A board is one dashboard: its own groups, services and
+// widgets. Every user has a default board (/dashboard).
+export interface Board {
+  id: string
+  name: string
+  slug: string // /board/<slug>
+  position: number
+  is_default: boolean
+  is_shared: boolean // every user sees it; only its owner edits it
+  visibility: 'all'
+  owned: boolean // false for a board someone else shares
+  can_edit: boolean
+}
+
+// Omitted fields keep their value. Without a slug a new board gets one from
+// its name.
+export interface BoardRequest {
+  name?: string
+  slug?: string
+  is_shared?: boolean
+}
+
+// What a viewer of a shared board learns about an integration on it: enough
+// to label its numbers (see kpisForIntegration). kpis are its kind's, as a
+// viewer may not get an admin-only kind from /integrations/kinds.
+export interface BoardIntegration {
+  id: string
+  kind: string
+  options: Record<string, boolean>
+  kpis?: Kpi[]
+}
+
 export interface Service {
   id: string
+  board_id?: string
   name: string
   url: string
   icon?: string
@@ -74,6 +109,7 @@ export interface ServiceCreateRequest {
   description?: string
   card_size?: CardSize
   group_id?: string
+  board_id?: string // the default board when omitted
   integration_id?: string
   monitoring_enabled?: boolean
 }
@@ -87,6 +123,7 @@ export interface ServiceUpdateRequest {
   description?: string
   card_size?: CardSize
   group_id?: string
+  board_id?: string // another board moves the service there, ungrouped
   integration_id?: string // '' unlinks, omitted keeps the link
   monitoring_enabled?: boolean
 }
@@ -190,6 +227,7 @@ export interface IntegrationPayload {
 // Widget types (dashboard tiles that are not links)
 export interface Widget {
   id: string
+  board_id?: string
   type: string
   title: string
   group_id: string | null
@@ -222,6 +260,7 @@ export interface WidgetCreateRequest {
   type: string
   title?: string
   group_id?: string
+  board_id?: string // the default board when omitted
   integration_id?: string
   config?: Record<string, unknown>
   card_size?: CardSize
@@ -231,6 +270,7 @@ export interface WidgetCreateRequest {
 export interface WidgetUpdateRequest {
   title?: string
   group_id?: string
+  board_id?: string // another board moves the widget there, ungrouped
   integration_id?: string
   config?: Record<string, unknown>
   card_size?: CardSize
@@ -426,6 +466,7 @@ export type TileStyle = 'cards' | 'chips'
 
 export interface Group {
   id: string
+  board_id?: string
   name: string
   color: string
   position: number
@@ -438,6 +479,7 @@ export interface Group {
 
 export interface GroupCreateRequest {
   name: string
+  board_id?: string // the default board when omitted
   color?: string
   monitoring_enabled?: boolean
   tile_style?: TileStyle
@@ -510,6 +552,7 @@ export interface UserPreferences {
   kpi_mono?: boolean // monospace KPI labels
   icon_source?: IconSource
   custom_css?: string
+  language?: Language | null // null follows the browser
   updated_at?: string
 }
 
@@ -561,6 +604,7 @@ export interface PreferencesUpdateRequest {
   kpi_mono?: boolean
   icon_source?: IconSource
   custom_css?: string // "" clears it
+  language?: Language | null // null: follow the browser
 }
 
 // API response types
@@ -900,6 +944,9 @@ export interface ImportSummary {
   needs_credentials: number
   needs_secrets: number
   custom_css?: string // the custom CSS a replace applies
+  // Set by a replace while the public status page shows one of the user's
+  // groups: kept when the file has a group with that name, which it then shows
+  status_page?: { group: string; kept: boolean }
 }
 
 // One problem in an imported document, e.g. path "services[2].url"
