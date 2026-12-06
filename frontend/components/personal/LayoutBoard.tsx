@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslations } from 'next-intl'
 import {
   ArrowUturnLeftIcon,
@@ -101,6 +102,16 @@ interface LayoutBoardProps {
   onAddSection?: (name: string) => void
   // Back to the standard grid
   onRemove?: () => void
+  // Where the controls of the layout go instead of a toolbar of their own:
+  // undo and redo, the settings of the layout, and what it adds (EditBar).
+  // An element that is not there yet shows nothing.
+  slots?: LayoutSlots
+}
+
+export interface LayoutSlots {
+  history: HTMLElement | null
+  layout: HTMLElement | null
+  add: HTMLElement | null
 }
 
 // A step of the history: the layout, and the section each tile was in
@@ -172,6 +183,7 @@ export default function LayoutBoard({
   onEditSection,
   onAddSection,
   onRemove,
+  slots,
 }: LayoutBoardProps) {
   const t = useTranslations('personal.layout')
   const rootRef = useRef<HTMLDivElement>(null)
@@ -863,140 +875,265 @@ export default function LayoutBoard({
 
   return (
     <div ref={rootRef} data-layout-board={group.id}>
-      {arranging && (
-        <div
-          role="toolbar"
-          aria-label={t('toolbar.label')}
-          className="glass-card border-card-border text-text-secondary mb-4 flex flex-wrap items-center gap-2 rounded-lg border p-2 text-xs"
-        >
-          <button
-            type="button"
-            className={`${fieldClass} flex items-center gap-1`}
-            disabled={history.past.length === 0}
-            onClick={() => travel(true)}
+      {/* The controls of the layout. On their own they are a toolbar over the
+          page; given slots, each kind goes where the edit bar keeps it. */}
+      {arranging &&
+        (slots ? (
+          <>
+            {slots.history &&
+              createPortal(
+                <>
+                  <button
+                    type="button"
+                    className={`${fieldClass} flex items-center gap-1`}
+                    disabled={history.past.length === 0}
+                    onClick={() => travel(true)}
+                  >
+                    <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
+                    {t('toolbar.undo')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${fieldClass} flex items-center gap-1`}
+                    disabled={history.future.length === 0}
+                    onClick={() => travel(false)}
+                  >
+                    <ArrowUturnRightIcon className="h-3.5 w-3.5" />
+                    {t('toolbar.redo')}
+                  </button>
+                </>,
+                slots.history
+              )}
+            {slots.layout &&
+              createPortal(
+                <>
+                  <label className="flex items-center gap-1">
+                    {t('toolbar.template')}
+                    <select
+                      className={fieldClass}
+                      value=""
+                      onChange={(event) => {
+                        const name = event.target.value as TemplateName
+                        if (name in TEMPLATES) change(applyTemplate(board.layout, tab, name))
+                      }}
+                    >
+                      <option value="">{t('toolbar.choose')}</option>
+                      {(Object.keys(TEMPLATES) as TemplateName[]).map((name) => (
+                        <option key={name} value={name}>
+                          {t(`templates.${name}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-1">
+                    {t('toolbar.row')}
+                    <select
+                      className={fieldClass}
+                      value={board.layout.row}
+                      onChange={(event) =>
+                        change(setRow(board.layout, event.target.value as RowHeight))
+                      }
+                    >
+                      {ROW_HEIGHTS.map((row) => (
+                        <option key={row} value={row}>
+                          {t(`rows.${row}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-1">
+                    {t('toolbar.cols')}
+                    <select
+                      className={fieldClass}
+                      value={cols}
+                      onChange={(event) =>
+                        change(setCols(board.layout, tab, Number(event.target.value) as LayoutCols))
+                      }
+                    >
+                      {LAYOUT_COLS.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label
+                    className="flex items-center gap-1"
+                    title={t('toolbar.widgetSectionsHint')}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={widgetSections}
+                      onChange={(event) =>
+                        change(setWidgetSections(board.layout, event.target.checked))
+                      }
+                    />
+                    {t('toolbar.widgetSections')}
+                  </label>
+                  {onRemove && (
+                    <button
+                      type="button"
+                      className={`${fieldClass} ml-auto ${confirmRemove ? 'border-error text-error' : ''}`}
+                      onClick={() => (confirmRemove ? onRemove() : setConfirmRemove(true))}
+                      onBlur={() => setConfirmRemove(false)}
+                    >
+                      {t(confirmRemove ? 'toolbar.removeConfirm' : 'toolbar.remove')}
+                    </button>
+                  )}
+                </>,
+                slots.layout
+              )}
+            {slots.add &&
+              createPortal(
+                <>
+                  {noteSection && (
+                    <button
+                      type="button"
+                      className={fieldClass}
+                      disabled={board.layout.notes.length >= MAX_NOTES}
+                      onClick={addNoteHere}
+                    >
+                      {t('toolbar.noteItem')}
+                    </button>
+                  )}
+                </>,
+                slots.add
+              )}
+          </>
+        ) : (
+          <div
+            role="toolbar"
+            aria-label={t('toolbar.label')}
+            className="glass-card border-card-border text-text-secondary mb-4 flex flex-wrap items-center gap-2 rounded-lg border p-2 text-xs"
           >
-            <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
-            {t('toolbar.undo')}
-          </button>
-          <button
-            type="button"
-            className={`${fieldClass} flex items-center gap-1`}
-            disabled={history.future.length === 0}
-            onClick={() => travel(false)}
-          >
-            <ArrowUturnRightIcon className="h-3.5 w-3.5" />
-            {t('toolbar.redo')}
-          </button>
-          <label className="flex items-center gap-1">
-            {t('toolbar.template')}
-            <select
-              className={fieldClass}
-              value=""
-              onChange={(event) => {
-                const name = event.target.value as TemplateName
-                if (name in TEMPLATES) change(applyTemplate(board.layout, tab, name))
-              }}
-            >
-              <option value="">{t('toolbar.choose')}</option>
-              {(Object.keys(TEMPLATES) as TemplateName[]).map((name) => (
-                <option key={name} value={name}>
-                  {t(`templates.${name}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-1">
-            {t('toolbar.row')}
-            <select
-              className={fieldClass}
-              value={board.layout.row}
-              onChange={(event) => change(setRow(board.layout, event.target.value as RowHeight))}
-            >
-              {ROW_HEIGHTS.map((row) => (
-                <option key={row} value={row}>
-                  {t(`rows.${row}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-1">
-            {t('toolbar.cols')}
-            <select
-              className={fieldClass}
-              value={cols}
-              onChange={(event) =>
-                change(setCols(board.layout, tab, Number(event.target.value) as LayoutCols))
-              }
-            >
-              {LAYOUT_COLS.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-1" title={t('toolbar.widgetSectionsHint')}>
-            <input
-              type="checkbox"
-              checked={widgetSections}
-              onChange={(event) => change(setWidgetSections(board.layout, event.target.checked))}
-            />
-            {t('toolbar.widgetSections')}
-          </label>
-          {noteSection && (
             <button
               type="button"
-              className={fieldClass}
-              disabled={board.layout.notes.length >= MAX_NOTES}
-              onClick={addNoteHere}
+              className={`${fieldClass} flex items-center gap-1`}
+              disabled={history.past.length === 0}
+              onClick={() => travel(true)}
             >
-              {t('toolbar.addNote')}
+              <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
+              {t('toolbar.undo')}
             </button>
-          )}
-          {onAddSection &&
-            (newSection === null ? (
-              <button type="button" className={fieldClass} onClick={() => setNewSection('')}>
-                {t('toolbar.addSection')}
-              </button>
-            ) : (
-              <form
-                className="flex items-center gap-1"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  const name = newSection.trim()
-                  if (name) onAddSection(name)
-                  setNewSection(null)
+            <button
+              type="button"
+              className={`${fieldClass} flex items-center gap-1`}
+              disabled={history.future.length === 0}
+              onClick={() => travel(false)}
+            >
+              <ArrowUturnRightIcon className="h-3.5 w-3.5" />
+              {t('toolbar.redo')}
+            </button>
+            <label className="flex items-center gap-1">
+              {t('toolbar.template')}
+              <select
+                className={fieldClass}
+                value=""
+                onChange={(event) => {
+                  const name = event.target.value as TemplateName
+                  if (name in TEMPLATES) change(applyTemplate(board.layout, tab, name))
                 }}
               >
-                <input
-                  ref={(el) => el?.focus()}
-                  className={fieldClass}
-                  value={newSection}
-                  maxLength={50}
-                  aria-label={t('toolbar.sectionName')}
-                  placeholder={t('toolbar.sectionName')}
-                  onChange={(event) => setNewSection(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') setNewSection(null)
-                  }}
-                />
-                <button type="submit" className={fieldClass} disabled={!newSection.trim()}>
-                  {t('toolbar.add')}
+                <option value="">{t('toolbar.choose')}</option>
+                {(Object.keys(TEMPLATES) as TemplateName[]).map((name) => (
+                  <option key={name} value={name}>
+                    {t(`templates.${name}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1">
+              {t('toolbar.row')}
+              <select
+                className={fieldClass}
+                value={board.layout.row}
+                onChange={(event) => change(setRow(board.layout, event.target.value as RowHeight))}
+              >
+                {ROW_HEIGHTS.map((row) => (
+                  <option key={row} value={row}>
+                    {t(`rows.${row}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1">
+              {t('toolbar.cols')}
+              <select
+                className={fieldClass}
+                value={cols}
+                onChange={(event) =>
+                  change(setCols(board.layout, tab, Number(event.target.value) as LayoutCols))
+                }
+              >
+                {LAYOUT_COLS.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1" title={t('toolbar.widgetSectionsHint')}>
+              <input
+                type="checkbox"
+                checked={widgetSections}
+                onChange={(event) => change(setWidgetSections(board.layout, event.target.checked))}
+              />
+              {t('toolbar.widgetSections')}
+            </label>
+            {noteSection && (
+              <button
+                type="button"
+                className={fieldClass}
+                disabled={board.layout.notes.length >= MAX_NOTES}
+                onClick={addNoteHere}
+              >
+                {t('toolbar.addNote')}
+              </button>
+            )}
+            {onAddSection &&
+              (newSection === null ? (
+                <button type="button" className={fieldClass} onClick={() => setNewSection('')}>
+                  {t('toolbar.addSection')}
                 </button>
-              </form>
-            ))}
-          {onRemove && (
-            <button
-              type="button"
-              className={`${fieldClass} ml-auto ${confirmRemove ? 'border-error text-error' : ''}`}
-              onClick={() => (confirmRemove ? onRemove() : setConfirmRemove(true))}
-              onBlur={() => setConfirmRemove(false)}
-            >
-              {t(confirmRemove ? 'toolbar.removeConfirm' : 'toolbar.remove')}
-            </button>
-          )}
-        </div>
-      )}
+              ) : (
+                <form
+                  className="flex items-center gap-1"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const name = newSection.trim()
+                    if (name) onAddSection(name)
+                    setNewSection(null)
+                  }}
+                >
+                  <input
+                    ref={(el) => el?.focus()}
+                    className={fieldClass}
+                    value={newSection}
+                    maxLength={50}
+                    aria-label={t('toolbar.sectionName')}
+                    placeholder={t('toolbar.sectionName')}
+                    onChange={(event) => setNewSection(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') setNewSection(null)
+                    }}
+                  />
+                  <button type="submit" className={fieldClass} disabled={!newSection.trim()}>
+                    {t('toolbar.add')}
+                  </button>
+                </form>
+              ))}
+            {onRemove && (
+              <button
+                type="button"
+                className={`${fieldClass} ml-auto ${confirmRemove ? 'border-error text-error' : ''}`}
+                onClick={() => (confirmRemove ? onRemove() : setConfirmRemove(true))}
+                onBlur={() => setConfirmRemove(false)}
+              >
+                {t(confirmRemove ? 'toolbar.removeConfirm' : 'toolbar.remove')}
+              </button>
+            )}
+          </div>
+        ))}
       <div
         ref={pageRef}
         className="grid items-start"

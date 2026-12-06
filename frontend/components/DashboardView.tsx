@@ -62,12 +62,13 @@ import GroupOrganizer, {
   type OrganizerTile,
   type WidgetSection,
 } from '@/components/personal/GroupOrganizer'
+import EditBar from '@/components/personal/EditBar'
 import LayoutBoard from '@/components/personal/LayoutBoard'
 import LayoutCard from '@/components/personal/LayoutCard'
 import SubgroupSections from '@/components/personal/SubgroupSections'
 import { newLayout } from '@/lib/layout'
 import type { GroupPlan } from '@/lib/organizer'
-import { TAB_BARS, setTabBar, useTabBar, type TabBar } from '@/lib/tab-bar'
+import { setTabBar, useTabBar } from '@/lib/tab-bar'
 import {
   groupTabs,
   loadPersonalData,
@@ -134,9 +135,6 @@ interface DashboardViewProps {
 // user's own. /dashboard and /board/<slug> both show it.
 export default function DashboardView({ board }: DashboardViewProps) {
   const t = useTranslations('dashboard.view')
-  const tLayout = useTranslations('personal.layout')
-  const tOrganizer = useTranslations('personal.organizer')
-  const tTabBar = useTranslations('personal.tabBar')
   const {
     openInNewTab,
     enableCardResizing,
@@ -282,6 +280,18 @@ export default function DashboardView({ board }: DashboardViewProps) {
   const openTabId =
     twoLevels && shownGroupId ? (nestedTree.tabOf[shownGroupId] ?? shownGroupId) : null
   const barSections = openTabId ? nestedTree.inside[openTabId] : undefined
+
+  // Personal fork: where the layout of the tab draws its controls in the edit bar
+  const [historySlot, setHistorySlot] = useState<HTMLElement | null>(null)
+  const [layoutSlot, setLayoutSlot] = useState<HTMLElement | null>(null)
+  const [addSlot, setAddSlot] = useState<HTMLElement | null>(null)
+  const layoutSlots = useMemo(
+    () => ({ history: historySlot, layout: layoutSlot, add: addSlot }),
+    [historySlot, layoutSlot, addSlot]
+  )
+  // In edit mode with tabs, one bar (EditBar) holds what was spread over the
+  // header, the tabs and the toolbar of the layout
+  const usesEditBar = isEditMode && tabbed && !readOnly
 
   // Personal fork: the organizer lists every tab with its sections
   const [organizing, setOrganizing] = useState(false)
@@ -1096,6 +1106,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
       onToggleEditMode={toggleEditMode}
       // With the tabs in a column, the header keeps only its buttons
       enableServiceGrouping={tabbed && tabBar !== 'side'}
+      editBar={usesEditBar}
       tabBar={tabBar}
       tabCounts={tabCounts}
       activeId={activeId}
@@ -1181,6 +1192,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
       renderGrid={renderTiles}
       onChange={(next) => saveLayout(layoutGroup.id, next)}
       onMoveTile={moveTileToGroup}
+      slots={usesEditBar ? layoutSlots : undefined}
       {...(isEditMode && {
         onEditTile: (tile: Tile) =>
           tile.kind === 'service' ? setEditingService(tile.service) : handleEditWidget(tile.widget),
@@ -1202,6 +1214,34 @@ export default function DashboardView({ board }: DashboardViewProps) {
     </div>
   )
 
+  // Personal fork: the edit bar
+  const openTab = openTabId ? groups.find((g) => g.id === openTabId) : undefined
+  const editBar = usesEditBar && (
+    <EditBar
+      group={shownGroup}
+      tab={openTab}
+      addServiceHref={addServiceHref}
+      onAddWidget={handleAddWidget}
+      onAddTab={handleCreateGroup}
+      onAddSection={(name) => createGroup(name, openTab)}
+      onEditGroup={handleEditGroup}
+      onDeleteGroup={handleDeleteGroup}
+      layout={
+        layoutGroup && {
+          on: !!tabLayout,
+          start: () => saveLayout(layoutGroup.id, newLayout([])),
+        }
+      }
+      onOrganize={() => setOrganizing(true)}
+      tabBar={tabBar}
+      onTabBar={setTabBar}
+      onDone={toggleEditMode}
+      historySlot={setHistorySlot}
+      layoutSlot={setLayoutSlot}
+      addSlot={setAddSlot}
+    />
+  )
+
   // Personal fork: the tabs as a list beside the tiles; above them, on
   // several lines, while the screen is narrow
   const tabColumn = tabbed && tabBar === 'side' && tabTree.tabs.length > 0 && (
@@ -1220,6 +1260,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
         isDraggingTab={isDraggingTab}
         variant="side"
         counts={tabCounts}
+        plain={usesEditBar}
       />
     </aside>
   )
@@ -1266,46 +1307,10 @@ export default function DashboardView({ board }: DashboardViewProps) {
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
+          {editBar}
           {besideTabs(
             <>
               {header}
-              {/* Personal fork: every tab and section on one screen, and a free
-                  layout for a tab of its own */}
-              {tabbed && (
-                <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
-                  <label className="text-text-secondary flex items-center gap-1.5 text-xs">
-                    {tTabBar('label')}
-                    <select
-                      value={tabBar}
-                      onChange={(event) => setTabBar(event.target.value as TabBar)}
-                      className="border-card-border bg-card text-text-primary rounded-md border px-2 py-1 text-xs"
-                    >
-                      {TAB_BARS.map((name) => (
-                        <option key={name} value={name}>
-                          {tTabBar(name)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setOrganizing(true)}
-                    className="border-card-border bg-card text-text-secondary hover:text-text-primary hover:border-primary rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
-                  >
-                    {tOrganizer('open')}
-                  </button>
-                  {layoutGroup && !tabLayout && (
-                    <button
-                      type="button"
-                      onClick={() => saveLayout(layoutGroup.id, newLayout([]))}
-                      title={tLayout('startHint')}
-                      className="border-card-border bg-card text-text-secondary hover:text-text-primary hover:border-primary rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
-                    >
-                      {tLayout('start')}
-                    </button>
-                  )}
-                </div>
-              )}
               {organizing && (
                 <GroupOrganizer
                   groups={groups}

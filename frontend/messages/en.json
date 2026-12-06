@@ -1663,6 +1663,7 @@
         "row": "Row height",
         "cols": "Columns",
         "addNote": "+ Note",
+        "noteItem": "Note",
         "addSection": "+ Section",
         "sectionName": "Name of the section",
         "add": "Add",
@@ -1717,7 +1718,6 @@
       }
     },
     "organizer": {
-      "open": "Organize sections",
       "title": "Organize tabs and sections",
       "close": "Close",
       "filter": "Filter tabs and sections…",
@@ -1763,6 +1763,29 @@
       "side": "In a column",
       "row": "One line",
       "sectionsOf": "Sections of {name}"
+    },
+    "editBar": {
+      "label": "Edit bar",
+      "add": "+ Add",
+      "service": "Service",
+      "widget": "Widget",
+      "section": "Section in {name}",
+      "sectionName": "Name of the section",
+      "create": "Create",
+      "tab": "Tab",
+      "thisTab": "This tab",
+      "thisSection": "This section",
+      "layout": "Layout",
+      "layoutOfTab": "The free layout belongs to the tab, not to a section.",
+      "tabGroup": "Tab",
+      "sectionGroup": "Section",
+      "editGroup": "Name, color and tile style…",
+      "deleteGroup": "Delete {name}…",
+      "dashboard": "Dashboard",
+      "structure": "Structure",
+      "organize": "Organize tabs and sections…",
+      "undoHint": "Undo works on tabs with a free layout",
+      "done": "Done"
     }
   }
 }

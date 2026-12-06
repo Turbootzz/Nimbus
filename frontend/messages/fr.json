@@ -1663,6 +1663,7 @@
         "row": "Hauteur de ligne",
         "cols": "Colonnes",
         "addNote": "+ Note",
+        "noteItem": "Note",
         "addSection": "+ Section",
         "sectionName": "Nom de la section",
         "add": "Ajouter",
@@ -1717,7 +1718,6 @@
       }
     },
     "organizer": {
-      "open": "Organiser les sections",
       "title": "Organiser les onglets et les sections",
       "close": "Fermer",
       "filter": "Filtrer les onglets et les sections…",
@@ -1763,6 +1763,29 @@
       "side": "Barre latérale",
       "row": "Une ligne",
       "sectionsOf": "Sections de {name}"
+    },
+    "editBar": {
+      "label": "Barre d'édition",
+      "add": "+ Ajouter",
+      "service": "Service",
+      "widget": "Widget",
+      "section": "Section dans {name}",
+      "sectionName": "Nom de la section",
+      "create": "Créer",
+      "tab": "Onglet",
+      "thisTab": "Cet onglet",
+      "thisSection": "Cette section",
+      "layout": "Disposition",
+      "layoutOfTab": "La disposition libre appartient à l'onglet, pas à une section.",
+      "tabGroup": "Onglet",
+      "sectionGroup": "Section",
+      "editGroup": "Nom, couleur et style de tuile…",
+      "deleteGroup": "Supprimer {name}…",
+      "dashboard": "Tableau de bord",
+      "structure": "Structure",
+      "organize": "Organiser les onglets et les sections…",
+      "undoHint": "Annuler fonctionne dans les onglets à disposition libre",
+      "done": "Terminé"
     }
   }
 }

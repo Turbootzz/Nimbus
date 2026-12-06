@@ -38,6 +38,9 @@ interface DashboardHeaderProps {
   // Edit mode: the groups inside the open tab, and that tab
   tabSections?: Group[]
   openTabId?: string | null
+  // Edit mode with the edit bar: Done and the add buttons are in it, and
+  // the tabs carry no buttons
+  editBar?: boolean
 }
 
 export default function DashboardHeader({
@@ -60,6 +63,7 @@ export default function DashboardHeader({
   tabCounts,
   tabSections,
   openTabId,
+  editBar = false,
 }: DashboardHeaderProps) {
   const t = useTranslations('dashboard.header')
   const note = readOnlyNote === undefined ? t('readOnlyConfig') : readOnlyNote
@@ -81,11 +85,12 @@ export default function DashboardHeader({
             counts={tabCounts}
             subgroups={tabSections}
             openGroupId={openTabId}
+            plain={editBar}
           />
         )}
       </div>
 
-      {readOnly ? (
+      {editBar ? null : readOnly ? (
         note && (
           <p className="text-text-muted wallpaper-panel inline-flex shrink-0 items-center gap-2 text-sm">
             <LockClosedIcon className="h-4 w-4" aria-hidden="true" />

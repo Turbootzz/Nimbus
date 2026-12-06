@@ -1663,6 +1663,7 @@
         "row": "Zeilenhöhe",
         "cols": "Spalten",
         "addNote": "+ Notiz",
+        "noteItem": "Notiz",
         "addSection": "+ Abschnitt",
         "sectionName": "Name des Abschnitts",
         "add": "Hinzufügen",
@@ -1717,7 +1718,6 @@
       }
     },
     "organizer": {
-      "open": "Abschnitte ordnen",
       "title": "Tabs und Abschnitte ordnen",
       "close": "Schließen",
       "filter": "Tabs und Abschnitte filtern…",
@@ -1763,6 +1763,29 @@
       "side": "Seitenleiste",
       "row": "Eine Zeile",
       "sectionsOf": "Abschnitte von {name}"
+    },
+    "editBar": {
+      "label": "Bearbeitungsleiste",
+      "add": "+ Hinzufügen",
+      "service": "Dienst",
+      "widget": "Widget",
+      "section": "Abschnitt in {name}",
+      "sectionName": "Name des Abschnitts",
+      "create": "Erstellen",
+      "tab": "Tab",
+      "thisTab": "Dieser Tab",
+      "thisSection": "Dieser Abschnitt",
+      "layout": "Layout",
+      "layoutOfTab": "Das freie Layout gehört zum Tab, nicht zu einem Abschnitt.",
+      "tabGroup": "Tab",
+      "sectionGroup": "Abschnitt",
+      "editGroup": "Name, Farbe und Kachelstil…",
+      "deleteGroup": "{name} löschen…",
+      "dashboard": "Dashboard",
+      "structure": "Struktur",
+      "organize": "Tabs und Abschnitte ordnen…",
+      "undoHint": "Rückgängig funktioniert in Tabs mit freiem Layout",
+      "done": "Fertig"
     }
   }
 }

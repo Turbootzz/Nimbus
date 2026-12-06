@@ -38,6 +38,9 @@ interface GroupTabsProps {
   // (in a column: under their group), so the two are told apart at a glance
   subgroups?: Group[]
   openGroupId?: string | null
+  // Edit mode with the edit bar (EditBar): editing, deleting and adding
+  // groups are in its menus, so the tabs carry no buttons
+  plain?: boolean
 }
 
 // Sortable + Droppable tab component
@@ -56,8 +59,10 @@ function SortableDroppableTab({
   count,
   level,
   open,
+  plain,
 }: {
   group: Group
+  plain?: boolean
   variant: TabBar
   count?: number
   // A group with a tab of its own, or one inside it
@@ -112,19 +117,19 @@ function SortableDroppableTab({
   // Personal fork: outside the one line of upstream, a group with a tab of
   // its own wears its color (personal-tab, globals.css) and a group inside it
   // is a small plain pill
-  const plain =
+  const quiet =
     'bg-card-hover/50 hover:bg-card-hover wallpaper-surface wallpaper:hover:bg-card-hover'
   const look =
     variant === 'row'
       ? `gap-2 rounded-t-lg px-3 py-2 sm:px-4 ${
-          isSelected ? 'bg-card border-card-border border-b-card border-t border-r border-l' : plain
+          isSelected ? 'bg-card border-card-border border-b-card border-t border-r border-l' : quiet
         }`
       : level === 'tab'
         ? `personal-tab gap-2 rounded-lg border px-3 py-2 sm:px-4 ${
             variant === 'side' ? 'lg:w-full lg:shrink' : ''
           }`
         : `gap-1.5 rounded-full border px-2.5 py-1 ${
-            isSelected ? 'bg-card border-primary' : `border-card-border border-dashed ${plain}`
+            isSelected ? 'bg-card border-primary' : `border-card-border border-dashed ${quiet}`
           } ${variant === 'side' ? 'lg:ml-5 lg:shrink' : ''}`
   const small = variant !== 'row' && level === 'section'
 
@@ -185,7 +190,7 @@ function SortableDroppableTab({
       )}
 
       {/* Edit/delete buttons in edit mode */}
-      {isEditMode && (
+      {isEditMode && !plain && (
         <div className="ml-2 flex items-center gap-1">
           <button
             type="button"
@@ -231,6 +236,7 @@ export default function GroupTabs({
   counts,
   subgroups,
   openGroupId,
+  plain,
 }: GroupTabsProps) {
   const t = useTranslations('dashboard.groups')
   const tBar = useTranslations('personal.tabBar')
@@ -257,6 +263,7 @@ export default function GroupTabs({
       variant={variant}
       level={level}
       open={level === 'tab' && group.id === openGroupId && selectedGroupId !== group.id}
+      plain={plain}
       count={counts?.[group.id]}
       isSelected={selectedGroupId === group.id}
       isEditMode={isEditMode}
@@ -268,7 +275,8 @@ export default function GroupTabs({
     />
   )
   const addButton = (shape: string) =>
-    isEditMode && (
+    isEditMode &&
+    !plain && (
       <button
         type="button"
         onClick={onCreateGroup}

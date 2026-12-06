@@ -132,6 +132,17 @@ let sent: { method: string; endpoint: string; body?: unknown }[]
 const board = () => document.querySelector<HTMLElement>('[data-layout-board]')
 const sectionOf = (id: string) =>
   document.querySelector<HTMLElement>(`[data-layout-section="${id}"]`)
+// Opens one of the menus of the edit bar
+const menu = (name: '+ Add' | 'This tab' | 'This section' | 'Dashboard') =>
+  fireEvent.click(
+    within(screen.getByRole('toolbar', { name: 'Edit bar' })).getByRole('button', { name })
+  )
+// Closes whatever menu is open, the way a press outside it does
+const closeMenu = () => fireEvent.keyDown(window, { key: 'Escape' })
+const edit = async () => {
+  act(() => setEditMode(true))
+  await screen.findByRole('toolbar', { name: 'Edit bar' })
+}
 const open = async () => {
   render(<DashboardView />)
   await screen.findByRole('tab', { name: 'Ocio' })
@@ -218,8 +229,9 @@ describe('a tab with a free layout', () => {
 
   it('is started, changed and removed in edit mode, and saved', async () => {
     await open()
-    act(() => setEditMode(true))
-    fireEvent.click(await screen.findByRole('button', { name: 'Free layout' }))
+    await edit()
+    menu('This tab')
+    fireEvent.click(screen.getByRole('button', { name: 'Free layout' }))
     // The board shows the groups inside the tab too, though edit mode gives them a tab
     expect(board()).not.toBeNull()
     expect(sectionOf('media')).toHaveTextContent('plex')
@@ -240,9 +252,15 @@ describe('a tab with a free layout', () => {
     // A group inside another has no layout of its own
     fireEvent.click(screen.getByRole('tab', { name: 'Multimedia' }))
     expect(board()).toBeNull()
+    menu('This section')
     expect(screen.queryByRole('button', { name: 'Free layout' })).toBeNull()
+    expect(screen.getByText('The free layout belongs to the tab, not to a section.')).toBeVisible()
+    closeMenu()
     fireEvent.click(screen.getByRole('tab', { name: 'Ocio' }))
 
+    // Its settings are in the menu of the tab, and so is removing it
+    menu('This tab')
+    expect(screen.getByRole('combobox', { name: 'Columns' })).toHaveValue('6')
     fireEvent.click(screen.getByRole('button', { name: 'Remove layout' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove it? Click again' }))
     expect(board()).toBeNull()
@@ -260,8 +278,9 @@ describe('a tab with a free layout', () => {
     stored.ocio = newLayout(content)
     vi.mocked(api.createGroup).mockResolvedValue({ data: group('juegos', 'Juegos') })
     await open()
-    act(() => setEditMode(true))
-    fireEvent.click(await screen.findByRole('button', { name: '+ Section' }))
+    await edit()
+    menu('+ Add')
+    fireEvent.click(screen.getByRole('button', { name: 'Section in Ocio' }))
     const name = screen.getByRole('textbox', { name: 'Name of the section' })
     fireEvent.change(name, { target: { value: 'Juegos' } })
     await act(async () => {
@@ -281,9 +300,10 @@ describe('a tab with a free layout', () => {
 describe('the organizer', () => {
   const openOrganizer = async () => {
     await open()
-    expect(screen.queryByRole('button', { name: 'Organize sections' })).toBeNull()
-    act(() => setEditMode(true))
-    fireEvent.click(await screen.findByRole('button', { name: 'Organize sections' }))
+    expect(screen.queryByRole('toolbar', { name: 'Edit bar' })).toBeNull()
+    await edit()
+    menu('Dashboard')
+    fireEvent.click(screen.getByRole('button', { name: 'Organize tabs and sections…' }))
     return screen.getByRole('dialog', { name: 'Organize tabs and sections' })
   }
   const tabNames = () =>
@@ -340,8 +360,9 @@ describe('the organizer', () => {
 describe('the organizer, tiles and new groups', () => {
   const openOrganizer = async () => {
     await open()
-    act(() => setEditMode(true))
-    fireEvent.click(await screen.findByRole('button', { name: 'Organize sections' }))
+    await edit()
+    menu('Dashboard')
+    fireEvent.click(screen.getByRole('button', { name: 'Organize tabs and sections…' }))
     return within(screen.getByRole('dialog', { name: 'Organize tabs and sections' }))
   }
 
@@ -416,16 +437,17 @@ describe('the bar of tabs', () => {
     // Ocio counts what is in the group inside it too
     expect(screen.getByRole('tab', { name: 'Ocio' })).toHaveTextContent('Ocio2')
     expect(screen.getByRole('tab', { name: 'Railway' })).toHaveTextContent('Railway1')
-    expect(screen.queryByRole('combobox', { name: 'Tabs' })).toBeNull()
+    expect(screen.queryByRole('radio', { name: 'In a column' })).toBeNull()
   })
 
   it('moves to a column beside the tiles, or back to one line, and remembers it', async () => {
     await open()
-    act(() => setEditMode(true))
-    const choice = await screen.findByRole('combobox', { name: 'Tabs' })
-    expect(choice).toHaveValue('wrap')
+    await edit()
+    menu('Dashboard')
+    expect(screen.getByRole('radio', { name: 'On several lines' })).toBeChecked()
 
-    fireEvent.change(choice, { target: { value: 'side' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'In a column' }))
+    expect(screen.getByRole('radio', { name: 'In a column' })).toBeChecked()
     expect(bars()).toEqual(['side'])
     expect(document.querySelector('aside [data-tab-bar="side"]')).not.toBeNull()
     expect(screen.getAllByRole('tab')).toHaveLength(3)
@@ -435,7 +457,8 @@ describe('the bar of tabs', () => {
     expect(screen.getByRole('tab', { name: 'Railway' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('grid')).toHaveTextContent('n8n')
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Tabs' }), { target: { value: 'row' } })
+    // The menu stays open while the bar is being chosen
+    fireEvent.click(screen.getByRole('radio', { name: 'One line' }))
     expect(bars()).toEqual([])
     expect(document.querySelector('aside')).toBeNull()
     expect(screen.getByRole('tab', { name: 'Railway' })).toHaveTextContent(/^Railway$/)
@@ -451,8 +474,7 @@ describe('the bar of tabs', () => {
     await open()
     // Looked at: only the groups with a tab of their own
     expect(levels()).toEqual(['tab:Ocio', 'tab:Railway'])
-    act(() => setEditMode(true))
-    await screen.findByRole('combobox', { name: 'Tabs' })
+    await edit()
     // The groups first, in their color; the sections of the open one on their own line
     expect(levels()).toEqual(['tab:Ocio', 'tab:Railway', 'section:Multimedia'])
     const line = document.querySelector<HTMLElement>('[data-tab-sections="ocio"]')!
@@ -475,10 +497,11 @@ describe('the bar of tabs', () => {
 
     // In a column the sections hang under their group
     fireEvent.click(screen.getByRole('tab', { name: 'Ocio' }))
-    fireEvent.change(screen.getByRole('combobox', { name: 'Tabs' }), { target: { value: 'side' } })
+    menu('Dashboard')
+    fireEvent.click(screen.getByRole('radio', { name: 'In a column' }))
     expect(levels()).toEqual(['tab:Ocio', 'section:Multimedia', 'tab:Railway'])
     // The one line of upstream keeps a tab per group, all alike
-    fireEvent.change(screen.getByRole('combobox', { name: 'Tabs' }), { target: { value: 'row' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'One line' }))
     expect(levels()).toEqual(['null:Ocio', 'null:Railway', 'null:Multimedia'])
   })
 
@@ -488,5 +511,117 @@ describe('the bar of tabs', () => {
     expect(bars()).toEqual(['side'])
     remembered['nimbus-tab-bar'] = 'nonsense'
     resetTabBar()
+  })
+})
+
+describe('the edit bar', () => {
+  const bar = () => within(screen.getByRole('toolbar', { name: 'Edit bar' }))
+
+  it('takes the place of the buttons of the header and of the tabs', async () => {
+    await open()
+    // Looked at: the header of always
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+    await edit()
+    // One Done, in the bar; no pencil or bin on the tabs, no Add after them
+    expect(screen.getAllByRole('button', { name: 'Done' })).toHaveLength(1)
+    expect(bar().getByRole('button', { name: 'Done' })).toBeInTheDocument()
+    expect(within(screen.getByRole('tab', { name: 'Railway' })).queryAllByRole('button')).toEqual(
+      []
+    )
+    expect(screen.queryByTitle('Add new group')).toBeNull()
+    fireEvent.click(bar().getByRole('button', { name: 'Done' }))
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument()
+    expect(screen.queryByRole('toolbar', { name: 'Edit bar' })).toBeNull()
+  })
+
+  it('adds from one menu, closed again after choosing', async () => {
+    await open()
+    await edit()
+    const toggle = bar().getByRole('button', { name: '+ Add' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    // Closed: its items are not there to press
+    expect(screen.queryByRole('link', { name: 'Service' })).toBeNull()
+    menu('+ Add')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'Service' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/services/new')
+    )
+    expect(screen.getByRole('button', { name: 'Widget' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Section in Ocio' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tab' })).toBeInTheDocument()
+    // A note needs a free layout
+    expect(screen.queryByRole('button', { name: 'Note' })).toBeNull()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('keeps the name of the menu of the tab to what is on screen', async () => {
+    await open()
+    await edit()
+    menu('This tab')
+    // The default group is not deleted
+    expect(screen.getByRole('button', { name: 'Name, color and tile style…' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Delete Ocio/ })).toBeNull()
+    closeMenu()
+    fireEvent.click(screen.getByRole('tab', { name: 'Railway' }))
+    menu('This tab')
+    expect(screen.getByRole('button', { name: 'Delete Railway…' })).toBeInTheDocument()
+    closeMenu()
+    // A section: reached through its tab, and the menu is named after what it is
+    fireEvent.click(screen.getByRole('tab', { name: 'Ocio' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Multimedia' }))
+    expect(bar().getByRole('button', { name: 'This section' })).toBeInTheDocument()
+  })
+
+  it('holds undo, redo and the note of a tab with a free layout', async () => {
+    stored.ocio = newLayout(content)
+    await open()
+    await edit()
+    const undo = bar().getByRole('button', { name: 'Undo' })
+    expect(undo).toBeDisabled()
+    // No toolbar of the layout over the page: the bar is the only one
+    expect(screen.getAllByRole('toolbar')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: /^Width of Multimedia/ }))
+    expect(sectionOf('media')?.style.gridColumn).toBe('span 2')
+    fireEvent.click(bar().getByRole('button', { name: 'Undo' }))
+    expect(sectionOf('media')?.style.gridColumn).toBe('span 6')
+    fireEvent.click(bar().getByRole('button', { name: 'Redo' }))
+    expect(sectionOf('media')?.style.gridColumn).toBe('span 2')
+
+    menu('+ Add')
+    fireEvent.click(screen.getByRole('button', { name: 'Note' }))
+    expect(screen.getByRole('textbox', { name: 'Note' })).toBeInTheDocument()
+    expect(bar().getByRole('button', { name: '+ Add' })).toHaveAttribute('aria-expanded', 'false')
+    menu('This tab')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Widgets as sections' }))
+    expect(screen.getByRole('checkbox', { name: 'Widgets as sections' })).toBeChecked()
+  })
+
+  it('leaves the layout out of the list view, which has none', async () => {
+    theme.viewMode = 'list'
+    try {
+      await open()
+      await edit()
+      menu('This tab')
+      expect(
+        screen.getByRole('button', { name: 'Name, color and tile style…' })
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Free layout' })).toBeNull()
+      expect(screen.queryByText('The free layout belongs to the tab, not to a section.')).toBeNull()
+      expect(screen.queryByText('Layout')).toBeNull()
+    } finally {
+      theme.viewMode = 'grid'
+    }
+  })
+
+  it('says why there is nothing to undo on a tab without a layout', async () => {
+    await open()
+    await edit()
+    expect(bar().getByRole('button', { name: 'Undo' })).toBeDisabled()
+    expect(bar().getByRole('button', { name: 'Undo' })).toHaveAttribute(
+      'title',
+      'Undo works on tabs with a free layout'
+    )
   })
 })
