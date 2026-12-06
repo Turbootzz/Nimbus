@@ -27,6 +27,13 @@ describe('KpiRow', () => {
     expect(screen.getByText(`${(12.5).toLocaleString()} GB`)).toBeInTheDocument()
   })
 
+  it('mutes a value the snapshot does not have, not the others', () => {
+    render(<KpiRow kpis={kpis} snapshot={snapshot({ payload: { kpis: { wanted: 7 } } })} />)
+    expect(screen.getByText('7')).toHaveClass('text-text-primary')
+    for (const dash of screen.getAllByText('-'))
+      expect(dash).toHaveClass('text-text-muted', 'italic')
+  })
+
   it('shows loading blocks before the first snapshot', () => {
     render(<KpiRow kpis={kpis} />)
     expect(screen.getAllByText('Loading')).toHaveLength(3)

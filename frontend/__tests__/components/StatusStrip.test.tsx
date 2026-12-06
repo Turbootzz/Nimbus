@@ -123,7 +123,9 @@ describe('StatusStrip', () => {
       />
     )
     expect(screen.getByText('2 down')).toBeInTheDocument()
-    expect(screen.getAllByText('-')).toHaveLength(2)
+    const dashes = screen.getAllByText('-')
+    expect(dashes).toHaveLength(2)
+    expect(dashes[0]).toHaveClass('text-text-muted', 'italic')
   })
 })
 
