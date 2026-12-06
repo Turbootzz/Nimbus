@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nimbus/backend/internal/testutil"
 	"regexp"
 	"strings"
 	"testing"
@@ -42,6 +43,7 @@ const transferSchema = `
 		position INTEGER DEFAULT 0,
 		is_default INTEGER DEFAULT 0,
 		monitoring_enabled INTEGER NOT NULL DEFAULT 1,
+		tile_style TEXT NOT NULL DEFAULT 'cards' CHECK (tile_style IN ('cards', 'chips')),
 		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
@@ -113,7 +115,14 @@ const transferSchema = `
 		card_opacity INTEGER NOT NULL DEFAULT 100,
 		card_blur INTEGER NOT NULL DEFAULT 0,
 		layout_mode TEXT NOT NULL DEFAULT 'canvas',
+		group_display TEXT CHECK (group_display IN ('tabs', 'sections')),
 		status_strip TEXT NOT NULL DEFAULT '{"enabled": false, "chips": []}',
+		theme_preset TEXT NOT NULL DEFAULT 'default',
+		theme_font TEXT NOT NULL DEFAULT 'default',
+		kpi_mono BOOLEAN NOT NULL DEFAULT 0,
+		icon_source TEXT NOT NULL DEFAULT 'dashboard-icons-svg',
+		custom_css TEXT NOT NULL DEFAULT '',
+		language TEXT,
 		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
@@ -193,7 +202,13 @@ func newTransferEnv(t *testing.T) *transferEnv {
 	t.Cleanup(func() { db.Close() })
 	_, err = db.Exec(transferSchema)
 	require.NoError(t, err)
+	testutil.AddBoards(t, db)
+	return newTransferEnvOn(t, db)
+}
 
+// newTransferEnvOn is a transfer service on a database that has the schema
+func newTransferEnvOn(t *testing.T, db *sql.DB) *transferEnv {
+	t.Helper()
 	cipher, err := utils.NewCipher(bytes.Repeat([]byte{9}, 32))
 	require.NoError(t, err)
 	integrationRepo := repository.NewIntegrationRepository(db)
@@ -259,6 +274,8 @@ func (e *transferEnv) seedDashboard(t *testing.T) {
 	ctx := context.Background()
 	defaultGroup := e.addGroup(t, transferAdmin, "Services", 0, true)
 	media := e.addGroup(t, transferAdmin, "Media", 3, false)
+	_, err := e.db.Exec(`UPDATE groups SET tile_style = 'chips' WHERE id = ?`, media)
+	require.NoError(t, err)
 
 	sonarr, err := e.integrations.Create(ctx, transferAdmin, true, &models.IntegrationRequest{
 		Kind: "sonarr", Name: "Sonarr", BaseURL: "http://192.168.1.10:8989",
@@ -306,12 +323,21 @@ func (e *transferEnv) seedDashboard(t *testing.T) {
 		WallpaperBlur:    new(4),
 		CardOpacity:      new(80),
 		LayoutMode:       new("classic"),
+		GroupDisplay:     new("sections"),
+		ThemePreset:      new("nord"),
+		ThemeFont:        new("inter"),
+		KpiMono:          new(true),
+		IconSource:       new("selfhst"),
+		CustomCSS:        new(seededCSS),
+		Language:         models.NullableString{Value: new("nl"), Set: true},
 		StatusStrip: &models.StatusStrip{Enabled: true, Chips: []models.StatusChip{
 			{Source: "integration", ID: sonarr.ID, KPI: "queue"},
 			{Source: "widget", ID: api.ID, KPI: "Temp"},
 		}},
 	}))
 }
+
+const seededCSS = `.glass-card { border-radius: 0 }`
 
 func (e *transferEnv) export(t *testing.T, userID string) *dashdoc.Document {
 	t.Helper()
@@ -367,8 +393,16 @@ func TestExportUsesRefsAndCarriesNoSecrets(t *testing.T) {
 	}
 
 	require.Len(t, doc.Groups, 2)
-	assert.Equal(t, dashdoc.Group{Ref: "services", Name: "Services", Color: "#ff0000", Default: true, MonitoringEnabled: new(true)}, doc.Groups[0])
+	assert.Equal(t, dashdoc.Group{Ref: "services", Name: "Services", Color: "#ff0000", Default: true, MonitoringEnabled: new(true), TileStyle: "cards"}, doc.Groups[0])
 	assert.Equal(t, "media", doc.Groups[1].Ref)
+	assert.Equal(t, "chips", doc.Groups[1].TileStyle)
+	assert.Equal(t, new("sections"), doc.Preferences.GroupDisplay)
+	assert.Equal(t, new("nord"), doc.Preferences.ThemePreset)
+	assert.Equal(t, new("inter"), doc.Preferences.ThemeFont)
+	assert.Equal(t, new(true), doc.Preferences.KpiMono)
+	assert.Equal(t, new("selfhst"), doc.Preferences.IconSource)
+	assert.Equal(t, new(seededCSS), doc.Preferences.CustomCSS)
+	assert.Equal(t, new("nl"), doc.Preferences.Language)
 
 	require.Len(t, doc.Integrations, 2)
 	assert.Equal(t, "plain", doc.Integrations[0].Ref)
@@ -506,6 +540,7 @@ func TestRoundTripReplaceGivesIdenticalDashboard(t *testing.T) {
 		Preferences:      true,
 		NeedsCredentials: 1,
 		NeedsSecrets:     2,
+		CustomCSS:        seededCSS,
 	}, summary)
 	assert.Equal(t, toJSON(t, first), toJSON(t, env.export(t, transferAdmin)))
 
@@ -528,6 +563,87 @@ func TestRoundTripIntoEmptyAccount(t *testing.T) {
 	assert.Equal(t, toJSON(t, first), toJSON(t, env.export(t, transferFresh)))
 	// The source account is untouched
 	assert.Equal(t, toJSON(t, first), toJSON(t, env.export(t, transferAdmin)))
+}
+
+// An export from before tile styles and the group display has neither field
+func TestImportWithoutTileStyleAndGroupDisplay(t *testing.T) {
+	env := newTransferEnv(t)
+	env.seedDashboard(t)
+	ctx := context.Background()
+	groupDisplay := func() *string {
+		prefs, err := env.preferences.GetByUserID(ctx, transferAdmin)
+		require.NoError(t, err)
+		return prefs.GroupDisplay
+	}
+	doc := func(raw string) *dashdoc.Document {
+		var d dashdoc.Document
+		require.NoError(t, json.Unmarshal([]byte(raw), &d))
+		return &d
+	}
+
+	// No preferences at all: they stay as they are
+	_, err := env.svc.Apply(ctx, transferAdmin, doc(`{"version": 1, "groups": [{"name": "Old"}]}`), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Equal(t, "cards", env.export(t, transferAdmin).Groups[0].TileStyle)
+	assert.Equal(t, new("sections"), groupDisplay())
+
+	// Preferences without group_display: the groups follow the layout
+	_, err = env.svc.Apply(ctx, transferAdmin, doc(`{"version": 1, "preferences": {"theme_mode": "light"}}`), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Nil(t, groupDisplay())
+	exported := env.export(t, transferAdmin)
+	assert.Nil(t, exported.Preferences.GroupDisplay)
+	assert.NotContains(t, toJSON(t, exported), "group_display")
+}
+
+// An export from before the theme settings has none of them: they keep
+// their values, and a file can still clear the CSS with ""
+func TestImportWithoutThemeSettings(t *testing.T) {
+	env := newTransferEnv(t)
+	env.seedDashboard(t)
+	ctx := context.Background()
+	apply := func(raw string) (*models.UserPreferences, error) {
+		var doc dashdoc.Document
+		require.NoError(t, json.Unmarshal([]byte(raw), &doc))
+		_, applyErr := env.svc.Apply(ctx, transferAdmin, &doc, dashdoc.ModeReplace)
+		prefs, err := env.preferences.GetByUserID(ctx, transferAdmin)
+		require.NoError(t, err)
+		return prefs, applyErr
+	}
+
+	prefs, err := apply(`{"version": 1, "preferences": {"theme_mode": "light"}}`)
+	require.NoError(t, err)
+	assert.Equal(t, "light", prefs.ThemeMode)
+	assert.Equal(t, "nord", prefs.ThemePreset)
+	assert.Equal(t, "inter", prefs.ThemeFont)
+	assert.True(t, prefs.KpiMono)
+	assert.Equal(t, "selfhst", prefs.IconSource)
+	assert.Equal(t, seededCSS, prefs.CustomCSS)
+
+	// CSS that loads from another host refuses the whole import
+	prefs, err = apply(`{"version": 1, "preferences": {"theme_mode": "dark", "theme_preset": "dracula",
+		"custom_css": "body { background: \\75rl(https://evil.example/a.png) }"}}`)
+	var invalid *dashdoc.ValidationError
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, "preferences.custom_css", invalid.Issues[0].Path)
+	assert.Equal(t, "light", prefs.ThemeMode)
+	assert.Equal(t, "nord", prefs.ThemePreset)
+	assert.Equal(t, seededCSS, prefs.CustomCSS)
+
+	// The preview shows the CSS under whatever spelling the server accepts,
+	// and a merge, which leaves the preferences alone, has none to show
+	var shouted dashdoc.Document
+	require.NoError(t, json.Unmarshal([]byte(`{"version": 1, "PREFERENCES": {"CUSTOM_CSS": "a { color: red }"}}`), &shouted))
+	summary, err := env.svc.Preview(ctx, transferAdmin, &shouted, dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Equal(t, "a { color: red }", summary.CustomCSS)
+	summary, err = env.svc.Preview(ctx, transferAdmin, &shouted, dashdoc.ModeMerge)
+	require.NoError(t, err)
+	assert.Empty(t, summary.CustomCSS)
+
+	prefs, err = apply(`{"version": 1, "preferences": {"custom_css": ""}}`)
+	require.NoError(t, err)
+	assert.Empty(t, prefs.CustomCSS)
 }
 
 func TestImportedIntegrationHasNoCredentialsAndIsNotPolled(t *testing.T) {
@@ -581,6 +697,109 @@ func TestReplaceOnlyTouchesTheUsersOwnRows(t *testing.T) {
 		assert.Zero(t, env.count(t, table, transferAdmin), table)
 	}
 	assert.Equal(t, theirs, toJSON(t, env.export(t, transferUser)))
+}
+
+// fakeStatusPage is a status page that shows one group; failing makes
+// UseGroup fail
+type fakeStatusPage struct {
+	models.StatusPageSettings
+	failing bool
+}
+
+func (f *fakeStatusPage) Settings(context.Context) (models.StatusPageSettings, error) {
+	return f.StatusPageSettings, nil
+}
+
+func (f *fakeStatusPage) UseGroup(_ context.Context, _, groupID string) error {
+	if f.failing {
+		return errors.New("database is down")
+	}
+	f.GroupID = groupID
+	return nil
+}
+
+func (e *transferEnv) groupID(t *testing.T, userID, name string) string {
+	t.Helper()
+	var id string
+	require.NoError(t, e.db.QueryRow(`SELECT id FROM groups WHERE user_id = ? AND name = ?`, userID, name).Scan(&id))
+	return id
+}
+
+func TestReplaceKeepsTheStatusPageOnItsGroup(t *testing.T) {
+	env := newTransferEnv(t)
+	env.seedDashboard(t)
+	ctx := context.Background()
+	media := env.groupID(t, transferAdmin, "Media")
+	page := &fakeStatusPage{StatusPageSettings: models.StatusPageSettings{Enabled: true, GroupID: media}}
+	env.svc.SetStatusPage(page)
+	doc := env.export(t, transferAdmin)
+
+	// Another user's replace leaves the page alone
+	summary, err := env.svc.Apply(ctx, transferFresh, reparse(t, doc), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Nil(t, summary.StatusPage)
+	assert.Equal(t, media, page.GroupID)
+
+	preview, err := env.svc.Preview(ctx, transferAdmin, reparse(t, doc), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Equal(t, &dashdoc.StatusPageImpact{Group: "Media", Kept: true}, preview.StatusPage)
+	assert.Equal(t, media, page.GroupID, "a preview moves nothing")
+
+	summary, err = env.svc.Apply(ctx, transferAdmin, reparse(t, doc), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Equal(t, preview.StatusPage, summary.StatusPage)
+	recreated := env.groupID(t, transferAdmin, "Media")
+	assert.NotEqual(t, media, recreated, "a replace creates new groups")
+	assert.Equal(t, recreated, page.GroupID, "the page follows its group")
+
+	// A page that is off follows too, but is not worth a note
+	page.Enabled = false
+	summary, err = env.svc.Apply(ctx, transferAdmin, reparse(t, doc), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Nil(t, summary.StatusPage)
+	assert.Equal(t, env.groupID(t, transferAdmin, "Media"), page.GroupID)
+
+	// Without a group of that name it stays on the removed one: offline
+	page.Enabled = true
+	for i := range doc.Groups {
+		if doc.Groups[i].Name == "Media" {
+			doc.Groups[i].Name = "Movies"
+		}
+	}
+	before := page.GroupID
+	summary, err = env.svc.Apply(ctx, transferAdmin, reparse(t, doc), dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Equal(t, &dashdoc.StatusPageImpact{Group: "Media", Kept: false}, summary.StatusPage)
+	assert.Equal(t, before, page.GroupID)
+}
+
+// The page belongs to an admin: the replace of a demoted owner leaves it
+func TestReplaceOfANonAdminLeavesTheStatusPage(t *testing.T) {
+	env := newTransferEnv(t)
+	ctx := context.Background()
+	group := env.addGroup(t, transferUser, "Media", 0, true)
+	page := &fakeStatusPage{StatusPageSettings: models.StatusPageSettings{Enabled: true, GroupID: group}}
+	env.svc.SetStatusPage(page)
+
+	doc := &dashdoc.Document{Version: 1, Groups: []dashdoc.Group{{Ref: "media", Name: "Media", Default: true}}}
+	summary, err := env.svc.Apply(ctx, transferUser, doc, dashdoc.ModeReplace)
+	require.NoError(t, err)
+	assert.Nil(t, summary.StatusPage)
+	assert.Equal(t, group, page.GroupID)
+}
+
+// A page that could not be moved shows the removed group, and the summary says so
+func TestReplaceSaysWhenTheStatusPageCouldNotMove(t *testing.T) {
+	env := newTransferEnv(t)
+	env.seedDashboard(t)
+	media := env.groupID(t, transferAdmin, "Media")
+	page := &fakeStatusPage{StatusPageSettings: models.StatusPageSettings{Enabled: true, GroupID: media}, failing: true}
+	env.svc.SetStatusPage(page)
+
+	summary, err := env.svc.Apply(context.Background(), transferAdmin, reparse(t, env.export(t, transferAdmin)), dashdoc.ModeReplace)
+	require.NoError(t, err, "the import itself is done")
+	assert.Equal(t, &dashdoc.StatusPageImpact{Group: "Media", Kept: false}, summary.StatusPage)
+	assert.Equal(t, media, page.GroupID)
 }
 
 func TestMergeAddsBehindWhatTheUserHas(t *testing.T) {
@@ -750,6 +969,14 @@ func TestInvalidDocuments(t *testing.T) {
 		{"unknown version", &dashdoc.Document{Version: 2}, "version"},
 		{"missing version", &dashdoc.Document{}, "version"},
 		{"group without name", &dashdoc.Document{Version: 1, Groups: []dashdoc.Group{{Ref: "g"}}}, "groups[0]"},
+		{"group tile style", &dashdoc.Document{Version: 1, Groups: []dashdoc.Group{{Name: "G", TileStyle: "grid"}}}, "groups[0]"},
+		{"group display", prefs(dashdoc.Preferences{GroupDisplay: new("grid")}), "preferences"},
+		{"theme preset", prefs(dashdoc.Preferences{ThemePreset: new("solarized")}), "preferences"},
+		{"theme font", prefs(dashdoc.Preferences{ThemeFont: new("comic-sans")}), "preferences"},
+		{"icon source", prefs(dashdoc.Preferences{IconSource: new("https://evil.example")}), "preferences"},
+		{"custom css with a url", prefs(dashdoc.Preferences{CustomCSS: new("a { background: url(https://evil.example) }")}), "preferences.custom_css"},
+		{"custom css with an import", prefs(dashdoc.Preferences{CustomCSS: new(`@import "https://evil.example/x.css";`)}), "preferences.custom_css"},
+		{"custom css too large", prefs(dashdoc.Preferences{CustomCSS: new(strings.Repeat("a", utils.MaxCustomCSSBytes+1))}), "preferences.custom_css"},
 		{"group color", &dashdoc.Document{Version: 1, Groups: []dashdoc.Group{{Name: "G", Color: "red"}}}, "groups[0]"},
 		{"unknown integration kind", &dashdoc.Document{Version: 1, Integrations: []dashdoc.Integration{{Kind: "nope", Name: "X", BaseURL: "http://192.168.1.2"}}}, "integrations[0]"},
 		{"integration url with credentials", &dashdoc.Document{Version: 1, Integrations: []dashdoc.Integration{{Kind: "svc-fake", Name: "X", BaseURL: "http://user:pass@192.168.1.2"}}}, "integrations[0]"},
@@ -780,6 +1007,8 @@ func TestInvalidDocuments(t *testing.T) {
 		{"wallpaper not an image", prefs(dashdoc.Preferences{WallpaperData: base64.StdEncoding.EncodeToString([]byte("nope"))}), "preferences.wallpaper_data"},
 		{"accent color", prefs(dashdoc.Preferences{ThemeAccentColor: new("blue")}), "preferences.theme_accent_color"},
 		{"accent color with alpha", prefs(dashdoc.Preferences{ThemeAccentColor: new("#11223344")}), "preferences.theme_accent_color"},
+		{"language", prefs(dashdoc.Preferences{Language: new("xx")}), "preferences.language"},
+		{"language in capitals", prefs(dashdoc.Preferences{Language: new("NL")}), "preferences.language"},
 		{"theme mode", prefs(dashdoc.Preferences{ThemeMode: new("neon")}), "preferences"},
 		{"wallpaper blur", prefs(dashdoc.Preferences{WallpaperBlur: new(99)}), "preferences"},
 		{"chip without a target", prefs(dashdoc.Preferences{StatusStrip: &dashdoc.StatusStrip{Chips: []dashdoc.Chip{{Source: "integration", Ref: "nope", KPI: "queue"}}}}), "preferences.status_strip.chips[0].ref"},
@@ -820,6 +1049,32 @@ func TestImportKeepsTheAccentColorAsGiven(t *testing.T) {
 	assert.Nil(t, prefs.ThemeAccentColor)
 }
 
+// The language: an export says "" when it follows the browser, and a file
+// from before it keeps the user's
+func TestImportLanguage(t *testing.T) {
+	env := newTransferEnv(t)
+	ctx := context.Background()
+	apply := func(raw string) *string {
+		t.Helper()
+		var doc dashdoc.Document
+		require.NoError(t, json.Unmarshal([]byte(raw), &doc))
+		_, err := env.svc.Apply(ctx, transferUser, &doc, dashdoc.ModeReplace)
+		require.NoError(t, err)
+		prefs, err := env.preferences.GetByUserID(ctx, transferUser)
+		require.NoError(t, err)
+		return prefs.Language
+	}
+
+	assert.Nil(t, apply(`{"version": 1, "preferences": {"theme_mode": "dark"}}`))
+	assert.Equal(t, new(""), env.export(t, transferUser).Preferences.Language)
+
+	assert.Equal(t, new("de"), apply(`{"version": 1, "preferences": {"language": "de"}}`))
+	assert.Equal(t, new("de"), env.export(t, transferUser).Preferences.Language)
+	assert.Equal(t, new("de"), apply(`{"version": 1, "preferences": {"theme_mode": "light"}}`), "left out, it keeps the user's")
+
+	assert.Nil(t, apply(`{"version": 1, "preferences": {"language": ""}}`))
+}
+
 func TestImportStaysUnderThePerUserLimits(t *testing.T) {
 	env := newTransferEnv(t)
 	ctx := context.Background()
@@ -839,4 +1094,24 @@ func TestImportStaysUnderThePerUserLimits(t *testing.T) {
 	summary, err := env.svc.Apply(ctx, transferUser, doc, dashdoc.ModeReplace)
 	require.NoError(t, err)
 	assert.Equal(t, dashdoc.Count{Created: maxWidgetsPerUser, Removed: 1}, summary.Widgets)
+}
+
+// The browser saves <, > and & as one byte each where json.Marshal writes
+// six, so a document full of them is measured as the file it becomes
+func TestFitImagesMeasuresTheSavedFile(t *testing.T) {
+	doc := &dashdoc.Document{Version: 1, Services: []dashdoc.Service{
+		{Name: "A & B", URL: "http://a.lan/?x=<1>&y=2", IconData: "aWNvbg=="},
+	}}
+	escaped, err := json.MarshalIndent(doc, "", "  ")
+	require.NoError(t, err)
+	saved := strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&").Replace(string(escaped))
+	size, err := savedSize(doc)
+	require.NoError(t, err)
+	assert.Equal(t, len(saved), size)
+
+	// 2.5 MiB as saved, 15 MiB as json.Marshal escapes it
+	doc.Services[0].Description = strings.Repeat("&", MaxDocumentSize/4)
+	require.NoError(t, fitImages(doc))
+	assert.Zero(t, doc.OmittedImages, "an image was left out of an export that fits")
+	assert.NotEmpty(t, doc.Services[0].IconData)
 }

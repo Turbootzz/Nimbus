@@ -2,7 +2,6 @@ package services
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -46,6 +45,14 @@ func NewGroupFromRequest(req *models.GroupCreateRequest) (*models.Group, error) 
 		return nil, invalid("Invalid color format. Must be hex format #RRGGBB")
 	}
 
+	tileStyle := req.TileStyle
+	if tileStyle == "" {
+		tileStyle = models.TileStyleCards
+	}
+	if !models.IsValidTileStyle(tileStyle) {
+		return nil, invalid("Invalid tile style. Must be cards or chips")
+	}
+
 	// Default monitoring to enabled
 	monitoringEnabled := true
 	if req.MonitoringEnabled != nil {
@@ -57,6 +64,7 @@ func NewGroupFromRequest(req *models.GroupCreateRequest) (*models.Group, error) 
 		Name:              req.Name,
 		Color:             color,
 		MonitoringEnabled: monitoringEnabled,
+		TileStyle:         tileStyle,
 		CreatedAt:         now,
 		UpdatedAt:         now,
 	}, nil
@@ -76,9 +84,9 @@ func NewServiceFromRequest(req *models.ServiceCreateRequest) (*models.Service, e
 		return nil, invalid("Icon must be %d characters or less", models.MaxServiceIconLen)
 	}
 
-	parsedURL, err := url.ParseRequestURI(req.URL)
-	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
-		return nil, invalid("Invalid URL format. URL must include scheme (http/https) and host")
+	// http(s) only: the URL becomes a link on the tile and a health check target
+	if err := utils.ValidateServiceURL(req.URL); err != nil {
+		return nil, invalid("Invalid URL: %s", err)
 	}
 
 	iconType := req.IconType

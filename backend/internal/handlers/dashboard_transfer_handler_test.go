@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/nimbus/backend/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -29,6 +30,7 @@ const transferTestSchema = `
 	CREATE TABLE groups (
 		id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, color TEXT, position INTEGER DEFAULT 0,
 		is_default INTEGER DEFAULT 0, monitoring_enabled INTEGER NOT NULL DEFAULT 1,
+		tile_style TEXT NOT NULL DEFAULT 'cards' CHECK (tile_style IN ('cards', 'chips')),
 		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 	CREATE UNIQUE INDEX idx_groups_default_per_user ON groups(user_id) WHERE is_default = TRUE;
@@ -60,7 +62,11 @@ const transferTestSchema = `
 		view_mode TEXT NOT NULL DEFAULT 'grid', wallpaper_blur INTEGER NOT NULL DEFAULT 0,
 		wallpaper_dim INTEGER NOT NULL DEFAULT 0, card_opacity INTEGER NOT NULL DEFAULT 100,
 		card_blur INTEGER NOT NULL DEFAULT 0, layout_mode TEXT NOT NULL DEFAULT 'canvas',
+		group_display TEXT CHECK (group_display IN ('tabs', 'sections')),
 		status_strip TEXT NOT NULL DEFAULT '{"enabled": false, "chips": []}',
+		theme_preset TEXT NOT NULL DEFAULT 'default', theme_font TEXT NOT NULL DEFAULT 'default',
+		kpi_mono BOOLEAN NOT NULL DEFAULT 0, icon_source TEXT NOT NULL DEFAULT 'dashboard-icons-svg',
+		custom_css TEXT NOT NULL DEFAULT '', language TEXT,
 		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 	INSERT INTO users (id) VALUES ('dddddddd-dddd-dddd-dddd-ddddddddddd1'), ('dddddddd-dddd-dddd-dddd-ddddddddddd2');
@@ -87,6 +93,7 @@ func setupTransferTestApp(t *testing.T, userID string) (*fiber.App, *sql.DB) {
 	t.Cleanup(func() { db.Close() })
 	_, err = db.Exec(transferTestSchema)
 	require.NoError(t, err)
+	testutil.AddBoards(t, db)
 
 	cleanUploadDir(t)
 	oldDir := WallpaperUploadDir
@@ -117,6 +124,7 @@ func setupTransferTestApp(t *testing.T, userID string) (*fiber.App, *sql.DB) {
 	})
 	app.Get("/export", handler.Export)
 	app.Post("/import", handler.Import)
+	app.Post("/import/convert", handler.Convert)
 	return app, db
 }
 
@@ -150,7 +158,7 @@ func transferTestDocument() string {
 	image := base64.StdEncoding.EncodeToString(tinyPNG)
 	return `{
 		"version": 1,
-		"groups": [{"ref": "media", "name": "Media", "color": "#ff0000", "default": true}],
+		"groups": [{"ref": "media", "name": "Media", "color": "#ff0000", "default": true, "tile_style": "chips"}],
 		"integrations": [{"ref": "sonarr", "kind": "handler-fake", "name": "Sonarr", "base_url": "http://192.168.1.10:8989"}],
 		"services": [
 			{"name": "Sonarr", "url": "http://192.168.1.10:8989", "position": 0, "group_ref": "media",
@@ -160,6 +168,10 @@ func transferTestDocument() string {
 		"widgets": [{"ref": "note", "type": "markdown", "title": "Note", "position": 1, "config": {"content": "hi"}}],
 		"preferences": {
 			"theme_mode": "dark",
+			"group_display": "sections",
+			"theme_preset": "nord",
+			"language": "fr",
+			"custom_css": ".glass-card { border-radius: 0 }",
 			"wallpaper_data": "` + image + `",
 			"status_strip": {"enabled": true, "chips": [{"source": "integration", "ref": "sonarr", "kpi": "queued"}]}
 		}
@@ -202,6 +214,11 @@ func TestTransfer_ImportExportRoundTrip(t *testing.T) {
 	require.Equal(t, http.StatusOK, status)
 	assert.Regexp(t, `^attachment; filename="nimbus-dashboard-\d{4}-\d{2}-\d{2}\.json"$`, header.Get("Content-Disposition"))
 	assert.NotContains(t, string(first), firstIcons[0])
+	assert.Contains(t, string(first), `"tile_style":"chips"`)
+	assert.Contains(t, string(first), `"group_display":"sections"`)
+	assert.Contains(t, string(first), `"theme_preset":"nord"`)
+	assert.Contains(t, string(first), `"language":"fr"`)
+	assert.Contains(t, string(first), `"custom_css":".glass-card { border-radius: 0 }"`)
 
 	// Importing the export replaces the dashboard by an identical one
 	status, _, body = transferRequest(t, app, http.MethodPost, "/import?mode=replace", string(first))
@@ -252,6 +269,21 @@ func TestTransfer_LargeExportStaysImportable(t *testing.T) {
 	assert.Equal(t, 4, doc.OmittedImages)
 	status, _, body = transferRequest(t, app, http.MethodPost, "/import?mode=replace&dry_run=1", string(saved))
 	assert.Equal(t, http.StatusOK, status, string(body))
+}
+
+// Text alone over the limit gives no file an import would refuse
+func TestTransfer_ExportTooLargeWithoutImages(t *testing.T) {
+	app, db := setupTransferTestApp(t, integrationOwnerID)
+	_, err := db.Exec(`INSERT INTO services (id, user_id, name, url, icon, description, status, created_at, updated_at)
+		VALUES ('big', ?, 'Big', 'http://a.lan', '🔗', ?, 'unknown', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		integrationOwnerID, strings.Repeat("a", MaxImportSize))
+	require.NoError(t, err)
+
+	status, header, body := transferRequest(t, app, http.MethodGet, "/export", "")
+
+	assert.Equal(t, http.StatusUnprocessableEntity, status)
+	assert.JSONEq(t, `{"error":"Even without images the export exceeds the maximum size of 10 MB an import takes"}`, string(body))
+	assert.Empty(t, header.Get("Content-Disposition"))
 }
 
 func TestTransfer_ImportRejects(t *testing.T) {
