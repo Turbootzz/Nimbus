@@ -56,12 +56,13 @@ Boards, sections, discovery, importers, a public status page, theming, translati
 - `docker-compose.yml` did not pass `PROMETHEUS_API_KEY` to the container. (#286)
 - Sign Out in the sidebar now goes through the API client; in the unified image it posted to an address built from `NEXT_PUBLIC_API_URL`, which there is `same-origin`. (#289)
 - The docker-compose importer skips a service whose host port Docker picks from a range, instead of linking to a port it may not get. (#292)
+- Resizing a tile or moving it to another group could undo an edit of the same service saved at the same moment, and a resize that failed undid such an edit on screen too.
 
 ### Security
 
 - Integrations drop their credentials when a redirect leaves the service (another scheme, host or port; only `http` on port 80 to `https` on port 443 of the same host counts as the same service), and refuse such a redirect when it would carry the request body. (#284)
 - Webhooks and notifications refuse a redirect to another scheme, host or port, so their token never follows it. (#233)
-- A failed health check no longer stores the request URL in its error, so a key in a service URL's query or user name stays out of the database; integration, widget and webhook errors leave it out too. (#286)
+- A failed health check no longer stores the request URL in its error, so a key in a service URL's query or user name stays out of the database; integration, widget and webhook errors leave it out too. The upgrade removes the URL from health check errors stored before. (#286)
 - Webhooks use the same safe HTTP client as integrations: cloud metadata addresses are blocked and redirects stop after 5. LAN and loopback targets still work. (#233)
 - Service URLs must be `http` or `https`. Any scheme, `javascript:` included, was accepted before. (#224)
 - Health checks refuse cloud metadata addresses such as 169.254.169.254. LAN addresses stay allowed. (#224)
@@ -74,7 +75,7 @@ Boards, sections, discovery, importers, a public status page, theming, translati
 
 ### Upgrading from 2.0
 
-1. **Back up your database.** Migrations `000035`–`000039`, `000041` and `000042` run on start and only go forward. Your dashboard stays as it was: groups stay tabs, cards keep their look, the theme stays Default, and everything you have moves to a default board called "Home".
+1. **Back up your database.** Migrations `000035`–`000039` and `000041`–`000043` run on start and only go forward. Your dashboard stays as it was: groups stay tabs, cards keep their look, the theme stays Default, and everything you have moves to a default board called "Home".
 2. **API tokens have scopes now.** Existing tokens keep their read access (full tokens also `write:services`), but can no longer reach webhooks, preferences, uploads, widget writes or the live stream, and an admin's token no longer reads other users' Prometheus metrics. No existing token gets the `mcp` scope. Each token is limited to `API_TOKEN_RATE_LIMIT` requests per minute (default 600). See [Tokens created before scopes](docs/CONFIGURATION.md#tokens-created-before-scopes).
 3. **Service URLs must be `http` or `https`.** A service with another scheme keeps working and can still be moved, resized or renamed; changing its URL needs an `http` or `https` one.
 4. **Redirects to another address lose credentials.** An integration whose URL redirects to another host, port or scheme (apex to `www`, or `http://nas:5000` to `https://nas:5001`) gets a 401 now; plain `http` on port 80 to `https` on port 443 of the same host still keeps them. A webhook or notification URL that redirects to another scheme, host or port, `http` to `https` included, no longer delivers. Use the final URL.

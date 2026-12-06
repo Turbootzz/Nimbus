@@ -33,6 +33,10 @@ const (
 	pendingIcon = "pending"
 )
 
+// ErrExportTooLarge: even without its images the export is larger than an
+// import takes
+var ErrExportTooLarge = errors.New("the export is too large to import, even without images")
+
 // ImageKind tells an ImageStore which uploads are meant
 type ImageKind int
 
@@ -313,8 +317,8 @@ func (s *DashboardTransferService) Export(ctx context.Context, userID string) (*
 
 // fitImages leaves embedded images out, the wallpaper first and then icons
 // from the last service, until the document fits in an import as the browser
-// saves it: indented (DashboardExport.tsx). Text alone that is too large
-// stays too large.
+// saves it: indented (DashboardExport.tsx). Text alone that is too large is
+// ErrExportTooLarge.
 func fitImages(doc *dashdoc.Document) error {
 	raw, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
@@ -337,7 +341,34 @@ func fitImages(doc *dashdoc.Document) error {
 			service.IconType = models.IconTypeEmoji
 		}
 	}
+	if size <= MaxDocumentSize {
+		return nil
+	}
+	// The estimate runs high: the document decides
+	if raw, err = json.MarshalIndent(doc, "", "  "); err != nil {
+		return fmt.Errorf("failed to measure the export: %w", err)
+	}
+	if len(raw) > MaxDocumentSize {
+		return ErrExportTooLarge
+	}
 	return nil
+}
+
+// removeIcons deletes the uploaded icon files of services an import or sync
+// removed or changed, unless a service uses one now. Files that could not be
+// checked stay.
+func (s *DashboardTransferService) removeIcons(ctx context.Context, icons []string) {
+	if len(icons) == 0 {
+		return
+	}
+	unused, err := s.Dashboard.UnusedIcons(ctx, icons)
+	if err != nil {
+		log.Printf("Dashboard: kept %d icon files that may be unused: %v", len(icons), err)
+		return
+	}
+	for _, icon := range unused {
+		s.Images.Remove(ImageIcon, icon)
+	}
 }
 
 func (s *DashboardTransferService) exportPreferences(p *models.UserPreferences, integrationRefs, widgetRefs map[string]string, budget, omitted *int) *dashdoc.Preferences {
@@ -593,9 +624,7 @@ func (s *DashboardTransferService) run(ctx context.Context, userID string, doc *
 	}
 
 	// Committed. The rest mirrors what the normal delete and save paths do.
-	for _, icon := range applied.RemovedIcons {
-		s.Images.Remove(ImageIcon, icon)
-	}
+	s.removeIcons(ctx, applied.RemovedIcons)
 	forgetIntegrations()
 	releaseWallpaper()
 	if p.rows.Preferences != nil && p.rows.Preferences.ThemeBackground.IsSet() {

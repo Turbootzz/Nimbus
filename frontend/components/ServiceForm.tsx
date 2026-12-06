@@ -99,6 +99,8 @@ export default function ServiceForm({
       }
 
       setGroupsLoading(true)
+      // A group of the board a new service was meant for before is not sent
+      if (!isEdit) setFormData((prev) => ({ ...prev, group_id: '' }))
       try {
         // A service is edited with the groups of the board it is on
         const response = await api.getGroups(service?.board_id ?? boardId)

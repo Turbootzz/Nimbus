@@ -83,14 +83,6 @@ func (h *ServiceHandler) resolveIntegration(c *fiber.Ctx, integrationID, userID 
 	return &integrationID, true
 }
 
-// sameID reports whether two optional IDs are equal
-func sameID(a, b *string) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
-}
-
 // validateGroupOwnership checks that a group exists, belongs to the user and
 // is on the service's board (boardID; "" skips that check).
 // Returns true if valid, false if validation failed (response already sent).
@@ -315,6 +307,9 @@ func (h *ServiceHandler) UpdateService(c *fiber.Ctx) error {
 			"error": "Access denied",
 		})
 	}
+	// Only what the request changes is saved: an edit saved meanwhile keeps
+	// the fields this request leaves as they were
+	read := *existingService
 
 	// A field the body leaves out keeps its stored value, so a resize or a
 	// group move sends only its own field; one sent empty is still rejected
@@ -453,7 +448,7 @@ func (h *ServiceHandler) UpdateService(c *fiber.Ctx) error {
 		if !ok {
 			return nil // Response already sent
 		}
-		integrationChanged = !sameID(existingService.IntegrationID, integrationID)
+		integrationChanged = !models.SameID(existingService.IntegrationID, integrationID)
 		existingService.IntegrationID = integrationID
 	}
 
@@ -485,9 +480,9 @@ func (h *ServiceHandler) UpdateService(c *fiber.Ctx) error {
 		if req.GroupID == nil {
 			existingService.GroupID = nil
 		}
-		err = h.serviceRepo.Move(c.Context(), existingService, boardID)
+		err = h.serviceRepo.Move(c.Context(), &read, existingService, boardID)
 	} else {
-		err = h.serviceRepo.Update(c.Context(), existingService)
+		err = h.serviceRepo.Update(c.Context(), &read, existingService)
 	}
 	if err != nil {
 		notFound := map[error]string{sql.ErrNoRows: "Service not found", repository.ErrTileNotFound: "Service not found"}
