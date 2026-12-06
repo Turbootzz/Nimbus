@@ -45,6 +45,9 @@ import {
   parseGlass,
   wallpaperUrl,
   withContrast,
+  wallpaperTone,
+  cardsFollowTone,
+  measureWallpaper,
 } from '@/lib/wallpaper'
 
 interface ThemeContextType {
@@ -175,6 +178,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   // Compute effective theme (resolve 'auto' to actual theme)
   const effectiveTheme = theme === 'auto' ? systemTheme : theme
+  // Luminance sample of the wallpaper at that URL; null when it cannot be read
+  const [measured, setMeasured] = useState<{ url: string; sample: number[] | null }>()
 
   // Detect system theme preference and listen for changes
   useEffect(() => {
@@ -396,6 +401,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(giveUp)
   }, [applyThemePreferences])
 
+  // Measure the wallpaper, for the colours of what sits on it.
+  // ponytail: measured again on every page load; cache the sample per URL if
+  // decoding a big picture ever shows up in a profile
+  useEffect(() => {
+    const url = wallpaperUrl(background)
+    if (!url) return
+    let current = true
+    measureWallpaper(url).then((sample) => {
+      if (current) setMeasured({ url, sample })
+    })
+    return () => {
+      current = false
+    }
+  }, [background])
+
   // Apply theme to document
   useEffect(() => {
     if (!restored) return
@@ -444,8 +464,43 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     for (const [name, value] of Object.entries(variables)) {
       root.style.setProperty(name, value)
     }
-    localStorage.setItem('glassVars', JSON.stringify(variables))
-  }, [restored, theme, accentColor, background, glass, preset, font, kpiMono])
+    // What sits on the wallpaper follows its tone (globals.css). Only the
+    // default theme has colours for either tone; a preset stays as it is.
+    // Until the first measurement of this page load, what ThemeScript applied
+    // from the cache stays; after that a new wallpaper has no tone until it is
+    // measured.
+    if (!imageUrl || measured) {
+      const known = measured?.url === imageUrl && preset === 'default'
+      const sample = known ? measured.sample : null
+      const { tone, even } = sample
+        ? wallpaperTone(sample, glass.wallpaperDim)
+        : { tone: null, even: false }
+      if (tone) root.setAttribute('data-wallpaper-tone', tone)
+      else root.removeAttribute('data-wallpaper-tone')
+      root.toggleAttribute('data-wallpaper-even', even)
+      root.toggleAttribute('data-tone-cards', cardsFollowTone(tone, effectiveTheme, glass))
+    }
+    localStorage.setItem(
+      'glassVars',
+      JSON.stringify({
+        ...variables,
+        tone: root.getAttribute('data-wallpaper-tone'),
+        even: root.hasAttribute('data-wallpaper-even'),
+        toneCards: root.hasAttribute('data-tone-cards'),
+      })
+    )
+  }, [
+    restored,
+    theme,
+    effectiveTheme,
+    accentColor,
+    background,
+    glass,
+    preset,
+    font,
+    kpiMono,
+    measured,
+  ])
 
   // Helper to update localStorage for a set of preference updates
   const updateLocalStorage = (updates: PreferencesUpdateRequest) => {

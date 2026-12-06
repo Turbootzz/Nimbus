@@ -47,7 +47,7 @@ export default function OfflineServices() {
   }, [])
 
   return (
-    <div className="bg-card border-card-border rounded-lg border p-6 shadow-sm">
+    <div className="glass-card border-card-border rounded-lg border p-6 shadow-sm">
       <div className="flex items-center gap-3">
         <SignalSlashIcon className="text-warning h-8 w-8 shrink-0" aria-hidden="true" />
         <div>

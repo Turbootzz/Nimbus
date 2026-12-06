@@ -93,6 +93,36 @@ describe('theme presets', () => {
     expect(rule).toContain(":is(input, textarea, select, [role='dialog'], [role='alertdialog'])")
   })
 
+  it('a surface that follows the wallpaper takes the default colours of its tone', () => {
+    const block = (tone: string) => {
+      const selector =
+        `  html[data-tone-cards][data-wallpaper-tone='${tone}']\n` +
+        `    :is(.glass-card, .wallpaper-surface, .wallpaper-panel),\n` +
+        `  html[data-wallpaper-even][data-wallpaper-tone='${tone}'] .wallpaper-panel {`
+      const start = globals.indexOf(selector)
+      expect(start, tone).not.toBe(-1)
+      return globals.slice(start, globals.indexOf('}', start))
+    }
+    const root = globals.slice(globals.indexOf(':root {'), globals.indexOf('/* Dark mode color'))
+    const value = (css: string, name: string) => css.match(new RegExp(`${name}: ([^;]+);`))?.[1]
+    // The greys go in through --solid-text-*, which wallpaper-text mixes from
+    const names = {
+      background: '--color-background',
+      foreground: '--color-foreground',
+      'primary-light': '--color-primary-light',
+      card: '--color-card',
+      'card-border': '--color-card-border',
+      'card-hover': '--color-card-hover',
+      'text-primary': '--color-text-primary',
+      'text-secondary': '--solid-text-secondary',
+      'text-muted': '--solid-text-muted',
+    }
+    for (const [token, name] of Object.entries(names)) {
+      expect(value(block('dark'), name), token).toBe(`var(--dark-${token})`)
+      expect(value(block('light'), name), token).toBe(value(root, `--color-${token}`))
+    }
+  })
+
   it('a preset brings its mode and accent; default only drops the preset', () => {
     expect(presetChange('nord')).toEqual({
       theme_preset: 'nord',

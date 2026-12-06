@@ -73,6 +73,41 @@ describe('first paint without a stored layout', () => {
     expect(root).not.toHaveAttribute('data-layout')
   })
 
+  it('ThemeScript paints the cached tone of the wallpaper at once', () => {
+    store['glassVars'] = JSON.stringify({
+      '--wallpaper-image': 'url("https://a.test/bg.jpg")',
+      tone: 'dark',
+      even: true,
+      toneCards: true,
+    })
+    runThemeScript('/services')
+    expect(root).toHaveAttribute('data-wallpaper-tone', 'dark')
+    expect(root).toHaveAttribute('data-wallpaper-even')
+    expect(root).toHaveAttribute('data-tone-cards')
+
+    // Not without a wallpaper, and no other value than a tone
+    const names = [
+      'data-wallpaper',
+      'data-wallpaper-tone',
+      'data-wallpaper-even',
+      'data-tone-cards',
+    ]
+    for (const name of names) root.removeAttribute(name)
+    store['glassVars'] = JSON.stringify({ '--wallpaper-image': 'none', tone: 'dark' })
+    runThemeScript('/services')
+    expect(root).not.toHaveAttribute('data-wallpaper-tone')
+    store['glassVars'] = JSON.stringify({
+      '--wallpaper-image': 'url("https://a.test/bg.jpg")',
+      tone: 'x] *',
+      even: 'yes',
+      toneCards: 'yes',
+    })
+    runThemeScript('/services')
+    for (const name of names.slice(1)) expect(root, name).not.toHaveAttribute(name)
+    root.removeAttribute('data-wallpaper')
+    root.style.removeProperty('--wallpaper-image')
+  })
+
   it('ThemeScript leaves other pages alone', () => {
     runThemeScript('/services')
     expect(root).not.toHaveAttribute('data-layout')

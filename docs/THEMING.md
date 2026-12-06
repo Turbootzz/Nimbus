@@ -23,6 +23,7 @@ How a theme works with the other settings:
 - **Accent colour.** A theme brings its own accent, so picking one drops a custom accent. You can then pick another accent on top of the theme.
 - **Default** is Nimbus as it was before themes: it follows light, dark or automatic mode.
 - **Wallpaper and glass cards** work with every theme: cards take the theme's card colour at the opacity you set.
+- **The wallpaper's tone.** With the Default theme, Nimbus measures how bright your wallpaper is, under the dim you set. Cards under 60% opacity take the wallpaper's tone when it is the opposite of your mode: a light mode gets dark glass on a dark wallpaper, not grey. Headings and other text that sit straight on the wallpaper lose their box when the picture is dark or light all over, and get light or dark text to match. On a picture with both bright and dark parts they keep the box. Only the neutral colours change; your accent and the status colours stay. A wallpaper from another site that does not let the browser read the image is not measured, and then nothing changes.
 
 ## Font
 

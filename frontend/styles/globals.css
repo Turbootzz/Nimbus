@@ -199,6 +199,69 @@ html {
     border-radius: 0.5rem;
     padding: 0.75rem 1rem;
   }
+  /* A wallpaper of one tone all over: no box. The text takes the tone's
+     colours (see below), with a soft halo for the busy parts of a picture,
+     and greys close to the main text colour whatever the card opacity. */
+  html[data-wallpaper-even] & {
+    --grey-share: 25%;
+    background-color: transparent;
+    backdrop-filter: none;
+    padding: 0;
+    text-shadow:
+      0 1px 2px var(--wallpaper-halo),
+      0 0 1rem var(--wallpaper-halo);
+  }
+}
+
+/* Surfaces that follow the wallpaper instead of the theme. ThemeContext
+   measures the wallpaper, for the default theme only, and sets:
+   - data-wallpaper-tone: dark or light, the picture as a whole
+   - data-wallpaper-even: nearly all of it has that tone, so text straight
+     on the page reads without a box (wallpaper-panel above)
+   - data-tone-cards: the tone is the opposite of the mode and the cards are
+     see-through, so they take the tone's colours: dark glass on a dark
+     wallpaper in light mode, not grey. A box that stays goes with them.
+   The neutrals change, and with them the accent's hover colour and tint;
+   the accent itself and the status colours stay.
+   In the base layer, so a text colour class on the surface itself still
+   wins over the colour set here. */
+@layer base {
+  html[data-tone-cards][data-wallpaper-tone='dark']
+    :is(.glass-card, .wallpaper-surface, .wallpaper-panel),
+  html[data-wallpaper-even][data-wallpaper-tone='dark'] .wallpaper-panel {
+    --color-background: var(--dark-background);
+    --color-foreground: var(--dark-foreground);
+    --color-primary-hover: var(--dark-primary-hover);
+    --color-primary-light: var(--dark-primary-light);
+    --color-card: var(--dark-card);
+    --color-card-border: var(--dark-card-border);
+    --color-card-hover: var(--dark-card-hover);
+    --color-text-primary: var(--dark-text-primary);
+    --solid-text-secondary: var(--dark-text-secondary);
+    --solid-text-muted: var(--dark-text-muted);
+    --wallpaper-halo: rgb(0 0 0 / 0.6);
+    color: var(--color-foreground);
+    color-scheme: dark;
+  }
+  /* The same values as :root, but for the hover colour: that one keeps a
+     custom accent */
+  html[data-tone-cards][data-wallpaper-tone='light']
+    :is(.glass-card, .wallpaper-surface, .wallpaper-panel),
+  html[data-wallpaper-even][data-wallpaper-tone='light'] .wallpaper-panel {
+    --color-background: #f9fafb;
+    --color-foreground: #0a0a0a;
+    --color-primary-hover: color-mix(in srgb, var(--color-primary) 85%, black);
+    --color-primary-light: #e0f2fe;
+    --color-card: #ffffff;
+    --color-card-border: #e5e7eb;
+    --color-card-hover: #f3f4f6;
+    --color-text-primary: #0a0a0a;
+    --solid-text-secondary: #6b7280;
+    --solid-text-muted: #9ca3af;
+    --wallpaper-halo: rgb(255 255 255 / 0.45);
+    color: var(--color-foreground);
+    color-scheme: light;
+  }
 }
 
 /* Pre-hydration sidebar collapsed state (set by ThemeScript) */

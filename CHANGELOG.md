@@ -35,6 +35,7 @@ Boards, sections, discovery, importers, a public status page, theming, translati
 ### Changed
 
 - New accounts start with sections on the canvas and glass cards (75% opacity, 12px blur). Existing accounts keep tabs and their card look. (#200, #221)
+- **Wallpapers** with the Default theme: see-through cards (under 60% opacity) follow the wallpaper when it is the opposite of your mode, so light mode gets dark glass on a dark wallpaper and dark mode gets light glass on a bright one, instead of grey. Headings and other text straight on the wallpaper lose their box on a picture that is dark or light all over, and get text colours that fit it. The metrics chart uses the theme's colours. See [docs/THEMING.md](docs/THEMING.md#themes). (#306)
 - An integration that needs credentials and has none is not contacted until you enter them. (#198)
 - Uptime Kuma no longer shows two numbers labelled "Up": metrics mode shows Up, Down and Up share. (#218)
 - Home Assistant states without a unit show as text instead of a number. (#219)

@@ -98,7 +98,7 @@ function SortableDroppableTab({
       data-group-id={group.id}
       className={`group relative flex shrink-0 items-center gap-2 rounded-t-lg px-3 py-2 whitespace-nowrap transition-colors sm:px-4 ${
         isSelected
-          ? 'bg-card border-card-border border-b-card border-t border-r border-l'
+          ? 'bg-card border-card-border border-b-card wallpaper-surface border-t border-r border-l'
           : 'bg-card-hover/50 hover:bg-card-hover wallpaper-surface wallpaper:hover:bg-card-hover'
       } ${showDropIndicator ? 'ring-primary ring-2' : ''} ${isDragging ? 'z-50' : ''} cursor-pointer`}
       onClick={onSelect}
