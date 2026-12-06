@@ -753,6 +753,49 @@ func TestServiceRepository_UpdateKeepsWhatChangedMeanwhile(t *testing.T) {
 	}
 }
 
+// An emoji picked after another request switched the same icon to an image
+// must show: the emoji, type and image are written as one icon
+func TestServiceRepository_UpdateWritesTheIconAsOne(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	repo := NewServiceRepository(db)
+	ctx := context.Background()
+	createServiceDirectly(t, db, &models.Service{
+		ID: "service-1", UserID: "user-1", Name: "Plex", URL: "https://plex.lan", Icon: "🎬",
+		Status: models.StatusUnknown, CardSize: models.CardSize2x1,
+		MonitoringEnabled: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	})
+	read, err := repo.GetByID(ctx, "service-1")
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
+
+	upload := *read
+	upload.IconType, upload.IconImagePath = models.IconTypeImageUpload, "a.png"
+	if err := repo.Update(ctx, read, &upload); err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	emoji := *read
+	emoji.Icon = "🚀"
+	if err := repo.Update(ctx, read, &emoji); err != nil {
+		t.Fatalf("emoji: %v", err)
+	}
+	// A resize that read the first icon leaves the one stored now
+	resize := *read
+	resize.CardSize = models.CardSize1x1
+	if err := repo.Update(ctx, read, &resize); err != nil {
+		t.Fatalf("resize: %v", err)
+	}
+
+	stored, err := repo.GetByID(ctx, "service-1")
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
+	if stored.Icon != "🚀" || stored.IconType != models.IconTypeEmoji || stored.IconImagePath != "" {
+		t.Errorf("stored icon %q %q %q, want the emoji picked last", stored.Icon, stored.IconType, stored.IconImagePath)
+	}
+}
+
 func TestServiceRepository_Delete(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
