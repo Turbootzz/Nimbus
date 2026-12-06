@@ -1650,6 +1650,68 @@
         "resume": "Prüfungen fortsetzen",
         "failed": "Das hat nicht funktioniert."
       }
+    },
+    "layout": {
+      "start": "Freies Layout",
+      "startHint": "Gib diesem Tab ein eigenes Layout: Abschnitte nebeneinander, Kacheln in jeder Größe",
+      "toolbar": {
+        "label": "Layout des Tabs",
+        "undo": "Rückgängig",
+        "redo": "Wiederholen",
+        "template": "Vorlage",
+        "choose": "Auswählen…",
+        "row": "Zeilenhöhe",
+        "cols": "Spalten",
+        "addNote": "+ Notiz",
+        "addSection": "+ Abschnitt",
+        "sectionName": "Name des Abschnitts",
+        "add": "Hinzufügen",
+        "remove": "Layout entfernen",
+        "removeConfirm": "Entfernen? Noch einmal klicken"
+      },
+      "templates": {
+        "main": "Haupt- und Seitenbereich",
+        "halves": "Zwei Hälften",
+        "thirds": "Drei Spalten",
+        "stack": "Alles untereinander"
+      },
+      "rows": {
+        "compact": "Kompakt",
+        "normal": "Normal",
+        "tall": "Hoch"
+      },
+      "section": {
+        "move": "Abschnitt {name} verschieben",
+        "fold": "{name} einklappen",
+        "unfold": "{name} ausklappen",
+        "free": "Frei",
+        "auto": "Geordnet",
+        "freeHint": "Kacheln bleiben, wo du sie ablegst. Klicken, damit sie sich selbst ordnen",
+        "autoHint": "Kacheln ordnen sich selbst, ohne Lücken. Klicken, um sie frei zu platzieren",
+        "compact": "Verdichten",
+        "compactHint": "Kacheln nach oben schieben und Lücken schließen",
+        "width": "Breite von {name}: {width} von {cols} Spalten. Klicken zum Ändern",
+        "full": "Ganz",
+        "edge": "Ziehen, um die Breite von {name} zu ändern"
+      },
+      "tile": {
+        "label": "{name}, {size}",
+        "labelPinned": "{name}, {size}, fixiert",
+        "move": "{name} verschieben",
+        "pin": "{name} fixieren",
+        "unpin": "{name} lösen",
+        "edit": "{name} bearbeiten",
+        "delete": "{name} löschen",
+        "size": "Größe von {name}: {size}. Klicken zum Ändern",
+        "resize": "Ziehen, um die Größe zu ändern"
+      },
+      "picker": {
+        "size": "Breite × Höhe: {size}"
+      },
+      "note": {
+        "name": "Notiz",
+        "placeholder": "Notiz schreiben…"
+      }
     }
   }
 }

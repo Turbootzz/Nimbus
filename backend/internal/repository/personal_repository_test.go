@@ -189,3 +189,36 @@ func TestRaindropLinkRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []RaindropIntegration{{ID: "i-1", UserID: "user-1"}, {ID: "i-3", UserID: "user-2"}}, integrations)
 }
+
+func TestGroupLayoutRepository(t *testing.T) {
+	db := setupPersonalTestDB(t)
+	repo := NewGroupLayoutRepository(db)
+	ctx := context.Background()
+
+	layouts, err := repo.ListByUserID(ctx, "user-1")
+	require.NoError(t, err)
+	assert.Empty(t, layouts)
+
+	require.NoError(t, repo.Set(ctx, "g-1", `{"v":1,"cols":6}`))
+	require.NoError(t, repo.Set(ctx, "g-2", `{"v":1,"cols":8}`))
+	// Saving again replaces
+	require.NoError(t, repo.Set(ctx, "g-1", `{"v":1,"cols":12}`))
+	layouts, err = repo.ListByUserID(ctx, "user-1")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"g-1": `{"v":1,"cols":12}`, "g-2": `{"v":1,"cols":8}`}, layouts)
+	other, err := repo.ListByUserID(ctx, "user-2")
+	require.NoError(t, err)
+	assert.Empty(t, other)
+
+	// A group nobody has can't have a layout
+	assert.Error(t, repo.Set(ctx, "g-missing", `{}`))
+
+	require.NoError(t, repo.Delete(ctx, "g-2"))
+	require.NoError(t, repo.Delete(ctx, "g-2"), "deleting what is not there is fine")
+	// Deleting the group deletes its layout
+	_, err = db.Exec(`DELETE FROM groups WHERE id = 'g-1'`)
+	require.NoError(t, err)
+	layouts, err = repo.ListByUserID(ctx, "user-1")
+	require.NoError(t, err)
+	assert.Empty(t, layouts)
+}

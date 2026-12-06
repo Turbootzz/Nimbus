@@ -1650,6 +1650,68 @@
         "resume": "Reprendre",
         "failed": "Cela n'a pas fonctionné."
       }
+    },
+    "layout": {
+      "start": "Disposition libre",
+      "startHint": "Donnez à cet onglet sa propre disposition : sections côte à côte, tuiles de toute taille",
+      "toolbar": {
+        "label": "Disposition de l'onglet",
+        "undo": "Annuler",
+        "redo": "Rétablir",
+        "template": "Modèle",
+        "choose": "Choisir…",
+        "row": "Hauteur de ligne",
+        "cols": "Colonnes",
+        "addNote": "+ Note",
+        "addSection": "+ Section",
+        "sectionName": "Nom de la section",
+        "add": "Ajouter",
+        "remove": "Retirer la disposition",
+        "removeConfirm": "La retirer ? Cliquez à nouveau"
+      },
+      "templates": {
+        "main": "Principale et latérale",
+        "halves": "Deux moitiés",
+        "thirds": "Trois colonnes",
+        "stack": "Tout empilé"
+      },
+      "rows": {
+        "compact": "Compacte",
+        "normal": "Normale",
+        "tall": "Haute"
+      },
+      "section": {
+        "move": "Déplacer la section {name}",
+        "fold": "Replier {name}",
+        "unfold": "Déplier {name}",
+        "free": "Libre",
+        "auto": "Ordonnée",
+        "freeHint": "Les tuiles restent où vous les déposez. Cliquez pour qu'elles se rangent seules",
+        "autoHint": "Les tuiles se rangent seules, sans trous. Cliquez pour les placer librement",
+        "compact": "Compacter",
+        "compactHint": "Remonter les tuiles et fermer les trous",
+        "width": "Largeur de {name} : {width} colonnes sur {cols}. Cliquez pour la changer",
+        "full": "Tout",
+        "edge": "Tirez pour changer la largeur de {name}"
+      },
+      "tile": {
+        "label": "{name}, {size}",
+        "labelPinned": "{name}, {size}, épinglée",
+        "move": "Déplacer {name}",
+        "pin": "Épingler {name}",
+        "unpin": "Détacher {name}",
+        "edit": "Modifier {name}",
+        "delete": "Supprimer {name}",
+        "size": "Taille de {name} : {size}. Cliquez pour la changer",
+        "resize": "Tirez pour changer la taille"
+      },
+      "picker": {
+        "size": "Largeur × hauteur : {size}"
+      },
+      "note": {
+        "name": "Note",
+        "placeholder": "Écrivez une note…"
+      }
     }
   }
 }

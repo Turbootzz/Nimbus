@@ -119,6 +119,60 @@ func (r *GroupParentRepository) Set(ctx context.Context, groupID, parentID strin
 	return nil
 }
 
+// GroupLayoutRepository stores the free layout of tabs (table group_layouts).
+// A layout is a JSON document the dashboard writes and reads; here it is text.
+type GroupLayoutRepository struct {
+	db *sql.DB
+}
+
+func NewGroupLayoutRepository(db *sql.DB) *GroupLayoutRepository {
+	return &GroupLayoutRepository{db: db}
+}
+
+// ListByUserID returns the layout of each of a user's groups that has one
+func (r *GroupLayoutRepository) ListByUserID(ctx context.Context, userID string) (map[string]string, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT l.group_id, l.layout
+		FROM group_layouts l
+		JOIN groups g ON g.id = l.group_id
+		WHERE g.user_id = $1
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list group layouts: %w", err)
+	}
+	defer rows.Close()
+
+	layouts := map[string]string{}
+	for rows.Next() {
+		var groupID, layout string
+		if err := rows.Scan(&groupID, &layout); err != nil {
+			return nil, fmt.Errorf("failed to scan group layout: %w", err)
+		}
+		layouts[groupID] = layout
+	}
+	return layouts, rows.Err()
+}
+
+// Set saves the layout of a group, over the one it had
+func (r *GroupLayoutRepository) Set(ctx context.Context, groupID, layout string) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO group_layouts (group_id, layout, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP)
+		ON CONFLICT (group_id) DO UPDATE SET layout = excluded.layout, updated_at = CURRENT_TIMESTAMP
+	`, groupID, layout)
+	if err != nil {
+		return fmt.Errorf("failed to save group layout: %w", err)
+	}
+	return nil
+}
+
+// Delete removes the layout of a group: its tab goes back to the standard grid
+func (r *GroupLayoutRepository) Delete(ctx context.Context, groupID string) error {
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM group_layouts WHERE group_id = $1`, groupID); err != nil {
+		return fmt.Errorf("failed to delete group layout: %w", err)
+	}
+	return nil
+}
+
 // ServiceReleaseRepository stores the repository and newest release of the
 // app behind a service (table service_releases)
 type ServiceReleaseRepository struct {

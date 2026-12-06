@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { api } from '@/lib/api'
 import { getBoardOnScreen, useBoardOnScreen } from '@/lib/dashboard-store'
+import { parseLayout, type TabLayout } from '@/lib/layout'
 import type { ApiResponse, Service, User } from '@/types'
 
 // Personal fork (docs/PERSONAL.md): what this fork adds on top of services,
@@ -81,6 +82,14 @@ export const personalApi = {
       json('PUT', { parent_id: parentId })
     ),
 
+  // The free layout of tabs, by the ID of the group of the tab
+  getLayouts: (board?: string) =>
+    api.call<Record<string, unknown>>(`/groups/layouts${onBoard(board)}`),
+  setLayout: (groupId: string, layout: TabLayout) =>
+    api.call<{ group_id: string }>(`/groups/${groupId}/layout`, json('PUT', layout)),
+  deleteLayout: (groupId: string) =>
+    api.call<{ group_id: string }>(`/groups/${groupId}/layout`, { method: 'DELETE' }),
+
   runAction: (integrationId: string, action: string) =>
     api.call<{ message: string }>(`/integrations/${integrationId}/actions/${action}`, {
       method: 'POST',
@@ -97,9 +106,11 @@ export interface PersonalData {
   tags: Record<string, string[]>
   releases: Record<string, ServiceRelease>
   groupParents: Record<string, string>
+  // The free layout of the tabs that have one, by group ID
+  layouts: Record<string, TabLayout>
 }
 
-const empty: PersonalData = { checks: {}, tags: {}, releases: {}, groupParents: {} }
+const empty: PersonalData = { checks: {}, tags: {}, releases: {}, groupParents: {}, layouts: {} }
 let state: PersonalData = empty
 let loading: Promise<void> | null = null
 let loadingBoard = ''
@@ -150,8 +161,9 @@ export function loadPersonalData(force = false): Promise<void> {
     quiet(() => personalApi.getTags(board)),
     quiet(() => personalApi.getReleases(board)),
     quiet(() => personalApi.getGroupParents(board)),
+    quiet(() => personalApi.getLayouts(board)),
   ])
-    .then(([checks, tags, releases, parents]) => {
+    .then(([checks, tags, releases, parents, layouts]) => {
       loadedAt = Date.now()
       loadedBoard = board
       // A request that failed (an older server, no network) leaves its part empty
@@ -160,12 +172,78 @@ export function loadPersonalData(force = false): Promise<void> {
         tags: tags.data ?? {},
         releases: byService(releases),
         groupParents: parents.data ?? {},
+        layouts: withUnsaved(readLayouts(layouts.data)),
       })
     })
     .finally(() => {
       loading = null
     })
   return loading
+}
+
+// Layouts as the server has them; one that does not read is left out, and
+// its tab shows the standard grid
+function readLayouts(stored: Record<string, unknown> | undefined): Record<string, TabLayout> {
+  const layouts: Record<string, TabLayout> = {}
+  for (const [groupId, document] of Object.entries(stored ?? {})) {
+    const layout = parseLayout(document)
+    if (layout) layouts[groupId] = layout
+  }
+  return layouts
+}
+
+// Layout changes shown but not saved yet (null: the layout was removed). A
+// load that comes back meanwhile must not show the older layout again.
+const unsavedLayouts = new Map<string, TabLayout | null>()
+const layoutTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const LAYOUT_SAVE_MS = 500
+
+function withUnsaved(layouts: Record<string, TabLayout>): Record<string, TabLayout> {
+  const next = { ...layouts }
+  unsavedLayouts.forEach((layout, groupId) => {
+    if (layout) next[groupId] = layout
+    else delete next[groupId]
+  })
+  return next
+}
+
+async function sendLayout(groupId: string) {
+  clearTimeout(layoutTimers.get(groupId))
+  layoutTimers.delete(groupId)
+  const layout = unsavedLayouts.get(groupId)
+  if (layout === undefined) return
+  const response = await quiet(() =>
+    layout ? personalApi.setLayout(groupId, layout) : personalApi.deleteLayout(groupId)
+  )
+  // A newer change waits for its own save
+  if (unsavedLayouts.get(groupId) !== layout) return
+  unsavedLayouts.delete(groupId)
+  if (!response.data) {
+    console.error('Failed to save the layout:', response.error?.message ?? 'no answer')
+    // Show what the server has
+    await loadPersonalData(true)
+  }
+}
+
+// Shows a layout at once and saves it shortly after, so a drag that changes
+// it many times is one request. null removes the layout of the tab.
+export function saveLayout(groupId: string, layout: TabLayout | null) {
+  unsavedLayouts.set(groupId, layout)
+  publish({ ...state, layouts: withUnsaved(state.layouts) })
+  clearTimeout(layoutTimers.get(groupId))
+  layoutTimers.set(
+    groupId,
+    setTimeout(() => void sendLayout(groupId), LAYOUT_SAVE_MS)
+  )
+}
+
+// Saves what waits, now: before the page goes away, and in tests
+export function flushLayouts(): Promise<void> {
+  return Promise.all([...layoutTimers.keys()].map(sendLayout)).then(() => undefined)
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => void flushLayouts())
 }
 
 function subscribe(listener: () => void) {

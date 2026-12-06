@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,6 +30,7 @@ func newScopeFixture(t *testing.T) *boardFixture {
 		);
 		CREATE TABLE service_tags (service_id TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (service_id, tag));
 		CREATE TABLE group_parents (group_id TEXT PRIMARY KEY, parent_id TEXT NOT NULL);
+		CREATE TABLE group_layouts (group_id TEXT PRIMARY KEY, layout TEXT NOT NULL, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP);
 		CREATE TABLE service_releases (
 			service_id TEXT PRIMARY KEY, repo TEXT NOT NULL, latest_version TEXT NOT NULL DEFAULT '',
 			latest_url TEXT NOT NULL DEFAULT '', seen_version TEXT NOT NULL DEFAULT '', checked_at TIMESTAMP,
@@ -40,6 +42,8 @@ func newScopeFixture(t *testing.T) *boardFixture {
 			('` + privateChild + `', '` + boardAdminID + `', '` + privateBoardID + `', 'Storage');
 		INSERT INTO group_parents (group_id, parent_id) VALUES
 			('` + sharedChild + `', '` + sharedGroupID + `'), ('` + privateChild + `', '` + privateGroupID + `');
+		INSERT INTO group_layouts (group_id, layout) VALUES
+			('` + sharedGroupID + `', '{"v":1,"cols":8}'), ('` + privateGroupID + `', '{"v":1,"cols":12}');
 		INSERT INTO service_tags (service_id, tag) VALUES
 			('` + sharedServiceID + `', 'media'), ('` + privateServiceID + `', 'infra');
 		INSERT INTO service_checks (service_id, check_type, check_target, interval_seconds, accepted_codes, maintenance_until, cert_expires_at) VALUES
@@ -58,6 +62,10 @@ func newScopeFixture(t *testing.T) *boardFixture {
 	f.app.Get("/personal/tags", NewServiceTagHandler(repository.NewServiceTagRepository(f.db), serviceRepo, scope).List)
 	f.app.Get("/personal/releases", NewServiceReleaseHandler(releaseRepo, serviceRepo, nil, scope).List)
 	f.app.Get("/personal/parents", NewGroupParentHandler(repository.NewGroupParentRepository(f.db), groupRepo, scope).List)
+	layouts := NewGroupLayoutHandler(repository.NewGroupLayoutRepository(f.db), groupRepo, scope)
+	f.app.Get("/personal/layouts", layouts.List)
+	f.app.Put("/personal/groups/:id/layout", layouts.Set)
+	f.app.Delete("/personal/groups/:id/layout", layouts.Delete)
 	return f
 }
 
@@ -159,4 +167,65 @@ func TestPersonalLists_NothingOfOthersWithoutASharedBoard(t *testing.T) {
 	var checks []models.ServiceCheck
 	require.Equal(t, http.StatusOK, scopeGet(t, f, boardUserID, "/personal/checks", &checks))
 	assert.Empty(t, checks)
+}
+
+// scopeSend sends a body as a user and returns the status
+func scopeSend(t *testing.T, f *boardFixture, userID, method, path, body string) int {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("X-User", userID)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := f.app.Test(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestGroupLayouts(t *testing.T) {
+	f := newScopeFixture(t)
+	type layoutDoc struct {
+		V    int `json:"v"`
+		Cols int `json:"cols"`
+	}
+
+	// The owner gets every layout; a viewer the ones of the board on screen
+	var own map[string]layoutDoc
+	require.Equal(t, http.StatusOK, scopeGet(t, f, boardAdminID, "/personal/layouts", &own))
+	assert.Equal(t, map[string]layoutDoc{sharedGroupID: {V: 1, Cols: 8}, privateGroupID: {V: 1, Cols: 12}}, own)
+	var seen map[string]layoutDoc
+	require.Equal(t, http.StatusOK, scopeGet(t, f, boardUserID, "/personal/layouts?board="+sharedBoardID, &seen))
+	assert.Equal(t, map[string]layoutDoc{sharedGroupID: {V: 1, Cols: 8}}, seen)
+	var none map[string]layoutDoc
+	require.Equal(t, http.StatusOK, scopeGet(t, f, boardUserID, "/personal/layouts", &none))
+	assert.Empty(t, none)
+
+	// Only the owner of the group writes, and only a JSON object
+	path := "/personal/groups/" + sharedGroupID + "/layout"
+	assert.Equal(t, http.StatusNotFound, scopeSend(t, f, boardUserID, http.MethodPut, path, `{"v":1,"cols":6}`))
+	assert.Equal(t, http.StatusNotFound, scopeSend(t, f, boardUserID, http.MethodDelete, path, ""))
+	assert.Equal(t, http.StatusBadRequest, scopeSend(t, f, boardAdminID, http.MethodPut, path, `[1,2]`))
+	assert.Equal(t, http.StatusBadRequest, scopeSend(t, f, boardAdminID, http.MethodPut, path, `not json`))
+	assert.Equal(t, http.StatusBadRequest, scopeSend(t, f, boardAdminID, http.MethodPut, path, `null`))
+	assert.Equal(t, http.StatusNotFound, scopeSend(t, f, boardAdminID, http.MethodPut, "/personal/groups/not-a-uuid/layout", `{}`))
+	assert.Equal(t, http.StatusRequestEntityTooLarge, scopeSend(t, f, boardAdminID, http.MethodPut, path,
+		`{"notes":"`+strings.Repeat("x", maxGroupLayoutBytes)+`"}`))
+	require.Equal(t, http.StatusOK, scopeGet(t, f, boardAdminID, "/personal/layouts", &own))
+	assert.Equal(t, 8, own[sharedGroupID].Cols, "refused writes change nothing")
+
+	require.Equal(t, http.StatusOK, scopeSend(t, f, boardAdminID, http.MethodPut, path, `{"v":1,"cols":6}`))
+	own = nil
+	require.Equal(t, http.StatusOK, scopeGet(t, f, boardAdminID, "/personal/layouts", &own))
+	assert.Equal(t, 6, own[sharedGroupID].Cols)
+
+	require.Equal(t, http.StatusOK, scopeSend(t, f, boardAdminID, http.MethodDelete, path, ""))
+	own = nil
+	require.Equal(t, http.StatusOK, scopeGet(t, f, boardAdminID, "/personal/layouts", &own))
+	assert.Equal(t, map[string]layoutDoc{privateGroupID: {V: 1, Cols: 12}}, own)
+
+	// A stored document that does not parse is left out of the list
+	_, err := f.db.Exec(`UPDATE group_layouts SET layout = '{broken' WHERE group_id = ?`, privateGroupID)
+	require.NoError(t, err)
+	own = nil
+	require.Equal(t, http.StatusOK, scopeGet(t, f, boardAdminID, "/personal/layouts", &own))
+	assert.Empty(t, own)
 }

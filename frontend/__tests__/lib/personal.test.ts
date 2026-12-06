@@ -160,6 +160,7 @@ describe('personal: the store follows the board on screen', () => {
     const { personal, asked } = await setup()
     await personal.loadPersonalData()
     expect(asked.sort()).toEqual([
+      '/groups/layouts',
       '/groups/parents',
       '/services/checks',
       '/services/releases',
@@ -167,9 +168,9 @@ describe('personal: the store follows the board on screen', () => {
     ])
     expect(personal.getPersonalData().tags).toEqual({ s: ['uno'] })
     await personal.loadPersonalData()
-    expect(asked).toHaveLength(4)
+    expect(asked).toHaveLength(5)
     await personal.loadPersonalData(true)
-    expect(asked).toHaveLength(8)
+    expect(asked).toHaveLength(10)
   })
 
   it('asks again, for that board, when another board comes on screen', async () => {
@@ -177,7 +178,8 @@ describe('personal: the store follows the board on screen', () => {
     await personal.loadPersonalData()
     store.setBoardOnScreen('b-1')
     await personal.loadPersonalData()
-    expect(asked.slice(4).sort()).toEqual([
+    expect(asked.slice(5).sort()).toEqual([
+      '/groups/layouts?board=b-1',
       '/groups/parents?board=b-1',
       '/services/checks?board=b-1',
       '/services/releases?board=b-1',
@@ -186,8 +188,8 @@ describe('personal: the store follows the board on screen', () => {
     // Back on the user's own default board
     store.setBoardOnScreen('')
     await personal.loadPersonalData()
-    expect(asked.slice(8).every((endpoint) => !endpoint.includes('?'))).toBe(true)
-    expect(asked).toHaveLength(12)
+    expect(asked.slice(10).every((endpoint) => !endpoint.includes('?'))).toBe(true)
+    expect(asked).toHaveLength(15)
   })
 
   it('loads once more after a change made while a load was on its way', async () => {
@@ -202,7 +204,7 @@ describe('personal: the store follows the board on screen', () => {
     await Promise.all([first, afterSave, again])
     expect(personal.getPersonalData().tags).toEqual({ s: ['uno', 'dos'] })
     // The load on its way, and one more for both who asked meanwhile
-    expect(asked).toHaveLength(8)
+    expect(asked).toHaveLength(10)
   })
 
   it('keeps the dashboard going when the requests fail', async () => {
@@ -215,6 +217,95 @@ describe('personal: the store follows the board on screen', () => {
       tags: {},
       releases: {},
       groupParents: {},
+      layouts: {},
     })
+  })
+})
+
+describe('personal: the layouts of tabs', () => {
+  // The server as a map of documents; every request is recorded
+  async function setup(stored: Record<string, unknown> = {}) {
+    vi.resetModules()
+    vi.useFakeTimers()
+    const sent: { method: string; endpoint: string; body?: unknown }[] = []
+    let failing = false
+    const call = vi.fn(async (endpoint: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'
+      if (method !== 'GET') {
+        sent.push({
+          method,
+          endpoint,
+          body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        })
+        if (failing) return { error: { message: 'no' } }
+        const id = endpoint.split('/')[2]
+        if (method === 'PUT') stored[id] = JSON.parse(String(init?.body))
+        else delete stored[id]
+        return { data: { group_id: id } }
+      }
+      if (endpoint.startsWith('/groups/layouts')) return { data: { ...stored } }
+      return { data: endpoint.startsWith('/groups') || endpoint.includes('tags') ? {} : [] }
+    })
+    vi.doMock('@/lib/api', () => ({ api: { call } }))
+    const personal = await import('@/lib/personal')
+    const { newLayout, setRow } = await import('@/lib/layout')
+    return { personal, sent, stored, newLayout, setRow, fail: () => (failing = true) }
+  }
+  const content = [{ id: 'g-1', tiles: [{ key: 'service:a', w: 2, h: 1 }] }]
+
+  it('reads the layouts the server has and leaves out what is not one', async () => {
+    const { personal, newLayout } = await setup()
+    const layout = newLayout(content)
+    const again = await setup({ 'g-1': layout, 'g-2': { v: 99 }, 'g-3': 'text' })
+    await again.personal.loadPersonalData()
+    expect(again.personal.getPersonalData().layouts).toEqual({ 'g-1': layout })
+    expect(personal.getPersonalData().layouts).toEqual({})
+    vi.useRealTimers()
+  })
+
+  it('shows a change at once and saves the last one of a burst', async () => {
+    const { personal, sent, stored, newLayout, setRow } = await setup()
+    const layout = newLayout(content)
+    personal.saveLayout('g-1', layout)
+    personal.saveLayout('g-1', setRow(layout, 'tall'))
+    expect(personal.getPersonalData().layouts['g-1'].row).toBe('tall')
+    expect(sent).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ method: 'PUT', endpoint: '/groups/g-1/layout' })
+    expect((stored['g-1'] as { row: string }).row).toBe('tall')
+
+    // A load that answers while a change waits does not bring the old one back
+    personal.saveLayout('g-1', setRow(layout, 'compact'))
+    await personal.loadPersonalData(true)
+    expect(personal.getPersonalData().layouts['g-1'].row).toBe('compact')
+    await personal.flushLayouts()
+    expect((stored['g-1'] as { row: string }).row).toBe('compact')
+
+    // Removing it
+    personal.saveLayout('g-1', null)
+    expect(personal.getPersonalData().layouts).toEqual({})
+    await personal.flushLayouts()
+    expect(sent[sent.length - 1]).toMatchObject({
+      method: 'DELETE',
+      endpoint: '/groups/g-1/layout',
+    })
+    expect(stored).toEqual({})
+    vi.useRealTimers()
+  })
+
+  it('shows what the server has when a save fails', async () => {
+    const { personal, newLayout, setRow, fail } = await setup()
+    const layout = newLayout(content)
+    personal.saveLayout('g-1', layout)
+    await personal.flushLayouts()
+    fail()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    personal.saveLayout('g-1', setRow(layout, 'tall'))
+    await personal.flushLayouts()
+    expect(error).toHaveBeenCalled()
+    expect(personal.getPersonalData().layouts['g-1'].row).toBe('normal')
+    error.mockRestore()
+    vi.useRealTimers()
   })
 })

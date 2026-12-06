@@ -1,0 +1,270 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import '@testing-library/jest-dom'
+import DashboardView from '@/components/DashboardView'
+import { resetBoards } from '@/hooks/useBoards'
+import { setBoardOnScreen, setEditMode } from '@/lib/dashboard-store'
+import { newLayout, setSectionWidth, type TabContent } from '@/lib/layout'
+import { flushLayouts, loadPersonalData } from '@/lib/personal'
+import { api } from '@/lib/api'
+import type { Group, Service } from '@/types'
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useParams: () => ({}),
+  useSearchParams: () => new URLSearchParams(),
+}))
+vi.mock('@/hooks/useConfigFile', () => ({ useConfigFile: () => null }))
+vi.mock('@/lib/api', () => ({
+  api: {
+    getBoards: vi.fn(),
+    getServices: vi.fn(),
+    getGroups: vi.fn(),
+    getWidgets: vi.fn(),
+    getWidgetTypes: vi.fn(),
+    getBoardIntegrations: vi.fn(),
+    getIntegrations: vi.fn(),
+    getIntegrationKinds: vi.fn(),
+    getCurrentUser: vi.fn(),
+    createGroup: vi.fn(),
+    updateService: vi.fn(),
+    reorderTiles: vi.fn(),
+    // The requests of lib/personal.ts
+    call: vi.fn(),
+  },
+}))
+vi.mock('@/hooks/useDashboardStream', () => ({
+  useDashboardStream: () => ({ snapshots: {} }),
+  snapshotKey: (kind: string, id: string) => `${kind}:${id}`,
+}))
+vi.mock('@/components/DiscoveredTray', () => ({ default: () => null }))
+// The standard grid is the list of its tiles; a card of the layout is its name
+vi.mock('@/components/ServicesGrid', () => ({
+  default: ({ tiles }: { tiles: { id: string }[] }) => (
+    <ul data-testid="grid">
+      {tiles.map((tile) => (
+        <li key={tile.id}>{tile.id}</li>
+      ))}
+    </ul>
+  ),
+}))
+vi.mock('@/components/personal/LayoutCard', () => ({
+  default: ({ tile, size }: { tile: { id: string }; size: string }) => (
+    <span data-card={size}>{tile.id}</span>
+  ),
+}))
+vi.mock('@/components/IconSelector', () => ({ default: () => null }))
+const theme = {
+  openInNewTab: false,
+  enableCardResizing: true,
+  enableServiceGrouping: true,
+  cardScale: 'medium',
+  viewMode: 'grid',
+  statusStrip: { enabled: false, chips: [] },
+  groupDisplay: 'tabs',
+  loading: false,
+}
+vi.mock('@/contexts/ThemeContext', () => ({ useTheme: () => theme }))
+
+// The tab that was open is remembered here: every test starts without one
+const remembered: Record<string, string> = {}
+Object.defineProperty(window, 'localStorage', {
+  value: {
+    getItem: (key: string) => remembered[key] ?? null,
+    setItem: (key: string, value: string) => {
+      remembered[key] = String(value)
+    },
+    removeItem: (key: string) => {
+      delete remembered[key]
+    },
+  },
+})
+
+const group = (id: string, name: string, extra: Partial<Group> = {}): Group =>
+  ({
+    id,
+    board_id: 'b-home',
+    name,
+    color: '#ef4444',
+    position: 0,
+    is_default: false,
+    monitoring_enabled: true,
+    tile_style: 'cards',
+    created_at: '',
+    updated_at: '',
+    ...extra,
+  }) as Group
+const service = (id: string, group_id: string): Service =>
+  ({
+    id,
+    board_id: 'b-home',
+    name: id,
+    url: `https://${id}.test`,
+    icon: '🔗',
+    icon_type: 'emoji',
+    status: 'online',
+    position: 0,
+    card_size: '2x1',
+    group_id,
+    monitoring_enabled: true,
+    created_at: '',
+  }) as Service
+
+const groups = [
+  group('ocio', 'Ocio', { is_default: true }),
+  group('rail', 'Railway'),
+  group('media', 'Multimedia'),
+]
+const parents = { media: 'ocio' }
+const services = [service('calibre', 'ocio'), service('plex', 'media'), service('n8n', 'rail')]
+const content: TabContent = [
+  { id: 'ocio', tiles: [{ key: 'service:calibre', w: 2, h: 1 }] },
+  { id: 'media', tiles: [{ key: 'service:plex', w: 2, h: 1 }] },
+]
+
+// The layouts the server has, and what was sent to it
+let stored: Record<string, unknown>
+let sent: { method: string; endpoint: string; body?: unknown }[]
+
+const board = () => document.querySelector<HTMLElement>('[data-layout-board]')
+const sectionOf = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-layout-section="${id}"]`)
+const open = async () => {
+  render(<DashboardView />)
+  await screen.findByRole('tab', { name: 'Ocio' })
+  await act(async () => {
+    await loadPersonalData(true)
+  })
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  resetBoards()
+  Object.keys(remembered).forEach((key) => delete remembered[key])
+  window.history.replaceState(null, '', '/')
+  stored = {}
+  sent = []
+  vi.mocked(api.getBoards).mockResolvedValue({ data: [] })
+  vi.mocked(api.getServices).mockResolvedValue({ data: services })
+  vi.mocked(api.getGroups).mockResolvedValue({ data: groups })
+  vi.mocked(api.getWidgets).mockResolvedValue({ data: [] })
+  vi.mocked(api.getWidgetTypes).mockResolvedValue({ data: [] })
+  vi.mocked(api.getBoardIntegrations).mockResolvedValue({ data: [] })
+  vi.mocked(api.getIntegrations).mockResolvedValue({ data: [] })
+  vi.mocked(api.getIntegrationKinds).mockResolvedValue({ data: [] })
+  vi.mocked(api.call).mockImplementation(async (endpoint: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    if (method !== 'GET') {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      sent.push({ method, endpoint, body })
+      const id = endpoint.split('/')[2]
+      if (endpoint.endsWith('/layout')) {
+        if (method === 'PUT') stored[id] = body
+        else delete stored[id]
+      }
+      return { data: { group_id: id } as never }
+    }
+    return {
+      data: (endpoint.startsWith('/groups/layouts')
+        ? { ...stored }
+        : endpoint.startsWith('/groups/parents')
+          ? parents
+          : endpoint.startsWith('/services/tags')
+            ? {}
+            : []) as never,
+    }
+  })
+})
+
+afterEach(async () => {
+  await flushLayouts()
+  act(() => {
+    setEditMode(false)
+    setBoardOnScreen(null)
+  })
+})
+
+describe('a tab with a free layout', () => {
+  it('shows the standard grid while it has none', async () => {
+    await open()
+    expect(board()).toBeNull()
+    expect(screen.getAllByTestId('grid').length).toBeGreaterThan(0)
+    // Offered only in edit mode
+    expect(screen.queryByRole('button', { name: 'Free layout' })).toBeNull()
+  })
+
+  it('shows its sections on the board, each as wide as the layout says', async () => {
+    stored.ocio = setSectionWidth(newLayout(content), content, 'media', 2)
+    await open()
+    expect(board()).not.toBeNull()
+    expect(screen.queryByTestId('grid')).toBeNull()
+    expect(sectionOf('ocio')?.style.gridColumn).toBe('span 6')
+    expect(sectionOf('media')?.style.gridColumn).toBe('span 2')
+    expect(sectionOf('media')).toHaveTextContent('plex')
+    // Another tab has no layout: the standard grid
+    fireEvent.click(screen.getByRole('tab', { name: 'Railway' }))
+    expect(board()).toBeNull()
+    expect(screen.getByTestId('grid')).toHaveTextContent('n8n')
+  })
+
+  it('is started, changed and removed in edit mode, and saved', async () => {
+    await open()
+    act(() => setEditMode(true))
+    fireEvent.click(await screen.findByRole('button', { name: 'Free layout' }))
+    // The board shows the groups inside the tab too, though edit mode gives them a tab
+    expect(board()).not.toBeNull()
+    expect(sectionOf('media')).toHaveTextContent('plex')
+    expect(screen.queryByRole('button', { name: 'Free layout' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Width of Multimedia/ }))
+    expect(sectionOf('media')?.style.gridColumn).toBe('span 2')
+    await act(async () => {
+      await flushLayouts()
+    })
+    const saved = sent.filter((request) => request.endpoint === '/groups/ocio/layout')
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ method: 'PUT', body: { v: 1, cols: 6 } })
+    expect(
+      (stored.ocio as { sections: Record<string, { width: number }> }).sections.media.width
+    ).toBe(2)
+
+    // A group inside another has no layout of its own
+    fireEvent.click(screen.getByRole('tab', { name: 'Multimedia' }))
+    expect(board()).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Free layout' })).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Ocio' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove layout' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove it? Click again' }))
+    expect(board()).toBeNull()
+    await act(async () => {
+      await flushLayouts()
+    })
+    expect(sent[sent.length - 1]).toMatchObject({
+      method: 'DELETE',
+      endpoint: '/groups/ocio/layout',
+    })
+    expect(stored).toEqual({})
+  })
+
+  it('adds a section as a group inside the group of the tab', async () => {
+    stored.ocio = newLayout(content)
+    vi.mocked(api.createGroup).mockResolvedValue({ data: group('juegos', 'Juegos') })
+    await open()
+    act(() => setEditMode(true))
+    fireEvent.click(await screen.findByRole('button', { name: '+ Section' }))
+    const name = screen.getByRole('textbox', { name: 'Name of the section' })
+    fireEvent.change(name, { target: { value: 'Juegos' } })
+    await act(async () => {
+      fireEvent.submit(name.closest('form')!)
+    })
+    expect(api.createGroup).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Juegos', tile_style: 'cards' })
+    )
+    expect(sent).toContainEqual({
+      method: 'PUT',
+      endpoint: '/groups/juegos/parent',
+      body: { parent_id: 'ocio' },
+    })
+  })
+})

@@ -1650,6 +1650,68 @@
         "resume": "Reanudar",
         "failed": "No se ha podido hacer."
       }
+    },
+    "layout": {
+      "start": "Diseño libre",
+      "startHint": "Da a esta pestaña un diseño propio: secciones lado a lado y tarjetas de cualquier tamaño",
+      "toolbar": {
+        "label": "Diseño de la pestaña",
+        "undo": "Deshacer",
+        "redo": "Rehacer",
+        "template": "Plantilla",
+        "choose": "Elegir…",
+        "row": "Altura de fila",
+        "cols": "Columnas",
+        "addNote": "+ Nota",
+        "addSection": "+ Sección",
+        "sectionName": "Nombre de la sección",
+        "add": "Añadir",
+        "remove": "Quitar diseño",
+        "removeConfirm": "¿Quitarlo? Pulsa otra vez"
+      },
+      "templates": {
+        "main": "Principal y lateral",
+        "halves": "Dos mitades",
+        "thirds": "Tres columnas",
+        "stack": "Todo apilado"
+      },
+      "rows": {
+        "compact": "Compacta",
+        "normal": "Normal",
+        "tall": "Amplia"
+      },
+      "section": {
+        "move": "Mover la sección {name}",
+        "fold": "Plegar {name}",
+        "unfold": "Desplegar {name}",
+        "free": "Libre",
+        "auto": "Ordenada",
+        "freeHint": "Las tarjetas se quedan donde las sueltas. Pulsa para que se ordenen solas",
+        "autoHint": "Las tarjetas se ordenan solas, sin huecos. Pulsa para colocarlas libremente",
+        "compact": "Compactar",
+        "compactHint": "Subir las tarjetas y quitar los huecos",
+        "width": "Ancho de {name}: {width} de {cols} columnas. Pulsa para cambiarlo",
+        "full": "Todo",
+        "edge": "Tira para cambiar el ancho de {name}"
+      },
+      "tile": {
+        "label": "{name}, {size}",
+        "labelPinned": "{name}, {size}, fijada",
+        "move": "Mover {name}",
+        "pin": "Fijar {name}",
+        "unpin": "Soltar {name}",
+        "edit": "Editar {name}",
+        "delete": "Eliminar {name}",
+        "size": "Tamaño de {name}: {size}. Pulsa para cambiarlo",
+        "resize": "Tira para cambiar el tamaño"
+      },
+      "picker": {
+        "size": "Ancho × alto: {size}"
+      },
+      "note": {
+        "name": "Nota",
+        "placeholder": "Escribe una nota…"
+      }
     }
   }
 }
