@@ -271,6 +271,21 @@ func TestTransfer_LargeExportStaysImportable(t *testing.T) {
 	assert.Equal(t, http.StatusOK, status, string(body))
 }
 
+// Text alone over the limit gives no file an import would refuse
+func TestTransfer_ExportTooLargeWithoutImages(t *testing.T) {
+	app, db := setupTransferTestApp(t, integrationOwnerID)
+	_, err := db.Exec(`INSERT INTO services (id, user_id, name, url, icon, description, status, created_at, updated_at)
+		VALUES ('big', ?, 'Big', 'http://a.lan', '🔗', ?, 'unknown', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		integrationOwnerID, strings.Repeat("a", MaxImportSize))
+	require.NoError(t, err)
+
+	status, header, body := transferRequest(t, app, http.MethodGet, "/export", "")
+
+	assert.Equal(t, http.StatusUnprocessableEntity, status)
+	assert.JSONEq(t, `{"error":"Even without images the export exceeds the maximum size of 10 MB an import takes"}`, string(body))
+	assert.Empty(t, header.Get("Content-Disposition"))
+}
+
 func TestTransfer_ImportRejects(t *testing.T) {
 	app, db := setupTransferTestApp(t, integrationOwnerID)
 	valid := `{"version":1,"services":[{"name":"A","url":"http://a.lan"}]}`

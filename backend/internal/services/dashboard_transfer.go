@@ -33,6 +33,10 @@ const (
 	pendingIcon = "pending"
 )
 
+// ErrExportTooLarge: even without its images the export is larger than an
+// import takes
+var ErrExportTooLarge = errors.New("the export is too large to import, even without images")
+
 // ImageKind tells an ImageStore which uploads are meant
 type ImageKind int
 
@@ -313,8 +317,8 @@ func (s *DashboardTransferService) Export(ctx context.Context, userID string) (*
 
 // fitImages leaves embedded images out, the wallpaper first and then icons
 // from the last service, until the document fits in an import as the browser
-// saves it: indented (DashboardExport.tsx). Text alone that is too large
-// stays too large.
+// saves it: indented (DashboardExport.tsx). Text alone that is too large is
+// ErrExportTooLarge.
 func fitImages(doc *dashdoc.Document) error {
 	raw, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
@@ -336,6 +340,16 @@ func fitImages(doc *dashdoc.Document) error {
 			omit(&service.IconData)
 			service.IconType = models.IconTypeEmoji
 		}
+	}
+	if size <= MaxDocumentSize {
+		return nil
+	}
+	// The estimate runs high: the document decides
+	if raw, err = json.MarshalIndent(doc, "", "  "); err != nil {
+		return fmt.Errorf("failed to measure the export: %w", err)
+	}
+	if len(raw) > MaxDocumentSize {
+		return ErrExportTooLarge
 	}
 	return nil
 }
