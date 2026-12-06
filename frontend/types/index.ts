@@ -1,3 +1,5 @@
+import type { Language } from '@/i18n/locale'
+
 // User types
 export interface User {
   id: string
@@ -10,6 +12,16 @@ export interface User {
   last_activity_at?: string
   created_at: string
   updated_at?: string
+  // Set when this user's dashboard comes from a config file (NIMBUS_CONFIG_FILE)
+  config_file?: ConfigFileStatus
+}
+
+// What the config file locks for its owner
+export interface ConfigFileStatus {
+  // Groups, services, widgets and integrations can't be edited
+  read_only: boolean
+  // The look and layout settings can't be edited either
+  preferences: boolean
 }
 
 // Auth types
@@ -36,8 +48,41 @@ export type CardSize = '1x1' | '2x1' | '1x2' | '2x2'
 export type CardScale = 'small' | 'medium' | 'large'
 export type ViewMode = 'grid' | 'list'
 
+// Board types. A board is one dashboard: its own groups, services and
+// widgets. Every user has a default board (/dashboard).
+export interface Board {
+  id: string
+  name: string
+  slug: string // /board/<slug>
+  position: number
+  is_default: boolean
+  is_shared: boolean // every user sees it; only its owner edits it
+  visibility: 'all'
+  owned: boolean // false for a board someone else shares
+  can_edit: boolean
+}
+
+// Omitted fields keep their value. Without a slug a new board gets one from
+// its name.
+export interface BoardRequest {
+  name?: string
+  slug?: string
+  is_shared?: boolean
+}
+
+// What a viewer of a shared board learns about an integration on it: enough
+// to label its numbers (see kpisForIntegration). kpis are its kind's, as a
+// viewer may not get an admin-only kind from /integrations/kinds.
+export interface BoardIntegration {
+  id: string
+  kind: string
+  options: Record<string, boolean>
+  kpis?: Kpi[]
+}
+
 export interface Service {
   id: string
+  board_id?: string
   name: string
   url: string
   icon?: string
@@ -64,6 +109,7 @@ export interface ServiceCreateRequest {
   description?: string
   card_size?: CardSize
   group_id?: string
+  board_id?: string // the default board when omitted
   integration_id?: string
   monitoring_enabled?: boolean
 }
@@ -77,6 +123,7 @@ export interface ServiceUpdateRequest {
   description?: string
   card_size?: CardSize
   group_id?: string
+  board_id?: string // another board moves the service there, ungrouped
   integration_id?: string // '' unlinks, omitted keeps the link
   monitoring_enabled?: boolean
 }
@@ -180,6 +227,7 @@ export interface IntegrationPayload {
 // Widget types (dashboard tiles that are not links)
 export interface Widget {
   id: string
+  board_id?: string
   type: string
   title: string
   group_id: string | null
@@ -212,6 +260,7 @@ export interface WidgetCreateRequest {
   type: string
   title?: string
   group_id?: string
+  board_id?: string // the default board when omitted
   integration_id?: string
   config?: Record<string, unknown>
   card_size?: CardSize
@@ -221,6 +270,7 @@ export interface WidgetCreateRequest {
 export interface WidgetUpdateRequest {
   title?: string
   group_id?: string
+  board_id?: string // another board moves the widget there, ungrouped
   integration_id?: string
   config?: Record<string, unknown>
   card_size?: CardSize
@@ -416,6 +466,7 @@ export type TileStyle = 'cards' | 'chips'
 
 export interface Group {
   id: string
+  board_id?: string
   name: string
   color: string
   position: number
@@ -428,6 +479,7 @@ export interface Group {
 
 export interface GroupCreateRequest {
   name: string
+  board_id?: string // the default board when omitted
   color?: string
   monitoring_enabled?: boolean
   tile_style?: TileStyle
@@ -465,6 +517,20 @@ export interface Theme {
   accent_color?: string
 }
 
+// The values are listed in lib/theme-presets.ts
+export type ThemePreset =
+  | 'default'
+  | 'catppuccin-mocha'
+  | 'catppuccin-latte'
+  | 'nord'
+  | 'dracula'
+  | 'gruvbox-dark'
+  | 'gruvbox-light'
+  | 'tokyo-night'
+export type ThemeFont = 'default' | 'system' | 'inter' | 'jetbrains-mono'
+export type IconSource =
+  'dashboard-icons-svg' | 'dashboard-icons-png' | 'dashboard-icons-webp' | 'selfhst'
+
 export interface UserPreferences {
   theme_mode: 'light' | 'dark' | 'auto'
   theme_background?: string
@@ -481,6 +547,12 @@ export interface UserPreferences {
   layout_mode: LayoutMode
   group_display: GroupDisplay | null // null follows the layout
   status_strip: StatusStrip
+  theme_preset?: ThemePreset
+  theme_font?: ThemeFont
+  kpi_mono?: boolean // monospace KPI labels
+  icon_source?: IconSource
+  custom_css?: string
+  language?: Language | null // null follows the browser
   updated_at?: string
 }
 
@@ -527,6 +599,12 @@ export interface PreferencesUpdateRequest {
   layout_mode?: LayoutMode
   group_display?: GroupDisplay
   status_strip?: StatusStrip
+  theme_preset?: ThemePreset
+  theme_font?: ThemeFont
+  kpi_mono?: boolean
+  icon_source?: IconSource
+  custom_css?: string // "" clears it
+  language?: Language | null // null: follow the browser
 }
 
 // API response types
@@ -808,6 +886,53 @@ export interface ImportCount {
   removed: number
 }
 
+// The parts of a dashboard document the import wizard shows and maps
+export interface DocumentGroup {
+  ref?: string
+  name: string
+  default?: boolean
+  [key: string]: unknown
+}
+
+export interface DocumentService {
+  name: string
+  url: string
+  group_ref?: string
+  integration_ref?: string
+  [key: string]: unknown
+}
+
+export interface DocumentIntegration {
+  ref?: string
+  kind: string
+  name: string
+  base_url: string
+  [key: string]: unknown
+}
+
+export interface DocumentWidget {
+  type: string
+  group_ref?: string
+  [key: string]: unknown
+}
+
+export interface ConvertedDocument extends DashboardDocument {
+  groups: DocumentGroup[]
+  services: DocumentService[]
+  integrations: DocumentIntegration[]
+  widgets: DocumentWidget[]
+}
+
+// Other dashboards whose config can be converted
+export type ImportFormat = 'homepage' | 'homarr' | 'homer' | 'dashy' | 'compose'
+
+// A converted config: the document to import and what was left out
+export interface ConvertResult {
+  format: ImportFormat
+  document: ConvertedDocument
+  warnings: string[]
+}
+
 export interface ImportSummary {
   mode: ImportMode
   dry_run: boolean
@@ -818,6 +943,10 @@ export interface ImportSummary {
   preferences: boolean
   needs_credentials: number
   needs_secrets: number
+  custom_css?: string // the custom CSS a replace applies
+  // Set by a replace while the public status page shows one of the user's
+  // groups: kept when the file has a group with that name, which it then shows
+  status_page?: { group: string; kept: boolean }
 }
 
 // One problem in an imported document, e.g. path "services[2].url"
@@ -826,8 +955,7 @@ export interface ImportIssue {
   message: string
 }
 
-// ============================================
-// Docker discovery
+// =====================================// Docker discovery
 // ============================================
 
 // A container that can become a service. Every text field comes from
@@ -874,4 +1002,39 @@ export interface DiscoveryAddRequest {
   icon_url?: string
   group?: string
   description?: string
+}
+
+// Public status page: the admin configuration
+export interface StatusPageSettings {
+  enabled: boolean
+  group_id: string
+  title: string
+  logo: string // File name of an uploaded service icon, or empty
+  show_links: boolean
+}
+
+export type StatusPageOverall = 'operational' | 'degraded' | 'outage' | 'unknown'
+
+// One row of the public status page. Uptime values are percentages; null
+// means there were no checks in that period.
+export interface PublicStatusService {
+  name: string
+  icon: string
+  icon_type: 'emoji' | 'image_upload' | 'image_url'
+  icon_image_path?: string
+  status: 'online' | 'offline' | 'unknown'
+  url?: string // Only when the admin shows links
+  uptime_24h: number | null
+  uptime_7d: number | null
+  bars_24h: (number | null)[]
+  bars_7d: (number | null)[]
+}
+
+// What anonymous visitors get from GET /public/status
+export interface PublicStatusPage {
+  title: string
+  logo?: string
+  overall: StatusPageOverall
+  updated_at: string
+  services: PublicStatusService[]
 }

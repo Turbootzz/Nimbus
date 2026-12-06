@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/nimbus/backend/internal/testutil"
 	"io"
 	"net"
 	"net/http"
@@ -141,6 +142,7 @@ func setupDiscoveryDB(t *testing.T) *sql.DB {
 	t.Cleanup(func() { db.Close() })
 	_, err = db.Exec(discoverySchema)
 	require.NoError(t, err)
+	testutil.AddBoards(t, db)
 	return db
 }
 
@@ -617,6 +619,27 @@ func TestDiscoveryService_AutoAddSkipsIgnored(t *testing.T) {
 	added, err := f.service.AutoAdd(ctx)
 	require.NoError(t, err)
 	assert.Zero(t, added)
+}
+
+func TestDiscoveryService_AutoAddSkipsAConfigManagedDashboard(t *testing.T) {
+	db := setupDiscoveryDB(t)
+	f := newDiscoveryFixture(t, db)
+	docker, _ := fakeDocker(t, discoveryContainers)
+	f.addDocker(t, discoveryAdminID, "Homelab", docker.URL)
+	_, err := db.Exec(`UPDATE system_settings SET value = 'true' WHERE key = 'discovery_auto_add'`)
+	require.NoError(t, err)
+	ctx := context.Background()
+
+	managed := true
+	f.service.SetManaged(func(userID string) bool { return managed && userID == discoveryAdminID })
+	added, err := f.service.AutoAdd(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, added, "the config file decides which services there are")
+
+	managed = false
+	added, err = f.service.AutoAdd(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, added)
 }
 
 func TestSettingsHandler_DiscoveryAutoAddIsBoolean(t *testing.T) {

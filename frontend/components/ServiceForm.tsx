@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { useTranslations } from 'next-intl'
 import { api } from '@/lib/api'
 import { isValidUrl } from '@/lib/utils/url'
 import IconSelector from '@/components/IconSelector'
@@ -12,12 +13,19 @@ import { Toggle } from '@/components/ui/Toggle'
 import type { IconType, Group, Service } from '@/types'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useGroupMonitoringLock } from '@/hooks/useGroupMonitoringLock'
+import { useConfigFile } from '@/hooks/useConfigFile'
+import { canEdit } from '@/lib/config-file'
+import { ReadOnlyNote } from '@/components/ConfigFileBanner'
+import BoardSelect from '@/components/boards/BoardSelect'
 
 interface ServiceFormProps {
   // Edits this service when set, otherwise creates a new one
   service?: Service
   // Group preselected for a new service; falls back to the default group
   initialGroupId?: string | null
+  // The board whose groups are offered and a new service goes to; the
+  // user's default board when undefined
+  boardId?: string
   // 'page' is a card on a page, 'modal' fills a dialog and scrolls inside it
   variant?: 'page' | 'modal'
   onSaved: (service: Service) => void
@@ -37,20 +45,27 @@ const cancelClass =
 export default function ServiceForm({
   service,
   initialGroupId,
+  boardId,
   variant = 'page',
   onSaved,
   cancelHref,
   onCancel,
   onSavingChange,
 }: ServiceFormProps) {
+  const t = useTranslations('services.form')
   const isEdit = !!service
   const isModal = variant === 'modal'
   const { enableServiceGrouping } = useTheme()
   const [isSaving, setIsSaving] = useState(false)
+  // Locked by a config file: saving would be refused
+  const configFile = useConfigFile()
+  const readOnly = configFile?.read_only ?? false
   const [error, setError] = useState('')
   const [uploadedFile, setUploadedFile] = useState<File | null>(null)
   const [groups, setGroups] = useState<Group[]>([])
   const [groupsLoading, setGroupsLoading] = useState(true)
+  // Another board moves the service there, out of its group; '' stays
+  const [moveTo, setMoveTo] = useState('')
 
   const [formData, setFormData] = useState({
     name: service?.name ?? '',
@@ -75,6 +90,8 @@ export default function ServiceForm({
 
   // Fetch groups when grouping is enabled
   useEffect(() => {
+    // Groups of a board asked for before the last one are not shown
+    let stale = false
     const fetchGroups = async () => {
       if (!enableServiceGrouping) {
         setGroupsLoading(false)
@@ -82,10 +99,14 @@ export default function ServiceForm({
       }
 
       setGroupsLoading(true)
+      // A group of the board a new service was meant for before is not sent
+      if (!isEdit) setFormData((prev) => ({ ...prev, group_id: '' }))
       try {
-        const response = await api.getGroups()
+        // A service is edited with the groups of the board it is on
+        const response = await api.getGroups(service?.board_id ?? boardId)
+        if (stale) return
         if (response.error) {
-          setError(`Failed to load groups: ${response.error.message}`)
+          setError(t('errors.loadGroups', { message: response.error.message }))
           return
         }
         if (response.data) {
@@ -103,14 +124,17 @@ export default function ServiceForm({
         }
       } catch (error) {
         console.error('Failed to fetch groups:', error)
-        setError('Failed to load groups. Please try again.')
+        if (!stale) setError(t('errors.loadGroupsRetry'))
       } finally {
-        setGroupsLoading(false)
+        if (!stale) setGroupsLoading(false)
       }
     }
 
     fetchGroups()
-  }, [enableServiceGrouping, initialGroupId, isEdit])
+    return () => {
+      stale = true
+    }
+  }, [enableServiceGrouping, initialGroupId, isEdit, boardId, service?.board_id, t])
 
   const setSaving = (next: boolean) => {
     setIsSaving(next)
@@ -122,15 +146,15 @@ export default function ServiceForm({
     setError('')
 
     if (!formData.name.trim()) {
-      setError('Service name is required')
+      setError(t('errors.nameRequired'))
       return
     }
     if (!formData.url.trim()) {
-      setError('Service URL is required')
+      setError(t('errors.urlRequired'))
       return
     }
     if (!isValidUrl(formData.url)) {
-      setError('Please enter a valid URL (e.g., https://example.com)')
+      setError(t('errors.invalidUrl'))
       return
     }
 
@@ -141,7 +165,7 @@ export default function ServiceForm({
       if (formData.icon_type === 'image_upload' && uploadedFile) {
         const uploadResponse = await api.uploadServiceIcon(uploadedFile)
         if (uploadResponse.error) {
-          setError(`Image upload failed: ${uploadResponse.error.message}`)
+          setError(t('errors.uploadFailed', { message: uploadResponse.error.message }))
           return
         }
         iconImagePath = uploadResponse.data?.icon_image_path || ''
@@ -157,29 +181,32 @@ export default function ServiceForm({
         monitoring_enabled: formData.monitoring_enabled,
       }
       // An update sends '' to clear the group or unlink the integration; a
-      // new service leaves them out
+      // new service leaves them out. A move leaves the group behind.
       const response = service
         ? await api.updateService(service.id, {
             ...data,
-            group_id: enableServiceGrouping ? formData.group_id : undefined,
+            group_id: moveTo ? '' : enableServiceGrouping ? formData.group_id : undefined,
             integration_id: formData.integration_id,
+            ...(moveTo && { board_id: moveTo }),
           })
         : await api.createService({
             ...data,
             group_id: enableServiceGrouping && formData.group_id ? formData.group_id : undefined,
+            board_id: boardId,
             integration_id: formData.integration_id || undefined,
           })
 
       if (response.error || !response.data) {
-        setError(response.error?.message || 'Unable to save service. Please try again.')
+        setError(response.error?.message || t('errors.saveFailed'))
         return
       }
       onSaved(response.data)
     } catch (error) {
       console.error('Failed to save service:', error)
-      const action = isEdit ? 'update' : 'create'
       setError(
-        error instanceof Error ? error.message : `Unable to ${action} service. Please try again.`
+        error instanceof Error
+          ? error.message
+          : t(isEdit ? 'errors.updateFailed' : 'errors.createFailed')
       )
     } finally {
       setSaving(false)
@@ -193,11 +220,11 @@ export default function ServiceForm({
 
   const submitLabel = isEdit
     ? isSaving
-      ? 'Saving...'
-      : 'Save Changes'
+      ? t('saving')
+      : t('saveChanges')
     : isSaving
-      ? 'Creating...'
-      : 'Create Service'
+      ? t('creating')
+      : t('create')
 
   return (
     <>
@@ -222,7 +249,7 @@ export default function ServiceForm({
           {/* Service Name */}
           <div>
             <label htmlFor="name" className={labelClass}>
-              Service Name <span className="text-error">*</span>
+              {t('name')} <span className="text-error">*</span>
             </label>
             <input
               type="text"
@@ -231,7 +258,7 @@ export default function ServiceForm({
               value={formData.name}
               onChange={handleChange}
               className={inputClass}
-              placeholder="e.g., Plex Media Server"
+              placeholder={t('namePlaceholder')}
               required
               disabled={isSaving}
               autoFocus={isModal}
@@ -241,7 +268,7 @@ export default function ServiceForm({
           {/* Service URL */}
           <div>
             <label htmlFor="url" className={labelClass}>
-              Service URL <span className="text-error">*</span>
+              {t('url')} <span className="text-error">*</span>
             </label>
             <input
               type="url"
@@ -254,9 +281,7 @@ export default function ServiceForm({
               required
               disabled={isSaving}
             />
-            <p className="text-text-muted mt-1 text-xs">
-              The URL where your service can be accessed
-            </p>
+            <p className="text-text-muted mt-1 text-xs">{t('urlHint')}</p>
           </div>
 
           {/* Service Icon */}
@@ -277,8 +302,18 @@ export default function ServiceForm({
             onFileSelect={(file) => setUploadedFile(file)}
           />
 
-          {/* Group Selector (only when grouping is enabled) */}
-          {enableServiceGrouping && (
+          {service && (
+            <BoardSelect
+              id="service-board"
+              currentBoardId={service.board_id}
+              value={moveTo}
+              onChange={setMoveTo}
+              disabled={isSaving}
+            />
+          )}
+
+          {/* Group Selector (only when grouping is enabled); a move clears it */}
+          {enableServiceGrouping && !moveTo && (
             <GroupSelector
               value={formData.group_id}
               onChange={(value) => setFormData((prev) => ({ ...prev, group_id: value }))}
@@ -300,7 +335,7 @@ export default function ServiceForm({
           {/* Service Description */}
           <div>
             <label htmlFor="description" className={labelClass}>
-              Description
+              {t('description')}
             </label>
             <textarea
               id="description"
@@ -309,7 +344,7 @@ export default function ServiceForm({
               onChange={handleChange}
               rows={3}
               className={inputClass}
-              placeholder="Brief description of what this service does"
+              placeholder={t('descriptionPlaceholder')}
               disabled={isSaving}
             />
           </div>
@@ -321,7 +356,7 @@ export default function ServiceForm({
             onChange={(enabled) =>
               setFormData((prev) => ({ ...prev, monitoring_enabled: enabled }))
             }
-            label="Enable Monitoring"
+            label={t('monitoring')}
             description={monitoringDescription}
             disabled={isSaving || groupMonitoringDisabled}
           />
@@ -335,21 +370,22 @@ export default function ServiceForm({
         >
           {cancelHref ? (
             <Link href={cancelHref} className={cancelClass}>
-              Cancel
+              {t('cancel')}
             </Link>
           ) : (
             <button type="button" onClick={onCancel} disabled={isSaving} className={cancelClass}>
-              Cancel
+              {t('cancel')}
             </button>
           )}
           <button
             type="submit"
-            disabled={isSaving}
+            disabled={isSaving || !canEdit(configFile)}
             className="bg-primary hover:bg-primary-hover rounded-md px-6 py-2 text-sm font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitLabel}
           </button>
         </div>
+        {readOnly && <ReadOnlyNote />}
       </form>
     </>
   )
