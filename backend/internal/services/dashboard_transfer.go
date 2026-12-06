@@ -33,6 +33,10 @@ const (
 	pendingIcon = "pending"
 )
 
+// ErrExportTooLarge: even without its images the export is larger than an
+// import takes
+var ErrExportTooLarge = errors.New("the export is too large to import, even without images")
+
 // ImageKind tells an ImageStore which uploads are meant
 type ImageKind int
 
@@ -313,15 +317,15 @@ func (s *DashboardTransferService) Export(ctx context.Context, userID string) (*
 
 // fitImages leaves embedded images out, the wallpaper first and then icons
 // from the last service, until the document fits in an import as the browser
-// saves it: indented (DashboardExport.tsx). Text alone that is too large
-// stays too large.
+// saves it: indented (DashboardExport.tsx). Text alone that is too large is
+// ErrExportTooLarge.
 func fitImages(doc *dashdoc.Document) error {
-	raw, err := json.MarshalIndent(doc, "", "  ")
+	size, err := savedSize(doc)
 	if err != nil {
-		return fmt.Errorf("failed to measure the export: %w", err)
+		return err
 	}
 	// The margin covers omitted_images growing
-	size := len(raw) + 64
+	size += 64
 	omit := func(data *string) {
 		size -= len(*data)
 		*data = ""
@@ -337,13 +341,56 @@ func fitImages(doc *dashdoc.Document) error {
 			service.IconType = models.IconTypeEmoji
 		}
 	}
+	if size <= MaxDocumentSize {
+		return nil
+	}
+	// The estimate runs high: the document decides
+	if size, err = savedSize(doc); err != nil {
+		return err
+	}
+	if size > MaxDocumentSize {
+		return ErrExportTooLarge
+	}
 	return nil
+}
+
+// savedSize is the size of doc as the browser saves it, with
+// JSON.stringify(doc, null, 2): unlike json.Marshal that leaves <, > and &
+// as they are and ends without a newline. U+2028 and U+2029 still count as
+// escaped here, three bytes over each, which errs on the safe side.
+func savedSize(doc *dashdoc.Document) (int, error) {
+	var saved bytes.Buffer
+	encoder := json.NewEncoder(&saved)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(doc); err != nil {
+		return 0, fmt.Errorf("failed to measure the export: %w", err)
+	}
+	return saved.Len() - 1, nil
+}
+
+// RemoveIcons deletes the uploaded icon files of services that were removed
+// or changed, unless a service uses one now: services can share a file, also
+// with other users. Files that could not be checked stay.
+func (s *DashboardTransferService) RemoveIcons(ctx context.Context, icons []string) {
+	if len(icons) == 0 {
+		return
+	}
+	unused, err := s.Dashboard.UnusedIcons(ctx, icons)
+	if err != nil {
+		log.Printf("Dashboard: kept %d icon files that may be unused: %v", len(icons), err)
+		return
+	}
+	for _, icon := range unused {
+		s.Images.Remove(ImageIcon, icon)
+	}
 }
 
 func (s *DashboardTransferService) exportPreferences(p *models.UserPreferences, integrationRefs, widgetRefs map[string]string, budget, omitted *int) *dashdoc.Preferences {
 	out := &dashdoc.Preferences{
 		ThemeMode:             &p.ThemeMode,
 		ThemeAccentColor:      new(string),
+		Language:              new(string),
 		OpenInNewTab:          &p.OpenInNewTab,
 		EnableCardResizing:    &p.EnableCardResizing,
 		EnableServiceGrouping: &p.EnableServiceGrouping,
@@ -364,6 +411,9 @@ func (s *DashboardTransferService) exportPreferences(p *models.UserPreferences, 
 	}
 	if p.ThemeAccentColor != nil {
 		out.ThemeAccentColor = p.ThemeAccentColor
+	}
+	if p.Language != nil {
+		out.Language = p.Language
 	}
 
 	switch background := p.ThemeBackground; {
@@ -589,9 +639,7 @@ func (s *DashboardTransferService) run(ctx context.Context, userID string, doc *
 	}
 
 	// Committed. The rest mirrors what the normal delete and save paths do.
-	for _, icon := range applied.RemovedIcons {
-		s.Images.Remove(ImageIcon, icon)
-	}
+	s.RemoveIcons(ctx, applied.RemovedIcons)
 	forgetIntegrations()
 	releaseWallpaper()
 	if p.rows.Preferences != nil && p.rows.Preferences.ThemeBackground.IsSet() {
@@ -1065,6 +1113,17 @@ func (s *DashboardTransferService) planPreferences(in *dashdoc.Preferences, inte
 			issues.Add("preferences.theme_accent_color", "must be a valid hex color (e.g., #3B82F6)")
 		}
 		req.ThemeAccentColor = models.NullableString{Value: in.ThemeAccentColor, Set: true}
+	}
+
+	switch {
+	case in.Language == nil:
+	case *in.Language == "":
+		req.Language = models.NullableString{Set: true}
+	default:
+		if !models.ValidLanguage(*in.Language) {
+			issues.Add("preferences.language", "must be one of: %s", models.Languages)
+		}
+		req.Language = models.NullableString{Value: in.Language, Set: true}
 	}
 
 	if in.StatusStrip != nil {

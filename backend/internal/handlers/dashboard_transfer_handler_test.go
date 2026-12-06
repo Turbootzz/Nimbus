@@ -66,7 +66,7 @@ const transferTestSchema = `
 		status_strip TEXT NOT NULL DEFAULT '{"enabled": false, "chips": []}',
 		theme_preset TEXT NOT NULL DEFAULT 'default', theme_font TEXT NOT NULL DEFAULT 'default',
 		kpi_mono BOOLEAN NOT NULL DEFAULT 0, icon_source TEXT NOT NULL DEFAULT 'dashboard-icons-svg',
-		custom_css TEXT NOT NULL DEFAULT '',
+		custom_css TEXT NOT NULL DEFAULT '', language TEXT,
 		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 	INSERT INTO users (id) VALUES ('dddddddd-dddd-dddd-dddd-ddddddddddd1'), ('dddddddd-dddd-dddd-dddd-ddddddddddd2');
@@ -170,6 +170,7 @@ func transferTestDocument() string {
 			"theme_mode": "dark",
 			"group_display": "sections",
 			"theme_preset": "nord",
+			"language": "fr",
 			"custom_css": ".glass-card { border-radius: 0 }",
 			"wallpaper_data": "` + image + `",
 			"status_strip": {"enabled": true, "chips": [{"source": "integration", "ref": "sonarr", "kpi": "queued"}]}
@@ -216,6 +217,7 @@ func TestTransfer_ImportExportRoundTrip(t *testing.T) {
 	assert.Contains(t, string(first), `"tile_style":"chips"`)
 	assert.Contains(t, string(first), `"group_display":"sections"`)
 	assert.Contains(t, string(first), `"theme_preset":"nord"`)
+	assert.Contains(t, string(first), `"language":"fr"`)
 	assert.Contains(t, string(first), `"custom_css":".glass-card { border-radius: 0 }"`)
 
 	// Importing the export replaces the dashboard by an identical one
@@ -267,6 +269,21 @@ func TestTransfer_LargeExportStaysImportable(t *testing.T) {
 	assert.Equal(t, 4, doc.OmittedImages)
 	status, _, body = transferRequest(t, app, http.MethodPost, "/import?mode=replace&dry_run=1", string(saved))
 	assert.Equal(t, http.StatusOK, status, string(body))
+}
+
+// Text alone over the limit gives no file an import would refuse
+func TestTransfer_ExportTooLargeWithoutImages(t *testing.T) {
+	app, db := setupTransferTestApp(t, integrationOwnerID)
+	_, err := db.Exec(`INSERT INTO services (id, user_id, name, url, icon, description, status, created_at, updated_at)
+		VALUES ('big', ?, 'Big', 'http://a.lan', '🔗', ?, 'unknown', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		integrationOwnerID, strings.Repeat("a", MaxImportSize))
+	require.NoError(t, err)
+
+	status, header, body := transferRequest(t, app, http.MethodGet, "/export", "")
+
+	assert.Equal(t, http.StatusUnprocessableEntity, status)
+	assert.JSONEq(t, `{"error":"Even without images the export exceeds the maximum size of 10 MB an import takes"}`, string(body))
+	assert.Empty(t, header.Get("Content-Disposition"))
 }
 
 func TestTransfer_ImportRejects(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/lib/pq"
 	"github.com/nimbus/backend/internal/db"
@@ -220,19 +221,22 @@ func ungroupedBoard(group *models.Group) any {
 	return nil
 }
 
-// Update saves the editable fields of the user's service if it is still on
-// service.BoardID: the caller checked its group against that board, so a
-// service moved to another board meanwhile is left alone (sql.ErrNoRows)
-func (r *ServiceRepository) Update(ctx context.Context, service *models.Service) error {
-	return updateService(ctx, r.db, service)
+// Update saves the editable fields of the user's service that differ from
+// read, the service as the caller read it; the others keep what is stored
+// now, so a resize saved meanwhile keeps its size and an edit its name. It
+// only saves while the service is still on service.BoardID: the caller
+// checked its group against that board, so a service moved to another board
+// meanwhile is left alone (sql.ErrNoRows). service becomes the stored row.
+func (r *ServiceRepository) Update(ctx context.Context, read, service *models.Service) error {
+	return updateService(ctx, r.db, read, service, false)
 }
 
 // Move saves the service like Update and puts it on boardID, after the
 // user's last tile, in one transaction. The caller checks that the board is
 // the user's and sets the service's group for it.
-func (r *ServiceRepository) Move(ctx context.Context, service *models.Service, boardID string) error {
+func (r *ServiceRepository) Move(ctx context.Context, read, service *models.Service, boardID string) error {
 	position, err := moveTile(ctx, r.db, "services", service.UserID, service.ID, boardID, func(tx *sql.Tx) error {
-		return updateService(ctx, tx, service)
+		return updateService(ctx, tx, read, service, true)
 	})
 	if err != nil {
 		return err
@@ -241,45 +245,38 @@ func (r *ServiceRepository) Move(ctx context.Context, service *models.Service, b
 	return nil
 }
 
-func updateService(ctx context.Context, q execQuerier, service *models.Service) error {
-	query := `
-		UPDATE services
-		SET name = $1, url = $2, icon = $3, icon_type = $4, icon_image_path = $5, description = $6, card_size = $7, group_id = $8, integration_id = $9, monitoring_enabled = $10, updated_at = $11
-		WHERE id = $12 AND user_id = $13 AND board_id = $14
-	`
+// updateService writes what changed since read. A move always writes the
+// group: one set meanwhile belongs to the board the service leaves.
+func updateService(ctx context.Context, q rowQuerier, read, service *models.Service, move bool) error {
+	sets, args := []string{"updated_at = $1"}, []any{service.UpdatedAt}
+	set := func(column string, changed bool, value any) {
+		if changed {
+			args = append(args, value)
+			sets = append(sets, fmt.Sprintf("%s = $%d", column, len(args)))
+		}
+	}
+	set("name", service.Name != read.Name, service.Name)
+	set("url", service.URL != read.URL, service.URL)
+	// One icon: the type and image are checked as a pair, and an emoji only
+	// shows with its type, so the three are written as one
+	icon := service.Icon != read.Icon || service.IconType != read.IconType || service.IconImagePath != read.IconImagePath
+	set("icon", icon, service.Icon)
+	set("icon_type", icon, service.IconType)
+	set("icon_image_path", icon, service.IconImagePath)
+	set("description", service.Description != read.Description, service.Description)
+	set("card_size", service.CardSize != read.CardSize, service.CardSize)
+	set("group_id", move || !models.SameID(service.GroupID, read.GroupID), service.GroupID)
+	set("integration_id", !models.SameID(service.IntegrationID, read.IntegrationID), service.IntegrationID)
+	set("monitoring_enabled", service.MonitoringEnabled != read.MonitoringEnabled, service.MonitoringEnabled)
 
-	result, err := q.ExecContext(
-		ctx,
-		query,
-		service.Name,
-		service.URL,
-		service.Icon,
-		service.IconType,
-		service.IconImagePath,
-		service.Description,
-		service.CardSize,
-		service.GroupID,
-		service.IntegrationID,
-		service.MonitoringEnabled,
-		service.UpdatedAt,
-		service.ID,
-		service.UserID,
-		service.BoardID,
-	)
-
+	n := len(args)
+	query := `UPDATE services SET ` + strings.Join(sets, ", ") +
+		fmt.Sprintf(` WHERE id = $%d AND user_id = $%d AND board_id = $%d RETURNING `, n+1, n+2, n+3) + serviceColumns
+	stored, err := scanService(q.QueryRowContext(ctx, query, append(args, service.ID, service.UserID, service.BoardID)...))
 	if err != nil {
 		return err
 	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-
-	if rowsAffected == 0 {
-		return sql.ErrNoRows
-	}
-
+	*service = *stored
 	return nil
 }
 

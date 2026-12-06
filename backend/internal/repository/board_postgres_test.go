@@ -12,10 +12,9 @@ import (
 
 	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	_ "github.com/lib/pq"
 )
 
 const boardsMigration = "000041_add_boards"
@@ -32,13 +31,7 @@ const boardsMigration = "000041_add_boards"
 //	NIMBUS_TEST_POSTGRES_DSN='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable' \
 //	  go test ./internal/repository/ -run TestBoardsMigrationOnPostgres -v
 func TestBoardsMigrationOnPostgres(t *testing.T) {
-	dsn := os.Getenv("NIMBUS_TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("NIMBUS_TEST_POSTGRES_DSN is not set")
-	}
-	database, err := sql.Open("postgres", dsn)
-	require.NoError(t, err)
-	t.Cleanup(func() { database.Close() })
+	database := testutil.Postgres(t)
 	ctx := context.Background()
 	exec := func(query string, args ...any) {
 		t.Helper()
@@ -168,15 +161,18 @@ func TestBoardsMigrationOnPostgres(t *testing.T) {
 	require.NoError(t, err)
 	read := *nas
 	nas.Name, nas.GroupID = "NAS", nil
-	require.NoError(t, services.Move(ctx, nas, shared.ID))
+	// A group set after the read is left behind too
+	exec(`UPDATE services SET group_id = $1 WHERE id = $2`, media.ID, nas.ID)
+	require.NoError(t, services.Move(ctx, &read, nas, shared.ID))
 	assert.Equal(t, shared.ID, nas.BoardID)
 	assert.Greater(t, nas.Position, clock.Position)
 	assert.Equal(t, 1, count(`SELECT COUNT(*) FROM services WHERE id = $1 AND board_id = $2 AND group_id IS NULL AND position = $3`, nas.ID, shared.ID, nas.Position))
-	read.Name = "Stale"
-	assert.ErrorIs(t, services.Update(ctx, &read), sql.ErrNoRows, "a save of what was read before the move is not applied")
+	stale := read
+	stale.Name = "Stale"
+	assert.ErrorIs(t, services.Update(ctx, &read, &stale), sql.ErrNoRows, "a save of what was read before the move is not applied")
 	stranger := *jellyfin
 	stranger.UserID = full
-	assert.ErrorIs(t, services.Move(ctx, &stranger, home.ID), sql.ErrNoRows, "someone else's tile does not move")
+	assert.ErrorIs(t, services.Move(ctx, jellyfin, &stranger, home.ID), sql.ErrNoRows, "someone else's tile does not move")
 	assert.Zero(t, count(`SELECT COUNT(*) FROM services WHERE name = 'Stale' OR board_id = $1 AND id = $2`, home.ID, jellyfin.ID))
 	// Nor is it reordered: not found (404), as on the other by-id routes
 	assert.ErrorIs(t, groups.UpdatePositions(ctx, full, map[string]int{media.ID: 0}), sql.ErrNoRows)
