@@ -11,6 +11,7 @@ import {
 } from '@heroicons/react/24/outline'
 import type { Group } from '@/types'
 import GroupTabs from '@/components/GroupTabs'
+import type { TabBar } from '@/lib/tab-bar'
 
 interface DashboardHeaderProps {
   groups: Group[]
@@ -31,6 +32,9 @@ interface DashboardHeaderProps {
   // config file note when undefined)
   readOnly?: boolean
   readOnlyNote?: string | null
+  // Personal fork: how the tabs are laid out, and the tiles of each
+  tabBar?: TabBar
+  tabCounts?: Record<string, number>
 }
 
 export default function DashboardHeader({
@@ -49,6 +53,8 @@ export default function DashboardHeader({
   onAddWidget,
   readOnly = false,
   readOnlyNote,
+  tabBar,
+  tabCounts,
 }: DashboardHeaderProps) {
   const t = useTranslations('dashboard.header')
   const note = readOnlyNote === undefined ? t('readOnlyConfig') : readOnlyNote
@@ -66,6 +72,8 @@ export default function DashboardHeader({
             isEditMode={isEditMode}
             isDraggingService={!!activeId && !isDraggingTab}
             isDraggingTab={isDraggingTab}
+            variant={tabBar}
+            counts={tabCounts}
           />
         )}
       </div>

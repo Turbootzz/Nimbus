@@ -6,6 +6,7 @@ import { resetBoards } from '@/hooks/useBoards'
 import { setBoardOnScreen, setEditMode } from '@/lib/dashboard-store'
 import { newLayout, setSectionWidth, type TabContent } from '@/lib/layout'
 import { flushLayouts, loadPersonalData } from '@/lib/personal'
+import { resetTabBar } from '@/lib/tab-bar'
 import { api } from '@/lib/api'
 import type { Group, Service } from '@/types'
 
@@ -143,6 +144,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   resetBoards()
   Object.keys(remembered).forEach((key) => delete remembered[key])
+  resetTabBar()
   window.history.replaceState(null, '', '/')
   stored = {}
   sent = []
@@ -155,6 +157,7 @@ beforeEach(() => {
   vi.mocked(api.getIntegrations).mockResolvedValue({ data: [] })
   vi.mocked(api.getIntegrationKinds).mockResolvedValue({ data: [] })
   vi.mocked(api.reorderGroups).mockResolvedValue({ data: { message: 'ok' } })
+  vi.mocked(api.updateService).mockResolvedValue({ data: services[0] })
   vi.mocked(api.updateGroup).mockImplementation(async (id, change) => ({
     data: { ...groups.find((g) => g.id === id)!, ...change },
   }))
@@ -283,7 +286,8 @@ describe('the organizer', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Organize sections' }))
     return screen.getByRole('dialog', { name: 'Organize tabs and sections' })
   }
-  const tabNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent)
+  const tabNames = () =>
+    screen.getAllByRole('tab').map((tab) => tab.querySelector('span')?.textContent)
 
   it('moves a section to another tab and saves the new order', async () => {
     const dialog = await openOrganizer()
@@ -330,5 +334,118 @@ describe('the organizer', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Go to Railway' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByRole('tab', { name: 'Railway' })).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+describe('the organizer, tiles and new groups', () => {
+  const openOrganizer = async () => {
+    await open()
+    act(() => setEditMode(true))
+    fireEvent.click(await screen.findByRole('button', { name: 'Organize sections' }))
+    return within(screen.getByRole('dialog', { name: 'Organize tabs and sections' }))
+  }
+
+  it('sends the marked tiles to another section and saves each one', async () => {
+    const dialog = await openOrganizer()
+    fireEvent.click(dialog.getByRole('button', { name: 'Show the tiles of Ocio · loose tiles' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Show the tiles of Railway · loose tiles' }))
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Mark calibre' }))
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Mark n8n' }))
+    await act(async () => {
+      fireEvent.change(dialog.getByRole('combobox', { name: 'Send to…' }), {
+        target: { value: 'media' },
+      })
+    })
+    expect(api.updateService).toHaveBeenCalledWith('calibre', { group_id: 'media' })
+    expect(api.updateService).toHaveBeenCalledWith('n8n', { group_id: 'media' })
+    // Shown at once: Multimedia holds the three
+    expect(dialog.getByRole('button', { name: 'Show the tiles of Multimedia' })).toHaveTextContent(
+      '3'
+    )
+    expect(dialog.queryByText(/marked/)).toBeNull()
+
+    // To the default group: without a group
+    fireEvent.click(dialog.getByRole('button', { name: 'Show the tiles of Multimedia' }))
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Mark plex' }))
+    await act(async () => {
+      fireEvent.change(dialog.getByRole('combobox', { name: 'Send to…' }), {
+        target: { value: 'ocio' },
+      })
+    })
+    expect(api.updateService).toHaveBeenLastCalledWith('plex', { group_id: '' })
+  })
+
+  it('creates a tab, and a section inside one', async () => {
+    vi.mocked(api.createGroup)
+      .mockResolvedValueOnce({ data: group('viajes', 'Viajes') })
+      .mockResolvedValueOnce({ data: group('bases', 'Bases de datos') })
+    const dialog = await openOrganizer()
+    fireEvent.click(dialog.getByRole('button', { name: '+ Tab' }))
+    const tabName = dialog.getByRole('textbox', { name: 'Name of the tab' })
+    fireEvent.change(tabName, { target: { value: 'Viajes' } })
+    await act(async () => {
+      fireEvent.submit(tabName.closest('form')!)
+    })
+    expect(api.createGroup).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'Viajes', tile_style: 'cards' })
+    )
+    expect(sent.filter((request) => request.endpoint.endsWith('/parent'))).toEqual([])
+    expect(dialog.getByRole('button', { name: 'Rename Viajes' })).toBeInTheDocument()
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Add a section to Railway' }))
+    const sectionName = dialog.getByRole('textbox', { name: 'Name of the section' })
+    fireEvent.change(sectionName, { target: { value: 'Bases de datos' } })
+    await act(async () => {
+      fireEvent.submit(sectionName.closest('form')!)
+    })
+    expect(sent).toContainEqual({
+      method: 'PUT',
+      endpoint: '/groups/bases/parent',
+      body: { parent_id: 'rail' },
+    })
+  })
+})
+
+describe('the bar of tabs', () => {
+  const bars = () =>
+    [...document.querySelectorAll('[data-tab-bar]')].map((el) => el.getAttribute('data-tab-bar'))
+
+  it('shows every tab on as many lines as they need, with the tiles of each', async () => {
+    await open()
+    expect(bars()).toEqual(['wrap'])
+    // Ocio counts what is in the group inside it too
+    expect(screen.getByRole('tab', { name: 'Ocio' })).toHaveTextContent('Ocio2')
+    expect(screen.getByRole('tab', { name: 'Railway' })).toHaveTextContent('Railway1')
+    expect(screen.queryByRole('combobox', { name: 'Tabs' })).toBeNull()
+  })
+
+  it('moves to a column beside the tiles, or back to one line, and remembers it', async () => {
+    await open()
+    act(() => setEditMode(true))
+    const choice = await screen.findByRole('combobox', { name: 'Tabs' })
+    expect(choice).toHaveValue('wrap')
+
+    fireEvent.change(choice, { target: { value: 'side' } })
+    expect(bars()).toEqual(['side'])
+    expect(document.querySelector('aside [data-tab-bar="side"]')).not.toBeNull()
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
+    expect(remembered['nimbus-tab-bar']).toBe('side')
+    // The tabs still work from there
+    fireEvent.click(screen.getByRole('tab', { name: 'Railway' }))
+    expect(screen.getByRole('tab', { name: 'Railway' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('grid')).toHaveTextContent('n8n')
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tabs' }), { target: { value: 'row' } })
+    expect(bars()).toEqual([])
+    expect(document.querySelector('aside')).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Railway' })).toHaveTextContent(/^Railway$/)
+  })
+
+  it('reads the choice of this browser', async () => {
+    remembered['nimbus-tab-bar'] = 'side'
+    await open()
+    expect(bars()).toEqual(['side'])
+    remembered['nimbus-tab-bar'] = 'nonsense'
+    resetTabBar()
   })
 })

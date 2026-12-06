@@ -52,6 +52,7 @@ Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` sol
 | 21 | Doce estilos de mosaico más | Editar un grupo → «Estilo de mosaico» |
 | 22 | Diseño libre por pestaña: secciones con ancho, tarjetas de cualquier tamaño y en cualquier celda | Modo edición → «Diseño libre» |
 | 23 | Organizador: todas las pestañas y secciones en una pantalla, como lista o como tablero | Modo edición → «Organizar secciones» |
+| 24 | Barra de pestañas en varias filas o como barra lateral | Modo edición → «Pestañas» |
 
 ### 1. Sesión de «Recordarme»
 
@@ -222,13 +223,30 @@ En modo edición cada grupo tiene su pestaña, también los que están dentro de
 | Convertir una sección en pestaña | «Pestaña propia» en su desplegable, o soltarla en el hueco que aparece al final del tablero mientras se arrastra |
 | Meter una pestaña dentro de otra | Su desplegable, solo si no tiene secciones dentro y no es el grupo por defecto (los grupos anidan un nivel) |
 | Ir a un grupo | «Ir» cierra el organizador y abre su pestaña |
+| Ver las tarjetas de una sección | Pulsar su recuento. «Tarjetas sueltas» son las de la pestaña que no están en ninguna sección; en la pestaña por defecto, también las que no tienen grupo |
+| Enviar una tarjeta a otra sección | Arrastrarla sobre la sección o la pestaña de destino |
+| Enviar varias a la vez | Marcar sus casillas, aunque sean de secciones distintas, y elegir destino en «Enviar a…», o arrastrar una de las marcadas: van todas |
+| Buscar una tarjeta | El filtro busca también por nombre de tarjeta y abre la sección donde está |
+| Crear una pestaña o una sección | «+ Pestaña» arriba; «+ Sección» en la fila o la columna de cada pestaña |
 
 Detalles:
 
-- No hay tablas ni rutas nuevas: usa las de grupos (`PUT /groups/:id`, `PUT /groups/reorder`) y la de subgrupos. Cada movimiento se calcula en `frontend/lib/organizer.ts` como el orden nuevo de todos los grupos y, si cambia, el padre de uno.
+- No hay tablas ni rutas nuevas: usa las de grupos (`POST /groups`, `PUT /groups/:id`, `PUT /groups/reorder`), la de subgrupos y, para las tarjetas, las de servicios y widgets (una petición por tarjeta enviada). Cada movimiento se calcula en `frontend/lib/organizer.ts` como el orden nuevo de todos los grupos y, si cambia, el padre de uno.
 - Los cambios se ven al momento; si el servidor rechaza uno, el panel vuelve a cargar lo que tiene el servidor.
 - Los widgets que son sección propia (función 22) aparecen bajo su pestaña con la etiqueta «widget». Se ordenan desde el diseño de su pestaña, no desde aquí.
 - El arrastre usa el del navegador, que no funciona con el dedo: en pantallas táctiles, la vista de lista y sus desplegables.
+
+### 24. Barra de pestañas
+
+Con muchas pestañas, la fila de siempre se corta y hay que desplazarla. En modo edición, el desplegable «Pestañas» elige cómo se colocan:
+
+| Opción | Qué hace |
+|---|---|
+| En varias filas (por defecto) | Las pestañas que no caben bajan de línea: siempre se ven todas |
+| Barra lateral | Una lista a la izquierda de las tarjetas. En pantallas de menos de 1024 px se coloca arriba, en varias filas |
+| Una fila | La del autor: una línea que se desplaza |
+
+En las dos primeras cada pestaña enseña cuántas tarjetas tiene, contando las de sus secciones. La elección se guarda en el navegador (`localStorage`), así que cada equipo puede tener la suya. Las pestañas se siguen reordenando y recibiendo tarjetas arrastradas igual que antes.
 
 ### Rutas nuevas de la API
 

@@ -28,13 +28,27 @@ const groups = [
   group('suelto', 'Personal'),
 ]
 const parents = { plat: 'infra', osint: 'seg', phish: 'seg' }
-const counts = { infra: 9, plat: 7, osint: 21, phish: 12, suelto: 3 }
+// So many tiles in each group, named after it; Caddy and Shodan to look for
+const some = (groupId: string, count: number, first?: string) =>
+  Array.from({ length: count }, (_, i) => ({
+    key: `service:${groupId}-${i}`,
+    name: i === 0 && first ? first : `${groupId} ${i}`,
+  }))
+const tiles = {
+  infra: [...some('infra', 8, 'Caddy'), { key: 'widget:pve', name: 'Proxmox', widget: true }],
+  plat: some('plat', 7),
+  osint: some('osint', 21, 'Shodan'),
+  phish: some('phish', 12),
+  suelto: some('suelto', 3),
+}
 const widgets = { infra: [{ key: 'widget:pve', name: 'Proxmox' }] }
 
 function open(extra: Partial<Parameters<typeof GroupOrganizer>[0]> = {}) {
   const props = {
     onPlan: vi.fn(),
     onUpdate: vi.fn(),
+    onMoveTiles: vi.fn(),
+    onCreate: vi.fn(),
     onGo: vi.fn(),
     onClose: vi.fn(),
   }
@@ -42,7 +56,7 @@ function open(extra: Partial<Parameters<typeof GroupOrganizer>[0]> = {}) {
     <GroupOrganizer
       groups={groups}
       parents={parents}
-      counts={counts}
+      tiles={tiles}
       widgetSections={widgets}
       {...props}
       {...extra}
@@ -53,6 +67,11 @@ function open(extra: Partial<Parameters<typeof GroupOrganizer>[0]> = {}) {
 const tab = (id: string) => document.querySelector<HTMLElement>(`[data-organizer-tab="${id}"]`)!
 const section = (id: string) =>
   document.querySelector<HTMLElement>(`[data-organizer-section="${id}"]`)!
+const tile = (key: string) => document.querySelector<HTMLElement>(`[data-organizer-tile="${key}"]`)!
+const shownTiles = () =>
+  [...document.querySelectorAll('[data-organizer-tile]')].map((el) =>
+    el.getAttribute('data-organizer-tile')
+  )
 const sections = () =>
   [...document.querySelectorAll('[data-organizer-section]')].map((el) =>
     el.getAttribute('data-organizer-section')
@@ -72,9 +91,14 @@ describe('GroupOrganizer, as a list', () => {
     expect(within(tab('seg')).getByText('2 sections · 33')).toBeInTheDocument()
     expect(within(tab('suelto')).getByText('no sections · 3')).toBeInTheDocument()
     expect(sections()).toEqual(['plat', 'osint', 'phish'])
-    expect(within(section('osint')).getByText('21')).toBeInTheDocument()
+    expect(
+      within(section('osint')).getByRole('button', { name: 'Show the tiles of OSINT' })
+    ).toHaveTextContent('21')
+    expect(within(tab('infra')).getByText('Loose tiles')).toBeInTheDocument()
     expect(within(tab('infra')).getByText('Proxmox')).toBeInTheDocument()
     expect(within(tab('infra')).getByText('widget')).toBeInTheDocument()
+    // No tile shows until its group is opened
+    expect(shownTiles()).toEqual([])
   })
 
   it('filters by the name of a section or of its tab', () => {
@@ -215,5 +239,129 @@ describe('GroupOrganizer, as a board', () => {
       parent: { id: 'osint', parentId: '' },
     })
     expect(screen.queryByText('Drop here: a tab of its own')).toBeNull()
+  })
+})
+
+describe('GroupOrganizer, the tiles', () => {
+  it('shows the tiles of a group when its count is opened', () => {
+    open()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Show the tiles of Personal · loose tiles' })
+    )
+    expect(shownTiles()).toEqual(['service:suelto-0', 'service:suelto-1', 'service:suelto-2'])
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Hide the tiles of Personal · loose tiles' })
+    )
+    expect(shownTiles()).toEqual([])
+    // A widget among the loose tiles of a tab says so
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Show the tiles of Infraestructura · loose tiles' })
+    )
+    expect(within(tile('widget:pve')).getByText('widget')).toBeInTheDocument()
+  })
+
+  it('finds a tile by name wherever it is, and shows only what matches', () => {
+    open()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'shod' } })
+    expect(sections()).toEqual(['osint'])
+    expect(shownTiles()).toEqual(['service:osint-0'])
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'caddy' } })
+    expect(sections()).toEqual([])
+    expect(shownTiles()).toEqual(['service:infra-0'])
+  })
+
+  it('sends a dragged tile to the section or tab it is dropped on', () => {
+    const { onMoveTiles } = open()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the tiles of OSINT' }))
+    drag(tile('service:osint-3'), section('phish'))
+    expect(onMoveTiles).toHaveBeenLastCalledWith(['service:osint-3'], 'phish')
+    // On a tab: its loose tiles
+    drag(tile('service:osint-3'), tab('suelto').firstElementChild!)
+    expect(onMoveTiles).toHaveBeenLastCalledWith(['service:osint-3'], 'suelto')
+    // Dropped where it already is: nothing, and not the tab around it either
+    drag(tile('service:osint-3'), section('osint'))
+    expect(onMoveTiles).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends several marked tiles of different sections together', () => {
+    const { onMoveTiles } = open()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the tiles of OSINT' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Show the tiles of Personal · loose tiles' })
+    )
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mark osint 2' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mark Shodan' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mark suelto 1' }))
+    expect(screen.getByText('3 tiles marked')).toBeInTheDocument()
+
+    // With the select: any tab or section. Those already there stay put.
+    const sendTo = screen.getByRole('combobox', { name: 'Send to…' })
+    expect(
+      within(sendTo).getByRole('option', { name: 'Seguridad · loose tiles' })
+    ).toBeInTheDocument()
+    fireEvent.change(sendTo, { target: { value: 'osint' } })
+    expect(onMoveTiles).toHaveBeenLastCalledWith(['service:suelto-1'], 'osint')
+    // What was sent is unmarked; the rest stays marked
+    expect(screen.getByText('2 tiles marked')).toBeInTheDocument()
+
+    // Dragging a marked tile takes the other marked ones along
+    drag(tile('service:osint-2'), section('plat'))
+    expect(onMoveTiles).toHaveBeenLastCalledWith(['service:osint-2', 'service:osint-0'], 'plat')
+    expect(screen.queryByText(/tiles? marked/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mark Shodan' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear marks' }))
+    expect(screen.queryByText(/tiles? marked/)).toBeNull()
+  })
+
+  it('moves tiles on the board too', () => {
+    const { onMoveTiles } = open()
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show the tiles of Plataforma' }))
+    drag(tile('service:plat-1'), section('osint'))
+    expect(onMoveTiles).toHaveBeenLastCalledWith(['service:plat-1'], 'osint')
+    drag(tile('service:plat-1'), tab('seg'))
+    expect(onMoveTiles).toHaveBeenLastCalledWith(['service:plat-1'], 'seg')
+    drag(tile('service:plat-1'), section('plat'))
+    expect(onMoveTiles).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('GroupOrganizer, new groups', () => {
+  it('creates a tab', () => {
+    const { onCreate } = open()
+    fireEvent.click(screen.getByRole('button', { name: '+ Tab' }))
+    const name = screen.getByRole('textbox', { name: 'Name of the tab' })
+    fireEvent.change(name, { target: { value: ' Viajes ' } })
+    fireEvent.submit(name.closest('form')!)
+    expect(onCreate).toHaveBeenCalledWith('Viajes', '')
+    expect(screen.getByRole('button', { name: '+ Tab' })).toBeInTheDocument()
+  })
+
+  it('creates a section in a tab, from the list and from the board', () => {
+    const { onCreate } = open()
+    fireEvent.click(screen.getByRole('button', { name: 'Add a section to Seguridad' }))
+    const name = screen.getByRole('textbox', { name: 'Name of the section' })
+    expect(name.closest('[data-organizer-tab]')).toBe(tab('seg'))
+    fireEvent.change(name, { target: { value: 'Takedown' } })
+    fireEvent.submit(name.closest('form')!)
+    expect(onCreate).toHaveBeenLastCalledWith('Takedown', 'seg')
+
+    // An empty name, and Escape, create nothing
+    fireEvent.click(screen.getByRole('button', { name: 'Add a section to Personal' }))
+    fireEvent.submit(screen.getByRole('textbox', { name: 'Name of the section' }).closest('form')!)
+    fireEvent.click(screen.getByRole('button', { name: 'Add a section to Personal' }))
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name of the section' }), {
+      key: 'Escape',
+    })
+    expect(screen.queryByRole('textbox', { name: 'Name of the section' })).toBeNull()
+    expect(onCreate).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a section to Infraestructura' }))
+    const onBoard = screen.getByRole('textbox', { name: 'Name of the section' })
+    fireEvent.change(onBoard, { target: { value: 'Red' } })
+    fireEvent.submit(onBoard.closest('form')!)
+    expect(onCreate).toHaveBeenLastCalledWith('Red', 'infra')
   })
 })

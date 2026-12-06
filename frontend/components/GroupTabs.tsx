@@ -2,12 +2,18 @@
 
 import { useRef, useEffect } from 'react'
 import { useDroppable } from '@dnd-kit/core'
-import { useSortable, SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
+import {
+  useSortable,
+  SortableContext,
+  horizontalListSortingStrategy,
+  rectSortingStrategy,
+} from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useTranslations } from 'next-intl'
 import { PlusIcon, PencilIcon, TrashIcon, EyeSlashIcon } from '@heroicons/react/24/outline'
 import type { Group } from '@/types'
 import ScrollArea from '@/components/ui/ScrollArea'
+import type { TabBar } from '@/lib/tab-bar'
 
 interface GroupTabsProps {
   groups: Group[]
@@ -19,6 +25,13 @@ interface GroupTabsProps {
   isEditMode: boolean
   isDraggingService?: boolean
   isDraggingTab?: boolean
+  // Personal fork (docs/PERSONAL.md): how the tabs are laid out. row is one
+  // line that scrolls, as upstream; wrap takes the lines it needs; side is a
+  // list, for a column beside the tiles (it wraps too while the screen is
+  // narrow).
+  variant?: TabBar
+  // Tiles of each tab, shown beside its name in wrap and side
+  counts?: Record<string, number>
 }
 
 // Sortable + Droppable tab component
@@ -33,8 +46,12 @@ function SortableDroppableTab({
   onSelect,
   onEdit,
   onDelete,
+  variant,
+  count,
 }: {
   group: Group
+  variant: TabBar
+  count?: number
   isSelected: boolean
   isEditMode: boolean
   isDraggingService?: boolean
@@ -96,9 +113,15 @@ function SortableDroppableTab({
       tabIndex={0}
       aria-selected={isSelected}
       data-group-id={group.id}
-      className={`group relative flex shrink-0 items-center gap-2 rounded-t-lg px-3 py-2 whitespace-nowrap transition-colors sm:px-4 ${
+      className={`group relative flex shrink-0 items-center gap-2 px-3 py-2 whitespace-nowrap transition-colors sm:px-4 ${
+        variant === 'row'
+          ? `rounded-t-lg ${isSelected ? 'bg-card border-card-border border-b-card border-t border-r border-l' : ''}`
+          : `rounded-lg border ${isSelected ? 'bg-card border-primary' : 'border-transparent'} ${
+              variant === 'side' ? 'lg:w-full lg:shrink' : ''
+            }`
+      } ${
         isSelected
-          ? 'bg-card border-card-border border-b-card border-t border-r border-l'
+          ? ''
           : 'bg-card-hover/50 hover:bg-card-hover wallpaper-surface wallpaper:hover:bg-card-hover'
       } ${showDropIndicator ? 'ring-primary ring-2' : ''} ${isDragging ? 'z-50' : ''} cursor-pointer`}
       onClick={onSelect}
@@ -109,10 +132,18 @@ function SortableDroppableTab({
 
       {/* Group name */}
       <span
-        className={`text-sm font-medium ${isSelected ? 'text-text-primary' : 'text-text-secondary'}`}
+        className={`text-sm font-medium ${isSelected ? 'text-text-primary' : 'text-text-secondary'} ${
+          variant === 'side' ? 'lg:min-w-0 lg:flex-1 lg:truncate' : ''
+        }`}
       >
         {group.name}
       </span>
+      {/* Beside the name, not part of it: the tab is still called as its group */}
+      {variant !== 'row' && count !== undefined && (
+        <span className="text-text-muted text-xs tabular-nums" aria-hidden="true">
+          {count}
+        </span>
+      )}
 
       {/* Monitoring disabled indicator */}
       {!group.monitoring_enabled && (
@@ -165,6 +196,8 @@ export default function GroupTabs({
   isEditMode,
   isDraggingService,
   isDraggingTab,
+  variant = 'row',
+  counts,
 }: GroupTabsProps) {
   const t = useTranslations('dashboard.groups')
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -183,6 +216,56 @@ export default function GroupTabs({
     return null
   }
 
+  const tabs = (
+    <SortableContext
+      items={groups.map((g) => g.id)}
+      strategy={variant === 'row' ? horizontalListSortingStrategy : rectSortingStrategy}
+    >
+      {groups.map((group) => (
+        <SortableDroppableTab
+          key={group.id}
+          group={group}
+          variant={variant}
+          count={counts?.[group.id]}
+          isSelected={selectedGroupId === group.id}
+          isEditMode={isEditMode}
+          isDraggingService={isDraggingService}
+          isDraggingTab={isDraggingTab}
+          onSelect={() => onSelectGroup(group.id)}
+          onEdit={() => onEditGroup(group)}
+          onDelete={() => onDeleteGroup(group)}
+        />
+      ))}
+    </SortableContext>
+  )
+
+  // Personal fork: every tab on screen, on as many lines as they need, or
+  // as a list when there is a column for it
+  if (variant !== 'row') {
+    return (
+      <div
+        ref={scrollRef}
+        data-tab-bar={variant}
+        className={`flex flex-wrap items-center gap-1.5 ${
+          variant === 'side' ? 'lg:flex-col lg:flex-nowrap lg:items-stretch' : ''
+        }`}
+      >
+        {tabs}
+        {isEditMode && (
+          <button
+            type="button"
+            onClick={onCreateGroup}
+            className="text-text-muted hover:text-primary hover:bg-card-hover wallpaper-surface wallpaper:hover:bg-card-hover flex shrink-0 items-center gap-1 rounded-lg px-3 py-2 transition-colors"
+            title={t('tabs.addNew')}
+          >
+            <PlusIcon className="h-4 w-4" />
+            <span className="text-sm">{t('tabs.add')}</span>
+          </button>
+        )}
+      </div>
+    )
+  }
+
   return (
     // The tabs scroll without a bar, which would sit between them and their
     // baseline; Add stays outside the scroll, so it is never cut off
@@ -193,21 +276,7 @@ export default function GroupTabs({
         hideScrollbar
         className="flex min-w-0 items-end gap-1"
       >
-        <SortableContext items={groups.map((g) => g.id)} strategy={horizontalListSortingStrategy}>
-          {groups.map((group) => (
-            <SortableDroppableTab
-              key={group.id}
-              group={group}
-              isSelected={selectedGroupId === group.id}
-              isEditMode={isEditMode}
-              isDraggingService={isDraggingService}
-              isDraggingTab={isDraggingTab}
-              onSelect={() => onSelectGroup(group.id)}
-              onEdit={() => onEditGroup(group)}
-              onDelete={() => onDeleteGroup(group)}
-            />
-          ))}
-        </SortableContext>
+        {tabs}
       </ScrollArea>
 
       {isEditMode && (
