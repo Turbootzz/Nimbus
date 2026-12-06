@@ -93,7 +93,7 @@ export default function StatusStrip({
             {chip.label}
           </span>
           <span
-            className={`text-sm font-semibold tabular-nums ${chip.problem ? 'text-text-muted' : 'text-text-primary'}`}
+            className={`text-sm font-semibold tabular-nums ${chip.problem ? 'text-text-muted italic' : 'text-text-primary'}`}
           >
             {chip.value}
           </span>

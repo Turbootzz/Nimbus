@@ -128,12 +128,46 @@ body::before {
   filter: blur(var(--wallpaper-blur, 0px));
 }
 
+/* The theme's greys as picked for a solid card; wallpaper-text mixes from
+   these, since a variable cannot be mixed from itself */
+html {
+  --solid-text-secondary: var(--color-text-secondary);
+  --solid-text-muted: var(--color-text-muted);
+}
+
+/* Grey text on a see-through surface. Over a wallpaper the surface takes on
+   the wallpaper's brightness, so the theme's greys can sink into it. From
+   100% card opacity down to 80%, secondary and muted text move towards the
+   primary text colour; a quarter of the grey stays, so the levels still
+   differ a little. Fields and dialogs have a solid background and keep the
+   theme's greys, so a placeholder does not read as a value. */
+@utility wallpaper-text {
+  html[data-wallpaper] & {
+    --grey-share: clamp(25%, (var(--card-opacity, 100%) - 80%) * 3.75 + 25%, 100%);
+    --color-text-secondary: color-mix(
+      in srgb,
+      var(--solid-text-secondary) var(--grey-share),
+      var(--color-text-primary)
+    );
+    --color-text-muted: color-mix(
+      in srgb,
+      var(--solid-text-muted) var(--grey-share),
+      var(--color-text-primary)
+    );
+  }
+  html[data-wallpaper] & :is(input, textarea, select, [role='dialog'], [role='alertdialog']) {
+    --color-text-secondary: var(--solid-text-secondary);
+    --color-text-muted: var(--solid-text-muted);
+  }
+}
+
 /* Page cards: see-through and blurred when the user turns that on. Modals
    keep bg-card so they stay readable.
    At the defaults (100%, no blur) this is plain bg-card. */
 @utility glass-card {
   background-color: color-mix(in srgb, var(--color-card) var(--card-opacity, 100%), transparent);
   backdrop-filter: var(--card-backdrop, none);
+  @apply wallpaper-text;
 }
 
 /* Text and controls that sit straight on the page instead of on a card. A
@@ -147,6 +181,7 @@ body::before {
 @custom-variant wallpaper (html[data-wallpaper] &);
 
 @utility wallpaper-surface {
+  @apply wallpaper-text;
   html[data-wallpaper] & {
     background-color: color-mix(
       in srgb,

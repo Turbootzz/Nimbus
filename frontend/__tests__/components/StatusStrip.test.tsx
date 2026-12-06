@@ -103,7 +103,7 @@ describe('StatusStrip', () => {
       />
     )
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    expect(screen.getByText('26 %')).toHaveClass('text-text-muted')
+    expect(screen.getByText('26 %')).toHaveClass('text-text-muted', 'italic')
     expect(screen.getByText('26 %').parentElement).toHaveAttribute(
       'title',
       'Last update failed: timeout'

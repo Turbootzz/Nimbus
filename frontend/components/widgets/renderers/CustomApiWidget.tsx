@@ -31,7 +31,7 @@ export default function CustomApiWidget({
               {field.label}
             </dt>
             <dd
-              className={`truncate font-semibold tabular-nums ${cardSize === '1x1' ? 'text-lg' : 'text-2xl'} ${missing ? 'text-text-muted' : 'text-text-primary'}`}
+              className={`truncate font-semibold tabular-nums ${cardSize === '1x1' ? 'text-lg' : 'text-2xl'} ${missing ? 'text-text-muted italic' : 'text-text-primary'}`}
               title={missing ? t('notFound', { path: field.path }) : value}
             >
               {value}

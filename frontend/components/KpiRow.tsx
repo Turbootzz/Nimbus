@@ -50,7 +50,7 @@ export default function KpiRow({ kpis, snapshot }: ServiceKpis) {
             {kpi.label}
           </dt>
           <dd
-            className={`text-sm font-semibold tabular-nums ${problem ? 'text-text-muted' : 'text-text-primary'}`}
+            className={`text-sm font-semibold tabular-nums ${problem ? 'text-text-muted italic' : 'text-text-primary'}`}
           >
             {loading ? (
               <span className="bg-background inline-block h-4 w-8 animate-pulse rounded align-middle">
