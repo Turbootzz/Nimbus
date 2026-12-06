@@ -54,7 +54,7 @@ func (m *MockServiceRepository) Create(ctx context.Context, service *models.Serv
 	return nil
 }
 
-func (m *MockServiceRepository) Update(ctx context.Context, service *models.Service) error {
+func (m *MockServiceRepository) Update(ctx context.Context, read, service *models.Service) error {
 	return nil
 }
 

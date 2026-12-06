@@ -17,6 +17,8 @@ const Version = 1
 // 10 MiB import (an exported group takes at least 49 bytes, a service 114):
 // they never refuse an export, only a document of near-empty entries.
 const (
+	MaxBoards       = 20
+	MaxBoardNameLen = 50
 	MaxGroups       = 250_000
 	MaxServices     = 100_000
 	MaxWidgets      = 200
@@ -35,6 +37,10 @@ const (
 	// ModeReplace deletes the user's groups, services, widgets and
 	// integrations first, and applies the document's preferences
 	ModeReplace Mode = "replace"
+	// ModeSync makes the dashboard match the document while keeping the rows
+	// they share (services.DashboardTransferService.Sync). It is how a config
+	// file is applied and can't be asked for over HTTP.
+	ModeSync Mode = "sync"
 )
 
 // ParseMode reads a mode from user input
@@ -49,8 +55,14 @@ func ParseMode(s string) (Mode, bool) {
 // Document is a whole dashboard. Entities point at each other with refs:
 // strings that only mean something inside the document, never database IDs.
 // A ref is only required on an entity that something points at.
+//
+// Groups, services and widgets are on the user's default board unless their
+// board_ref names one of Boards. A document works on those boards only: the
+// default board and the ones it lists.
 type Document struct {
-	Version      int           `json:"version"`
+	Version int `json:"version"`
+	// Boards are the user's other boards; a dashboard with one board has none
+	Boards       []Board       `json:"boards,omitempty"`
 	Groups       []Group       `json:"groups"`
 	Integrations []Integration `json:"integrations"`
 	Services     []Service     `json:"services"`
@@ -61,13 +73,27 @@ type Document struct {
 	OmittedImages int `json:"omitted_images,omitempty"`
 }
 
+// Board is a board next to the default one. An import finds the board the
+// user already has by its slug, and creates it otherwise.
+type Board struct {
+	Ref  string `json:"ref"`
+	Name string `json:"name"`
+	// Slug is the URL name (/board/<slug>); omitted, it follows the name
+	Slug string `json:"slug,omitempty"`
+	// Shared shows the board to every user. Only an admin's import shares
+	// a board; anyone else gets a private one.
+	Shared bool `json:"shared,omitempty"`
+}
+
 // Group is a service group. Groups are ordered as listed.
 type Group struct {
 	Ref   string `json:"ref,omitempty"`
 	Name  string `json:"name"`
 	Color string `json:"color,omitempty"`
-	// Default marks the user's default group; a merge maps it onto the
-	// default group the user already has
+	// BoardRef is the board the group is on; omitted means the default board
+	BoardRef string `json:"board_ref,omitempty"`
+	// Default marks the default group of its board; a merge maps it onto
+	// the default group that board already has
 	Default           bool  `json:"default,omitempty"`
 	MonitoringEnabled *bool `json:"monitoring_enabled,omitempty"`
 	// TileStyle is "cards" or "chips"; omitted means cards
@@ -87,6 +113,18 @@ type Integration struct {
 	// NeedsCredentials tells the reader that credentials must be entered
 	// after an import. Informational: an import derives it from auth_type.
 	NeedsCredentials bool `json:"needs_credentials,omitempty"`
+	// Credentials are only read from a config file (NIMBUS_CONFIG_FILE): an
+	// import over HTTP refuses them and an export never writes them
+	Credentials *Credentials `json:"credentials,omitempty"`
+}
+
+// Credentials are the secrets of an integration; which fields are used
+// depends on its auth type
+type Credentials struct {
+	APIKey   string `json:"api_key,omitempty"`
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+	Token    string `json:"token,omitempty"`
 }
 
 // Service is a link tile. Its icon is an emoji (Icon), an image URL
@@ -105,6 +143,9 @@ type Service struct {
 	GroupRef          string `json:"group_ref,omitempty"`
 	IntegrationRef    string `json:"integration_ref,omitempty"`
 	MonitoringEnabled *bool  `json:"monitoring_enabled,omitempty"`
+	// BoardRef is the board the tile is on, the same as its group's;
+	// omitted means the default board
+	BoardRef string `json:"board_ref,omitempty"`
 }
 
 // Widget is a tile that is not a link. Config is type-specific; where a
@@ -120,6 +161,9 @@ type Widget struct {
 	Enabled        *bool           `json:"enabled,omitempty"`
 	GroupRef       string          `json:"group_ref,omitempty"`
 	IntegrationRef string          `json:"integration_ref,omitempty"`
+	// BoardRef is the board the tile is on, the same as its group's;
+	// omitted means the default board
+	BoardRef string `json:"board_ref,omitempty"`
 	// NeedsSecrets tells the reader that the config holds masked secrets
 	// (header values, private feed URLs) that must be entered again.
 	// Informational: an import looks at the config itself.
@@ -153,6 +197,17 @@ type Preferences struct {
 	// carry it.
 	GroupDisplay *string      `json:"group_display,omitempty"`
 	StatusStrip  *StatusStrip `json:"status_strip,omitempty"`
+	// The theme settings of docs/THEMING.md
+	ThemePreset *string `json:"theme_preset,omitempty"`
+	ThemeFont   *string `json:"theme_font,omitempty"`
+	KpiMono     *bool   `json:"kpi_mono,omitempty"`
+	IconSource  *string `json:"icon_source,omitempty"`
+	// CustomCSS is the user's own CSS, checked on import like a normal
+	// save (utils.ValidateCustomCSS); "" clears it
+	CustomCSS *string `json:"custom_css,omitempty"`
+	// Language is the interface language (en, nl, de, fr or es); "" follows
+	// the browser
+	Language *string `json:"language,omitempty"`
 }
 
 // StatusStrip is the row of KPI chips at the top of the dashboard
@@ -177,8 +232,10 @@ type Chip struct {
 // Count is what an import does to one kind of entity
 type Count struct {
 	Created int `json:"created"`
-	// Removed is how many existing rows a replace deletes
+	// Removed is how many existing rows a replace or sync deletes
 	Removed int `json:"removed"`
+	// Updated is how many existing rows a sync changes
+	Updated int `json:"updated,omitempty"`
 }
 
 // Summary is the result of an import, or of its dry run
@@ -195,4 +252,20 @@ type Summary struct {
 	NeedsCredentials int `json:"needs_credentials"`
 	// NeedsSecrets counts imported widgets whose secrets must be entered again
 	NeedsSecrets int `json:"needs_secrets"`
+	// CustomCSS is the custom CSS the import applies, as the server read
+	// it, so the user can read it before a file of someone else styles
+	// their pages
+	CustomCSS string `json:"custom_css,omitempty"`
+	// StatusPage is set by a replace while the public status page shows one
+	// of the user's groups, which the replace removes
+	StatusPage *StatusPageImpact `json:"status_page,omitempty"`
+}
+
+// StatusPageImpact is what a replace does to the public status page
+type StatusPageImpact struct {
+	// Group is the name of the group the page shows
+	Group string `json:"group"`
+	// Kept: the document has a group with that name, which the page then
+	// shows. Otherwise the page goes offline.
+	Kept bool `json:"kept"`
 }
