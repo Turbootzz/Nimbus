@@ -38,6 +38,26 @@ func (k siteWatcher) Test(ctx context.Context, conn *Conn) error {
 }
 
 func (siteWatcher) Fetch(ctx context.Context, conn *Conn) (*Payload, error) {
+	// The /data link may have been pasted, so an address that ends in /data
+	// is read as that link first. A page whose slug is "data" answers that
+	// with its HTML, and is then read as the page.
+	base, pasted := strings.CutSuffix(conn.BaseURL, "/data")
+	if !pasted {
+		return siteWatcherPage(ctx, conn)
+	}
+	link := *conn
+	link.BaseURL = base
+	payload, err := siteWatcherPage(ctx, &link)
+	if err != nil {
+		if payload, pageErr := siteWatcherPage(ctx, conn); pageErr == nil {
+			return payload, nil
+		}
+	}
+	return payload, err
+}
+
+// siteWatcherPage reads the status page at conn.BaseURL
+func siteWatcherPage(ctx context.Context, conn *Conn) (*Payload, error) {
 	// A day of buckets per site (~30 KB each) comes along; only these are decoded
 	var report struct {
 		Domains []struct {
@@ -49,13 +69,7 @@ func (siteWatcher) Fetch(ctx context.Context, conn *Conn) (*Payload, error) {
 			SuccessPercent *float64 `json:"success_percent"`
 		} `json:"totals"`
 	}
-	page := *conn
-	// The /data link may have been pasted. A page at the root with the
-	// slug "data" keeps its name.
-	if base, ok := strings.CutSuffix(conn.BaseURL, "/data"); ok && strings.Count(base, "/") > 2 {
-		page.BaseURL = base
-	}
-	if err := getJSON(ctx, &page, "/data?days=1", nil, &report); err != nil {
+	if err := getJSON(ctx, conn, "/data?days=1", nil, &report); err != nil {
 		return nil, err
 	}
 	// JSON from another app is not SiteWatcher, even with a 200

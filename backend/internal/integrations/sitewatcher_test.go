@@ -23,6 +23,11 @@ func siteWatcherFile(t *testing.T, name string) http.HandlerFunc {
 	}
 }
 
+// siteWatcherHTML answers like a status page itself
+func siteWatcherHTML(w http.ResponseWriter, _ *http.Request) {
+	fmt.Fprint(w, "<!doctype html><title>Status</title>")
+}
+
 func TestSiteWatcher(t *testing.T) {
 	impl := registered(t, "sitewatcher")
 	server := fakeApp(t, map[string]http.HandlerFunc{
@@ -30,8 +35,12 @@ func TestSiteWatcher(t *testing.T) {
 		"GET /homelab/data": siteWatcherFile(t, "sitewatcher_mixed.json"),
 		// The public demo, as it answered
 		"GET /demo/data": siteWatcherFile(t, "sitewatcher_demo.json"),
-		// A page with the slug "data" at the root
-		"GET /data/data": siteWatcherFile(t, "sitewatcher_demo.json"),
+		// Pages with the slug "data", at the root and under a sub path:
+		// the page itself answers with HTML
+		"GET /data":         siteWatcherHTML,
+		"GET /data/data":    siteWatcherFile(t, "sitewatcher_demo.json"),
+		"GET /sw/data":      siteWatcherHTML,
+		"GET /sw/data/data": siteWatcherFile(t, "sitewatcher_mixed.json"),
 	})
 	ctx := context.Background()
 	mixed := map[string]any{"available": 2, "unavailable": 1, "uptime": 87.49}
@@ -44,6 +53,8 @@ func TestSiteWatcher(t *testing.T) {
 		"/demo":         demo,
 		"/data":         demo,
 		"/data/data":    demo,
+		"/sw/data":      mixed,
+		"/sw/data/data": mixed,
 	} {
 		conn := newTestConn(server.URL+base, models.IntegrationCredentials{})
 		require.NoError(t, impl.Test(ctx, conn), base)
@@ -90,6 +101,7 @@ func TestSiteWatcherOddResponses(t *testing.T) {
 			w.WriteHeader(status)
 			fmt.Fprint(w, body)
 		},
+		"GET /gone/data/data": http.NotFound,
 	})
 	conn := newTestConn(server.URL+"/gone", models.IntegrationCredentials{})
 	ctx := context.Background()
@@ -99,6 +111,9 @@ func TestSiteWatcherOddResponses(t *testing.T) {
 	assert.EqualError(t, impl.Test(ctx, conn), "/data returned status 404")
 	status = http.StatusServiceUnavailable
 	assert.EqualError(t, impl.Test(ctx, conn), "/data returned status 503")
+	// A pasted /data link reports what the link answered, not the second try
+	pasted := newTestConn(server.URL+"/gone/data", models.IntegrationCredentials{})
+	assert.EqualError(t, impl.Test(ctx, pasted), "/data returned status 503")
 
 	// Broken JSON, a login page or another app's JSON
 	status = http.StatusOK
