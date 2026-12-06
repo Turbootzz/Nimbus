@@ -33,6 +33,7 @@ vi.mock('@/lib/api', () => ({
     getBoardIntegrations: vi.fn(),
     getIntegrations: vi.fn(),
     getIntegrationKinds: vi.fn(),
+    createService: vi.fn(),
     updateService: vi.fn(),
     updateWidget: vi.fn(),
     reorderTiles: vi.fn(),
@@ -572,6 +573,32 @@ describe('adding a service to a board', () => {
       await act(async () => answerLab({ data: [group('g-lab', 'Lab apps', 'b-lab')] }))
       expect(screen.queryByRole('option', { name: /Lab apps/ })).not.toBeInTheDocument()
       expect(screen.getByRole('option', { name: /Home apps/ })).toBeInTheDocument()
+    } finally {
+      theme.enableServiceGrouping = false
+    }
+  })
+
+  it('sends no group of the board it was given before while the new groups load', async () => {
+    theme.enableServiceGrouping = true
+    const homeApps = { id: 'g-home', name: 'Home apps', board_id: 'b-home', is_default: true }
+    vi.mocked(api.getGroups).mockImplementation((boardId) =>
+      boardId === 'b-lab' ? new Promise(() => {}) : Promise.resolve({ data: [homeApps as Group] })
+    )
+    vi.mocked(api.createService).mockResolvedValue({ data: { ...service, board_id: 'b-lab' } })
+    const onSaved = vi.fn()
+    try {
+      const { rerender } = render(<ServiceForm boardId="b-home" onSaved={onSaved} />)
+      expect(await screen.findByLabelText('Group')).toHaveValue('g-home')
+      rerender(<ServiceForm boardId="b-lab" onSaved={onSaved} />)
+      fireEvent.change(screen.getByLabelText(/Service Name/), { target: { value: 'Grafana' } })
+      fireEvent.change(screen.getByLabelText(/Service URL/), {
+        target: { value: 'https://grafana.lan' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Create Service' }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      const sent = vi.mocked(api.createService).mock.calls[0][0]
+      expect(sent.board_id).toBe('b-lab')
+      expect(sent.group_id).toBeUndefined()
     } finally {
       theme.enableServiceGrouping = false
     }
