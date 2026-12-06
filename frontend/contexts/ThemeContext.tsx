@@ -459,6 +459,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // another kind of URL. ThemeScript applies the cached copy before React.
     const imageUrl = wallpaperUrl(background)
     const variables = glassVariables(glass, imageUrl)
+    // The wallpaper on the page until now: a cached tone belongs to it
+    const painted = root.style.getPropertyValue('--wallpaper-image')
     // Lets CSS give text on the wallpaper a surface (globals.css)
     root.toggleAttribute('data-wallpaper', !!imageUrl)
     for (const [name, value] of Object.entries(variables)) {
@@ -467,9 +469,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // What sits on the wallpaper follows its tone (globals.css). Only the
     // default theme has colours for either tone; a preset stays as it is.
     // Until the first measurement of this page load, what ThemeScript applied
-    // from the cache stays; after that a new wallpaper has no tone until it is
-    // measured.
-    if (!imageUrl || measured) {
+    // from the cache stays, when it is for this wallpaper. Apart from that a
+    // wallpaper has no tone until it is measured.
+    const cached =
+      imageUrl && !measured && preset === 'default' && painted === variables['--wallpaper-image']
+    if (!cached) {
       const known = measured?.url === imageUrl && preset === 'default'
       const sample = known ? measured.sample : null
       const { tone, even } = sample

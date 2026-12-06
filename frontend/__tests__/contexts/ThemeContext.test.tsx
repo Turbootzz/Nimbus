@@ -530,6 +530,7 @@ describe('ThemeContext', () => {
         data: { theme_mode: 'light', theme_background: 'https://example.com/bg.jpg' },
       } as Awaited<ReturnType<typeof api.getPreferences>>)
       const root = document.documentElement
+      root.style.setProperty('--wallpaper-image', 'url("https://example.com/bg.jpg")')
       root.setAttribute('data-wallpaper-tone', 'dark')
       root.setAttribute('data-wallpaper-even', '')
 
@@ -552,6 +553,38 @@ describe('ThemeContext', () => {
       expect(root.hasAttribute('data-wallpaper-even')).toBe(false)
     })
 
+    it('drops a painted tone that is for another wallpaper or for the default theme', async () => {
+      const cached = { theme_mode: 'light', theme_background: 'https://example.com/bg.jpg' }
+      const root = document.documentElement
+      const reload = async (preferences: object) => {
+        localStorage.setItem('background', cached.theme_background)
+        vi.mocked(api.getPreferences).mockResolvedValueOnce({
+          data: preferences,
+        } as Awaited<ReturnType<typeof api.getPreferences>>)
+        root.style.setProperty('--wallpaper-image', 'url("https://example.com/bg.jpg")')
+        root.setAttribute('data-wallpaper-tone', 'dark')
+        root.setAttribute('data-wallpaper-even', '')
+        const { result, unmount } = renderHook(() => useTheme(), { wrapper })
+        await waitFor(() => expect(result.current.loading).toBe(false))
+        return { result, unmount }
+      }
+
+      // Another wallpaper was picked elsewhere since the cache was written
+      const other = await reload({ ...cached, theme_background: 'https://example.com/day.jpg' })
+      expect(root.hasAttribute('data-wallpaper-tone')).toBe(false)
+      expect(root.hasAttribute('data-wallpaper-even')).toBe(false)
+      other.unmount()
+
+      // A preset picked before the wallpaper is measured
+      const { result } = await reload(cached)
+      expect(root.getAttribute('data-wallpaper-tone')).toBe('dark')
+      act(() => {
+        result.current.setPreset('gruvbox-light')
+      })
+      expect(root.hasAttribute('data-wallpaper-tone')).toBe(false)
+      expect(root.hasAttribute('data-wallpaper-even')).toBe(false)
+    })
+
     it('does not drop the cached card tone on a reload', async () => {
       const cached = { theme_mode: 'light', theme_background: 'https://example.com/bg.jpg' }
       localStorage.setItem('theme', cached.theme_mode)
@@ -561,6 +594,7 @@ describe('ThemeContext', () => {
         data: { ...cached, card_opacity: 45 },
       } as Awaited<ReturnType<typeof api.getPreferences>>)
       const root = document.documentElement
+      root.style.setProperty('--wallpaper-image', 'url("https://example.com/bg.jpg")')
       root.setAttribute('data-wallpaper-tone', 'dark')
       root.setAttribute('data-tone-cards', '')
       const toggle = vi.spyOn(root, 'toggleAttribute')
