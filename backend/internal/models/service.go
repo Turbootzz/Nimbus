@@ -52,6 +52,14 @@ func IsValidCardSize(size string) bool {
 	return false
 }
 
+// SameID reports whether two optional IDs are equal
+func SameID(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
 // Service represents a service/link in the homelab dashboard
 type Service struct {
 	ID                string    `json:"id" db:"id"`

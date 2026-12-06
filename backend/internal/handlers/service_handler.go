@@ -1,12 +1,11 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -24,8 +23,9 @@ type ServiceHandler struct {
 	healthCheckService *services.HealthCheckService
 	integrationRepo    repository.IntegrationRepositoryInterface
 	poller             services.Poller
-	preferencesRepo    *repository.PreferencesRepository // icon source; may be nil
-	boards             *services.BoardService            // nil: one dashboard per user
+	preferencesRepo    *repository.PreferencesRepository  // icon source; may be nil
+	boards             *services.BoardService             // nil: one dashboard per user
+	icons              *services.DashboardTransferService // removes unused icon files; nil keeps them
 }
 
 func NewServiceHandler(serviceRepo *repository.ServiceRepository, groupRepo *repository.GroupRepository, healthCheckService *services.HealthCheckService, integrationRepo repository.IntegrationRepositoryInterface) *ServiceHandler {
@@ -47,6 +47,19 @@ func (h *ServiceHandler) SetPoller(p services.Poller) {
 // can be created on, or moved to, another board of the user
 func (h *ServiceHandler) SetBoards(boards *services.BoardService) {
 	h.boards = boards
+}
+
+// SetIcons lets the handler delete the uploaded icon file a service no longer
+// uses, once no other service uses it either
+func (h *ServiceHandler) SetIcons(icons *services.DashboardTransferService) {
+	h.icons = icons
+}
+
+// removeIcon deletes an uploaded icon file a deleted or changed service used
+func (h *ServiceHandler) removeIcon(ctx context.Context, service *models.Service) {
+	if h.icons != nil && service.IconType == models.IconTypeImageUpload && service.IconImagePath != "" {
+		h.icons.RemoveIcons(ctx, []string{service.IconImagePath})
+	}
 }
 
 func (h *ServiceHandler) kickPoller() {
@@ -81,14 +94,6 @@ func (h *ServiceHandler) resolveIntegration(c *fiber.Ctx, integrationID, userID 
 		return nil, false
 	}
 	return &integrationID, true
-}
-
-// sameID reports whether two optional IDs are equal
-func sameID(a, b *string) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
 }
 
 // validateGroupOwnership checks that a group exists, belongs to the user and
@@ -315,6 +320,9 @@ func (h *ServiceHandler) UpdateService(c *fiber.Ctx) error {
 			"error": "Access denied",
 		})
 	}
+	// Only what the request changes is saved: an edit saved meanwhile keeps
+	// the fields this request leaves as they were
+	read := *existingService
 
 	// A field the body leaves out keeps its stored value, so a resize or a
 	// group move sends only its own field; one sent empty is still rejected
@@ -423,18 +431,6 @@ func (h *ServiceHandler) UpdateService(c *fiber.Ctx) error {
 		}
 	}
 
-	// Delete old uploaded image if switching away from image_upload
-	if existingService.IconType == models.IconTypeImageUpload && iconType != models.IconTypeImageUpload && existingService.IconImagePath != "" {
-		// Sanitize filename to prevent path traversal
-		safeFilename := filepath.Base(existingService.IconImagePath)
-		// Validate sanitized filename before deletion
-		if safeFilename != "" && safeFilename != "." && safeFilename != ".." &&
-			!strings.Contains(safeFilename, "/") && !strings.Contains(safeFilename, "\\") {
-			oldFilePath := filepath.Join(UploadDir, safeFilename)
-			os.Remove(oldFilePath) // Ignore error, file may already be deleted
-		}
-	}
-
 	// Validate and set card_size - preserve existing if not provided
 	cardSize := req.CardSize
 	if cardSize == "" {
@@ -453,7 +449,7 @@ func (h *ServiceHandler) UpdateService(c *fiber.Ctx) error {
 		if !ok {
 			return nil // Response already sent
 		}
-		integrationChanged = !sameID(existingService.IntegrationID, integrationID)
+		integrationChanged = !models.SameID(existingService.IntegrationID, integrationID)
 		existingService.IntegrationID = integrationID
 	}
 
@@ -485,13 +481,17 @@ func (h *ServiceHandler) UpdateService(c *fiber.Ctx) error {
 		if req.GroupID == nil {
 			existingService.GroupID = nil
 		}
-		err = h.serviceRepo.Move(c.Context(), existingService, boardID)
+		err = h.serviceRepo.Move(c.Context(), &read, existingService, boardID)
 	} else {
-		err = h.serviceRepo.Update(c.Context(), existingService)
+		err = h.serviceRepo.Update(c.Context(), &read, existingService)
 	}
 	if err != nil {
 		notFound := map[error]string{sql.ErrNoRows: "Service not found", repository.ErrTileNotFound: "Service not found"}
 		return serviceError(c, err, "update service", notFound)
+	}
+	// Switched away from an uploaded image
+	if iconType != models.IconTypeImageUpload {
+		h.removeIcon(c.Context(), &read)
 	}
 	if integrationChanged {
 		h.kickPoller()
@@ -545,17 +545,7 @@ func (h *ServiceHandler) DeleteService(c *fiber.Ctx) error {
 		})
 	}
 
-	// Clean up uploaded image file if exists
-	if existingService.IconType == models.IconTypeImageUpload && existingService.IconImagePath != "" {
-		// Sanitize filename to prevent path traversal
-		safeFilename := filepath.Base(existingService.IconImagePath)
-		// Validate sanitized filename before deletion
-		if safeFilename != "" && safeFilename != "." && safeFilename != ".." &&
-			!strings.Contains(safeFilename, "/") && !strings.Contains(safeFilename, "\\") {
-			filePath := filepath.Join(UploadDir, safeFilename)
-			os.Remove(filePath) // Ignore error, file may already be deleted
-		}
-	}
+	h.removeIcon(c.Context(), existingService)
 
 	// The integration may no longer be shown anywhere
 	if existingService.IntegrationID != nil {

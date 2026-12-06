@@ -4,10 +4,12 @@
 
 ### Your Homelab, Beautifully Organized
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+[![Release](https://img.shields.io/github/v/release/Turbootzz/Nimbus?logo=github)](https://github.com/Turbootzz/Nimbus/releases/latest)
+[![Docker Pulls](https://img.shields.io/docker/pulls/turboot/nimbus?logo=docker&logoColor=white)](https://hub.docker.com/r/turboot/nimbus)
+[![CI](https://img.shields.io/github/actions/workflow/status/Turbootzz/Nimbus/ci.yml?branch=main&label=CI)](https://github.com/Turbootzz/Nimbus/actions/workflows/ci.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js&logoColor=white)](https://nextjs.org/)
-[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 
 A modern, self-hosted dashboard for monitoring and managing your homelab services.
 Multi-user support, real-time health checks, beautiful themes, and Prometheus metrics.
@@ -19,6 +21,8 @@ Multi-user support, real-time health checks, beautiful themes, and Prometheus me
 <br />
 
 [Quick Start](#-quick-start) · [Features](#-features) · [Configuration](docs/CONFIGURATION.md) · [Contributing](#-contributing)
+
+[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/Turbootzz/Nimbus/discussions)
 
 </div>
 
@@ -74,7 +78,7 @@ Multi-user support, real-time health checks, beautiful themes, and Prometheus me
 </tr>
 </table>
 
-### 🧩 Widgets & integrations (2.0, `dev` image)
+### 🧩 Widgets & integrations
 
 Add widgets next to your services with **Add Widget** on the dashboard: Clock, Note (Markdown), Bookmarks, Embed, Weather, RSS, Calendar, Custom API, System stats and Docker containers. Widget data is fetched by the server and pushed to the dashboard live. See [docs/WIDGETS.md](docs/WIDGETS.md).
 
@@ -82,7 +86,7 @@ Integrations show live numbers from your apps on a service tile. Add one under *
 
 | App | Status |
 |---|---|
-| AdGuard Home, Docker, Home Assistant, Jellyfin, Pi-hole v6, Proxmox VE, qBittorrent, Radarr, Sonarr, Uptime Kuma | native |
+| AdGuard Home, Docker, Home Assistant, Jellyfin, Pi-hole v6, Proxmox VE, qBittorrent, Radarr, SiteWatcher, Sonarr, Uptime Kuma | native |
 | Portainer, Prowlarr, SABnzbd, Immich, Tautulli, Jellyseerr / Overseerr, TrueNAS SCALE, Nextcloud, Speedtest Tracker, Beszel, Nginx Proxy Manager, Kavita, Mealie, Gotify, Gluetun, Traefik, Paperless-ngx, Navidrome, Grafana | planned, [up for grabs](https://github.com/Turbootzz/Nimbus/issues/196) |
 
 With a Docker integration, admins get a **Discovered** tray on the Services page that turns containers into services in one click, using `nimbus.*` (or Homepage's `homepage.*`) labels where present. See [Docker discovery](docs/INTEGRATIONS.md#docker-discovery).
@@ -295,26 +299,19 @@ Run `make help` for all available commands.
 | [PWA.md](docs/PWA.md) | Install Nimbus as an app, offline behaviour |
 | [THEMING.md](docs/THEMING.md) | Theme presets, fonts, icon source, custom CSS and theme files |
 | [TRANSLATING.md](docs/TRANSLATING.md) | Languages, improving a translation, adding a language |
+| [ROADMAP.md](ROADMAP.md) | What is planned |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
+| [charts/nimbus](charts/nimbus) | Helm chart for Kubernetes |
+| [distribution/](distribution/README.md) | Portainer template and app store listings |
+| [SQLITE.md](docs/SQLITE.md) | Research: could Nimbus run on SQLite instead of PostgreSQL |
 
 ---
 
 ## 📋 Roadmap
 
-- [x] JWT & OAuth2 authentication
-- [x] Real-time health monitoring
-- [x] User themes & customization
-- [x] Admin panel & RBAC
-- [x] Prometheus metrics export
-- [x] Mobile responsive design
-- [x] Service groups
-- [x] Card resizing & dashboard scaling
-- [x] List view mode
-- [x] Custom service icons (image uploads)
-- [x] Uptime webhook notifications
-- [x] Optional landing page
-- [x] Zero-config Docker deployment
-- [ ] Widgets and app integrations (in progress on `dev`)
-- [x] PWA support (installable, offline services list)
+What is planned and what is being built is in [ROADMAP.md](ROADMAP.md). What shipped in each release is in [CHANGELOG.md](CHANGELOG.md).
+
+Ideas, questions and dashboards to show off are welcome in [Discussions](https://github.com/Turbootzz/Nimbus/discussions).
 
 ---
 

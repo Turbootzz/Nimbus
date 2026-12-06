@@ -1095,3 +1095,23 @@ func TestImportStaysUnderThePerUserLimits(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, dashdoc.Count{Created: maxWidgetsPerUser, Removed: 1}, summary.Widgets)
 }
+
+// The browser saves <, > and & as one byte each where json.Marshal writes
+// six, so a document full of them is measured as the file it becomes
+func TestFitImagesMeasuresTheSavedFile(t *testing.T) {
+	doc := &dashdoc.Document{Version: 1, Services: []dashdoc.Service{
+		{Name: "A & B", URL: "http://a.lan/?x=<1>&y=2", IconData: "aWNvbg=="},
+	}}
+	escaped, err := json.MarshalIndent(doc, "", "  ")
+	require.NoError(t, err)
+	saved := strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&").Replace(string(escaped))
+	size, err := savedSize(doc)
+	require.NoError(t, err)
+	assert.Equal(t, len(saved), size)
+
+	// 2.5 MiB as saved, 15 MiB as json.Marshal escapes it
+	doc.Services[0].Description = strings.Repeat("&", MaxDocumentSize/4)
+	require.NoError(t, fitImages(doc))
+	assert.Zero(t, doc.OmittedImages, "an image was left out of an export that fits")
+	assert.NotEmpty(t, doc.Services[0].IconData)
+}

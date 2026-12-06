@@ -601,6 +601,21 @@ widgets:
 	assert.NotContains(t, logged.String(), "SENTINEL", "and nothing of what it holds there")
 }
 
+// A sync that removes a service keeps its icon file while another service
+// uses it, as the import does
+func TestSyncKeepsAnIconAnotherServiceUses(t *testing.T) {
+	env := newTransferEnv(t)
+	env.images.files["shared.png"] = pngImage
+	for _, user := range []string{transferAdmin, transferUser} {
+		env.addService(t, user, models.Service{Name: "NAS", URL: "http://nas.lan", IconType: models.IconTypeImageUpload, IconImagePath: "shared.png"})
+	}
+
+	summary := env.sync(t, transferAdmin, &dashdoc.Document{Version: dashdoc.Version, Services: []dashdoc.Service{}}, true)
+
+	assert.Equal(t, 1, summary.Services.Removed)
+	assert.Contains(t, env.images.files, "shared.png")
+}
+
 func TestSyncAppliesTheThemeSettings(t *testing.T) {
 	env := newTransferEnv(t)
 	theme := func() (preset, font, source, css string, mono bool) {
