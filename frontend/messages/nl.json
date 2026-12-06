@@ -1761,7 +1761,8 @@
       "label": "Tabbladen",
       "wrap": "Op meerdere regels",
       "side": "Zijbalk",
-      "row": "Eén regel"
+      "row": "Eén regel",
+      "sectionsOf": "Secties van {name}"
     }
   }
 }

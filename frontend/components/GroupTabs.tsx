@@ -32,6 +32,12 @@ interface GroupTabsProps {
   variant?: TabBar
   // Tiles of each tab, shown beside its name in wrap and side
   counts?: Record<string, number>
+  // wrap and side, in edit mode: `groups` are the groups that are tabs of
+  // their own, drawn in their color; `subgroups` are the groups inside the
+  // open one (openGroupId), drawn smaller and plainer on a line of their own
+  // (in a column: under their group), so the two are told apart at a glance
+  subgroups?: Group[]
+  openGroupId?: string | null
 }
 
 // Sortable + Droppable tab component
@@ -48,10 +54,16 @@ function SortableDroppableTab({
   onDelete,
   variant,
   count,
+  level,
+  open,
 }: {
   group: Group
   variant: TabBar
   count?: number
+  // A group with a tab of its own, or one inside it
+  level: 'tab' | 'section'
+  // A group whose section is the one selected
+  open?: boolean
   isSelected: boolean
   isEditMode: boolean
   isDraggingService?: boolean
@@ -91,10 +103,30 @@ function SortableDroppableTab({
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.5 : 1,
+    ...(variant !== 'row' && ({ '--group-color': group.color } as React.CSSProperties)),
   }
 
   // Show drop indicator when a service (not a tab) is being dragged over this tab
   const showDropIndicator = isDraggingService && !isDraggingTab && isOver
+
+  // Personal fork: outside the one line of upstream, a group with a tab of
+  // its own wears its color (personal-tab, globals.css) and a group inside it
+  // is a small plain pill
+  const plain =
+    'bg-card-hover/50 hover:bg-card-hover wallpaper-surface wallpaper:hover:bg-card-hover'
+  const look =
+    variant === 'row'
+      ? `gap-2 rounded-t-lg px-3 py-2 sm:px-4 ${
+          isSelected ? 'bg-card border-card-border border-b-card border-t border-r border-l' : plain
+        }`
+      : level === 'tab'
+        ? `personal-tab gap-2 rounded-lg border px-3 py-2 sm:px-4 ${
+            variant === 'side' ? 'lg:w-full lg:shrink' : ''
+          }`
+        : `gap-1.5 rounded-full border px-2.5 py-1 ${
+            isSelected ? 'bg-card border-primary' : `border-card-border border-dashed ${plain}`
+          } ${variant === 'side' ? 'lg:ml-5 lg:shrink' : ''}`
+  const small = variant !== 'row' && level === 'section'
 
   // Handle keyboard navigation for accessibility
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -113,28 +145,27 @@ function SortableDroppableTab({
       tabIndex={0}
       aria-selected={isSelected}
       data-group-id={group.id}
-      className={`group relative flex shrink-0 items-center gap-2 px-3 py-2 whitespace-nowrap transition-colors sm:px-4 ${
-        variant === 'row'
-          ? `rounded-t-lg ${isSelected ? 'bg-card border-card-border border-b-card border-t border-r border-l' : ''}`
-          : `rounded-lg border ${isSelected ? 'bg-card border-primary' : 'border-transparent'} ${
-              variant === 'side' ? 'lg:w-full lg:shrink' : ''
-            }`
-      } ${
-        isSelected
-          ? ''
-          : 'bg-card-hover/50 hover:bg-card-hover wallpaper-surface wallpaper:hover:bg-card-hover'
-      } ${showDropIndicator ? 'ring-primary ring-2' : ''} ${isDragging ? 'z-50' : ''} cursor-pointer`}
+      data-tab-level={variant === 'row' ? undefined : level}
+      data-open={open ? '' : undefined}
+      className={`group relative flex shrink-0 cursor-pointer items-center whitespace-nowrap transition-colors ${look} ${
+        showDropIndicator ? 'ring-primary ring-2' : ''
+      } ${isDragging ? 'z-50' : ''}`}
       onClick={onSelect}
       onKeyDown={handleKeyDown}
     >
       {/* Color indicator */}
-      <div className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: group.color }} />
+      <div
+        className={`shrink-0 rounded-full ${small ? 'h-2 w-2' : 'h-3 w-3'}`}
+        style={{ backgroundColor: group.color }}
+      />
 
       {/* Group name */}
       <span
-        className={`text-sm font-medium ${isSelected ? 'text-text-primary' : 'text-text-secondary'} ${
-          variant === 'side' ? 'lg:min-w-0 lg:flex-1 lg:truncate' : ''
-        }`}
+        className={`${small ? 'text-xs font-medium' : variant === 'row' ? 'text-sm font-medium' : 'text-sm font-semibold'} ${
+          isSelected || (variant !== 'row' && level === 'tab')
+            ? 'text-text-primary'
+            : 'text-text-secondary'
+        } ${variant === 'side' ? 'lg:min-w-0 lg:flex-1 lg:truncate' : ''}`}
       >
         {group.name}
       </span>
@@ -198,8 +229,11 @@ export default function GroupTabs({
   isDraggingTab,
   variant = 'row',
   counts,
+  subgroups,
+  openGroupId,
 }: GroupTabsProps) {
   const t = useTranslations('dashboard.groups')
+  const tBar = useTranslations('personal.tabBar')
   const scrollRef = useRef<HTMLDivElement>(null)
 
   // Scroll selected tab into view
@@ -216,52 +250,80 @@ export default function GroupTabs({
     return null
   }
 
-  const tabs = (
-    <SortableContext
-      items={groups.map((g) => g.id)}
-      strategy={variant === 'row' ? horizontalListSortingStrategy : rectSortingStrategy}
-    >
-      {groups.map((group) => (
-        <SortableDroppableTab
-          key={group.id}
-          group={group}
-          variant={variant}
-          count={counts?.[group.id]}
-          isSelected={selectedGroupId === group.id}
-          isEditMode={isEditMode}
-          isDraggingService={isDraggingService}
-          isDraggingTab={isDraggingTab}
-          onSelect={() => onSelectGroup(group.id)}
-          onEdit={() => onEditGroup(group)}
-          onDelete={() => onDeleteGroup(group)}
-        />
-      ))}
-    </SortableContext>
+  const tab = (group: Group, level: 'tab' | 'section') => (
+    <SortableDroppableTab
+      key={group.id}
+      group={group}
+      variant={variant}
+      level={level}
+      open={level === 'tab' && group.id === openGroupId && selectedGroupId !== group.id}
+      count={counts?.[group.id]}
+      isSelected={selectedGroupId === group.id}
+      isEditMode={isEditMode}
+      isDraggingService={isDraggingService}
+      isDraggingTab={isDraggingTab}
+      onSelect={() => onSelectGroup(group.id)}
+      onEdit={() => onEditGroup(group)}
+      onDelete={() => onDeleteGroup(group)}
+    />
   )
+  const addButton = (shape: string) =>
+    isEditMode && (
+      <button
+        type="button"
+        onClick={onCreateGroup}
+        className={`text-text-muted hover:text-primary hover:bg-card-hover wallpaper-surface wallpaper:hover:bg-card-hover flex shrink-0 items-center gap-1 px-3 py-2 transition-colors ${shape}`}
+        title={t('tabs.addNew')}
+      >
+        <PlusIcon className="h-4 w-4" />
+        <span className="text-sm">{t('tabs.add')}</span>
+      </button>
+    )
 
   // Personal fork: every tab on screen, on as many lines as they need, or
   // as a list when there is a column for it
   if (variant !== 'row') {
+    const openGroup = groups.find((group) => group.id === openGroupId)
+    const sections = openGroup ? (subgroups ?? []) : []
+    const ids = [...groups, ...sections].map((group) => group.id)
+    if (variant === 'side') {
+      // In a column the groups inside the open one hang under it
+      return (
+        <div
+          ref={scrollRef}
+          data-tab-bar="side"
+          className="flex flex-wrap items-center gap-1.5 lg:flex-col lg:flex-nowrap lg:items-stretch"
+        >
+          <SortableContext items={ids} strategy={rectSortingStrategy}>
+            {groups.flatMap((group) => [
+              tab(group, 'tab'),
+              ...(group.id === openGroup?.id ? sections.map((s) => tab(s, 'section')) : []),
+            ])}
+          </SortableContext>
+          {addButton('rounded-lg')}
+        </div>
+      )
+    }
     return (
-      <div
-        ref={scrollRef}
-        data-tab-bar={variant}
-        className={`flex flex-wrap items-center gap-1.5 ${
-          variant === 'side' ? 'lg:flex-col lg:flex-nowrap lg:items-stretch' : ''
-        }`}
-      >
-        {tabs}
-        {isEditMode && (
-          <button
-            type="button"
-            onClick={onCreateGroup}
-            className="text-text-muted hover:text-primary hover:bg-card-hover wallpaper-surface wallpaper:hover:bg-card-hover flex shrink-0 items-center gap-1 rounded-lg px-3 py-2 transition-colors"
-            title={t('tabs.addNew')}
-          >
-            <PlusIcon className="h-4 w-4" />
-            <span className="text-sm">{t('tabs.add')}</span>
-          </button>
-        )}
+      <div ref={scrollRef} data-tab-bar="wrap" className="flex flex-col gap-2">
+        <SortableContext items={ids} strategy={rectSortingStrategy}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {groups.map((group) => tab(group, 'tab'))}
+            {addButton('rounded-lg')}
+          </div>
+          {openGroup && sections.length > 0 && (
+            <div
+              data-tab-sections={openGroup.id}
+              className="flex flex-wrap items-center gap-1.5 border-l-2 pl-3"
+              style={{ borderColor: openGroup.color }}
+            >
+              <span className="text-text-muted mr-1 text-xs">
+                {tBar('sectionsOf', { name: openGroup.name })}
+              </span>
+              {sections.map((section) => tab(section, 'section'))}
+            </div>
+          )}
+        </SortableContext>
       </div>
     )
   }
@@ -276,20 +338,12 @@ export default function GroupTabs({
         hideScrollbar
         className="flex min-w-0 items-end gap-1"
       >
-        {tabs}
+        <SortableContext items={groups.map((g) => g.id)} strategy={horizontalListSortingStrategy}>
+          {groups.map((group) => tab(group, 'tab'))}
+        </SortableContext>
       </ScrollArea>
 
-      {isEditMode && (
-        <button
-          type="button"
-          onClick={onCreateGroup}
-          className="text-text-muted hover:text-primary hover:bg-card-hover wallpaper-surface wallpaper:hover:bg-card-hover flex shrink-0 items-center gap-1 rounded-t-lg px-3 py-2 transition-colors"
-          title={t('tabs.addNew')}
-        >
-          <PlusIcon className="h-4 w-4" />
-          <span className="text-sm">{t('tabs.add')}</span>
-        </button>
-      )}
+      {addButton('rounded-t-lg')}
     </div>
   )
 }

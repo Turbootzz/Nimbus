@@ -311,3 +311,24 @@ html[data-layout='pending'] [data-main-content] {
 .layout-edge:active::after {
   background: var(--color-primary);
 }
+
+/* Personal fork (docs/PERSONAL.md): a group with a tab of its own, in the
+   bar of tabs on several lines or in a column. It wears the color of the
+   group over the card color, so it reads on a wallpaper too; the groups
+   inside it are plain pills (GroupTabs). */
+.personal-tab {
+  background-color: color-mix(in srgb, var(--group-color) 14%, var(--color-card));
+  border-color: color-mix(in srgb, var(--group-color) 40%, var(--color-card));
+}
+.personal-tab:hover {
+  background-color: color-mix(in srgb, var(--group-color) 22%, var(--color-card));
+}
+/* Open: one of its sections is selected. Selected: its own page is. */
+.personal-tab[data-open] {
+  border-color: var(--group-color);
+}
+.personal-tab[aria-selected='true'] {
+  background-color: color-mix(in srgb, var(--group-color) 26%, var(--color-card));
+  border-color: var(--group-color);
+  box-shadow: 0 0 0 1px var(--group-color);
+}

@@ -1761,7 +1761,8 @@
       "label": "Tabs",
       "wrap": "On several lines",
       "side": "In a column",
-      "row": "One line"
+      "row": "One line",
+      "sectionsOf": "Sections of {name}"
     }
   }
 }

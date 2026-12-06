@@ -441,6 +441,47 @@ describe('the bar of tabs', () => {
     expect(screen.getByRole('tab', { name: 'Railway' })).toHaveTextContent(/^Railway$/)
   })
 
+  it('in edit mode sets the groups with a tab apart from the groups inside the open one', async () => {
+    const levels = () =>
+      screen
+        .getAllByRole('tab')
+        .map(
+          (tab) => `${tab.getAttribute('data-tab-level')}:${tab.querySelector('span')?.textContent}`
+        )
+    await open()
+    // Looked at: only the groups with a tab of their own
+    expect(levels()).toEqual(['tab:Ocio', 'tab:Railway'])
+    act(() => setEditMode(true))
+    await screen.findByRole('combobox', { name: 'Tabs' })
+    // The groups first, in their color; the sections of the open one on their own line
+    expect(levels()).toEqual(['tab:Ocio', 'tab:Railway', 'section:Multimedia'])
+    const line = document.querySelector<HTMLElement>('[data-tab-sections="ocio"]')!
+    expect(line).toHaveTextContent('Sections of Ocio')
+    expect(screen.getByRole('tab', { name: 'Multimedia' }).closest('[data-tab-sections]')).toBe(
+      line
+    )
+    expect(screen.getByRole('tab', { name: 'Ocio' })).toHaveClass('personal-tab')
+    expect(screen.getByRole('tab', { name: 'Multimedia' })).not.toHaveClass('personal-tab')
+
+    // A section selected: its group stays marked as the open one
+    fireEvent.click(screen.getByRole('tab', { name: 'Multimedia' }))
+    expect(screen.getByRole('tab', { name: 'Multimedia' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Ocio' })).toHaveAttribute('data-open')
+    expect(screen.getByTestId('grid')).toHaveTextContent('plex')
+    // Another group: its sections, here none
+    fireEvent.click(screen.getByRole('tab', { name: 'Railway' }))
+    expect(levels()).toEqual(['tab:Ocio', 'tab:Railway'])
+    expect(document.querySelector('[data-tab-sections]')).toBeNull()
+
+    // In a column the sections hang under their group
+    fireEvent.click(screen.getByRole('tab', { name: 'Ocio' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tabs' }), { target: { value: 'side' } })
+    expect(levels()).toEqual(['tab:Ocio', 'section:Multimedia', 'tab:Railway'])
+    // The one line of upstream keeps a tab per group, all alike
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tabs' }), { target: { value: 'row' } })
+    expect(levels()).toEqual(['null:Ocio', 'null:Railway', 'null:Multimedia'])
+  })
+
   it('reads the choice of this browser', async () => {
     remembered['nimbus-tab-bar'] = 'side'
     await open()

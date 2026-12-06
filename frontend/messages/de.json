@@ -1761,7 +1761,8 @@
       "label": "Tabs",
       "wrap": "In mehreren Zeilen",
       "side": "Seitenleiste",
-      "row": "Eine Zeile"
+      "row": "Eine Zeile",
+      "sectionsOf": "Abschnitte von {name}"
     }
   }
 }

@@ -246,7 +246,10 @@ Con muchas pestañas, la fila de siempre se corta y hay que desplazarla. En modo
 | Barra lateral | Una lista a la izquierda de las tarjetas. En pantallas de menos de 1024 px se coloca arriba, en varias filas |
 | Una fila | La del autor: una línea que se desplaza |
 
-En las dos primeras cada pestaña enseña cuántas tarjetas tiene, contando las de sus secciones. La elección se guarda en el navegador (`localStorage`), así que cada equipo puede tener la suya. Las pestañas se siguen reordenando y recibiendo tarjetas arrastradas igual que antes.
+En las dos primeras:
+
+- Cada pestaña lleva el color de su grupo, en negrita, y enseña cuántas tarjetas tiene (contando las de sus secciones).
+- **En modo edición** la barra tiene dos niveles, para no mezclar grupos y secciones. Arriba, solo los grupos con pestaña propia. Las secciones del grupo abierto van aparte, en píldoras pequeñas de borde discontinuo: en una línea propia rotulada «Secciones de…», o colgando de su grupo en la barra lateral. Al elegir una sección, su grupo queda marcado como abierto. «Una fila» conserva una pestaña por grupo, todas iguales, como el autor. La elección se guarda en el navegador (`localStorage`), así que cada equipo puede tener la suya. Las pestañas se siguen reordenando y recibiendo tarjetas arrastradas igual que antes.
 
 ### Rutas nuevas de la API
 
