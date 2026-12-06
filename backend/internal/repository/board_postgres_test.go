@@ -12,10 +12,9 @@ import (
 
 	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	_ "github.com/lib/pq"
 )
 
 const boardsMigration = "000041_add_boards"
@@ -32,13 +31,7 @@ const boardsMigration = "000041_add_boards"
 //	NIMBUS_TEST_POSTGRES_DSN='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable' \
 //	  go test ./internal/repository/ -run TestBoardsMigrationOnPostgres -v
 func TestBoardsMigrationOnPostgres(t *testing.T) {
-	dsn := os.Getenv("NIMBUS_TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("NIMBUS_TEST_POSTGRES_DSN is not set")
-	}
-	database, err := sql.Open("postgres", dsn)
-	require.NoError(t, err)
-	t.Cleanup(func() { database.Close() })
+	database := testutil.Postgres(t)
 	ctx := context.Background()
 	exec := func(query string, args ...any) {
 		t.Helper()
