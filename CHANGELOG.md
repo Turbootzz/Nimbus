@@ -56,8 +56,8 @@ Boards, sections, discovery, importers, a public status page, theming, translati
 - `docker-compose.yml` did not pass `PROMETHEUS_API_KEY` to the container. (#286)
 - Sign Out in the sidebar now goes through the API client; in the unified image it posted to an address built from `NEXT_PUBLIC_API_URL`, which there is `same-origin`. (#289)
 - The docker-compose importer skips a service whose host port Docker picks from a range, instead of linking to a port it may not get. (#292)
-- Resizing a tile or moving it to another group could undo an edit of the same service saved at the same moment, and a resize that failed undid such an edit on screen too.
-- Deleting a service, or switching it from an uploaded icon to another kind, deleted the image file while other services, also of other users, still used it. A switch that failed to save deleted it too.
+- Resizing a tile or moving it to another group could undo an edit of the same service saved at the same moment, and a resize that failed undid such an edit on screen too. (#301)
+- Deleting a service, or switching it from an uploaded icon to another kind, deleted the image file while other services, also of other users, still used it. A switch that failed to save deleted it too. (#301)
 
 ### Security
 
