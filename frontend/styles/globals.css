@@ -238,3 +238,76 @@ html[data-layout='pending'] [data-main-content] {
 .personal-pill:hover {
   border-color: var(--group-color, var(--color-primary));
 }
+
+/* Personal fork (docs/PERSONAL.md): tabs with a free layout (LayoutBoard).
+   A card fills the cell its tile has. */
+.layout-slot > * {
+  height: 100%;
+}
+/* Edit mode: the cells of a section, drawn in the gaps between tiles. The
+   board sets the columns and the row height; 12px is its gap. */
+.layout-grid-lines {
+  background-image:
+    linear-gradient(var(--color-card-border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-card-border) 1px, transparent 1px);
+  background-size:
+    100% calc(var(--layout-row) + 12px),
+    calc((100% + 12px) / var(--layout-cols)) 100%;
+  background-position:
+    0 -6px,
+    -6px 0;
+}
+/* The corner of a tile, pulled to resize it */
+.layout-corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  width: 1.25rem;
+  height: 1.25rem;
+  cursor: nwse-resize;
+  touch-action: none;
+  border-bottom-right-radius: 0.5rem;
+  background: linear-gradient(
+    135deg,
+    transparent 55%,
+    var(--color-text-muted) 55% 65%,
+    transparent 65% 75%,
+    var(--color-text-muted) 75% 85%,
+    transparent 85%
+  );
+}
+.layout-corner:hover {
+  background: linear-gradient(
+    135deg,
+    transparent 55%,
+    var(--color-primary) 55% 65%,
+    transparent 65% 75%,
+    var(--color-primary) 75% 85%,
+    transparent 85%
+  );
+}
+/* The right edge of a section, pulled to change its width */
+.layout-edge {
+  position: absolute;
+  top: 0.75rem;
+  right: -0.75rem;
+  bottom: 0.75rem;
+  width: 0.625rem;
+  cursor: col-resize;
+  touch-action: none;
+}
+.layout-edge::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 1rem);
+  left: 0.25rem;
+  width: 3px;
+  height: 2rem;
+  border-radius: 2px;
+  background: var(--color-text-muted);
+}
+.layout-edge:hover::after,
+.layout-edge:active::after {
+  background: var(--color-primary);
+}

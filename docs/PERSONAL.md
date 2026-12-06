@@ -30,7 +30,7 @@ Ficheros del autor que esta versión modifica (donde puede haber conflictos al t
 
 ## Funciones propias
 
-Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` solo lo llama. Los datos propios van en tablas aparte (`service_checks`, `service_tags`, `group_parents`, `service_releases`, `raindrop_links`), sin tocar las del autor.
+Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` solo lo llama. Los datos propios van en tablas aparte (`service_checks`, `service_tags`, `group_parents`, `service_releases`, `raindrop_links`, `group_layouts`), sin tocar las del autor.
 
 | N.º | Función | Dónde se usa |
 |---|---|---|
@@ -50,6 +50,7 @@ Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` sol
 | 19 | Widget de acción (webhook, flujo de n8n) | Integración «Webhook action» + widget «Botón de acción» |
 | 20 | MCP con escritura | Herramientas `add_service` y `move_service` |
 | 21 | Doce estilos de mosaico más | Editar un grupo → «Estilo de mosaico» |
+| 22 | Diseño libre por pestaña: secciones con ancho, tarjetas de cualquier tamaño y en cualquier celda | Modo edición → «Diseño libre» |
 
 ### 1. Sesión de «Recordarme»
 
@@ -167,22 +168,60 @@ Detalles:
 - **Vista de lista global:** el estilo del grupo manda sobre la vista «lista» de todo el panel, como ya hacían los chips.
 - La migración `900006` amplía la restricción de `groups.tile_style`. Volver a la imagen del autor con grupos en un estilo nuevo exige pasarlos antes a «Tarjetas» (la migración inversa lo hace).
 
+### 22. Diseño libre de una pestaña
+
+En la vista de pestañas, cada pestaña puede tener un diseño propio. Se activa en modo edición con el botón «Diseño libre», y se quita con «Quitar diseño» (la pestaña vuelve a la rejilla de siempre; las tarjetas no cambian). Una pestaña sin diseño se ve y se edita exactamente como antes.
+
+Con diseño, la página de la pestaña es una rejilla de 6, 8 o 12 columnas. Sus **secciones** son el grupo de la pestaña y los grupos que tiene dentro (función 3). Cada sección ocupa las columnas que se le den y se coloca al lado de las demás; dentro, cada tarjeta tiene su celda.
+
+| Qué | Cómo |
+|---|---|
+| Ancho de una sección | Tirar de la barrita de su borde derecho (columna a columna), o el botón del rótulo, que salta entre ¼, ⅓, ½, ⅔, ¾ y todo |
+| Orden de las secciones | Arrastrar el asa del rótulo sobre otra sección, o las flechas del teclado con el asa enfocada |
+| Sección libre u ordenada | Botón «Libre»/«Ordenada». Ordenada: las tarjetas se recolocan solas, sin huecos. Libre: cada una se queda donde se suelta y empuja hacia abajo a las que pisa |
+| Compactar | En una sección libre, sube las tarjetas hasta que chocan con otra |
+| Mover una tarjeta | Arrastrar su asa a cualquier celda, de su sección o de otra. Soltarla en otra sección la cambia de grupo |
+| Tamaño de una tarjeta | Tirar de su esquina inferior derecha, o la etiqueta azul, que abre una cuadrícula para elegirlo. Cualquier ancho hasta el de su sección y hasta 12 filas |
+| Fijar | El candado (secciones libres): las demás tarjetas la rodean en vez de empujarla |
+| Plegar una sección | La flecha del rótulo, también fuera del modo edición. En un tablero propio se recuerda |
+| Deshacer y rehacer | Botones de la barra, `Ctrl+Z` y `Ctrl+Mayús+Z`. Hasta 50 pasos, mientras la pestaña siga abierta |
+| Teclado | Con una tarjeta enfocada: flechas la mueven, `Mayús`+flechas cambian su tamaño, `F` la fija |
+| Plantillas | Reparten los anchos de todas las secciones: principal y lateral, dos mitades, tres columnas, todo apilado |
+| Altura de fila | Compacta (¾), normal o amplia (1¼) respecto a la fila de la rejilla estándar |
+| Columnas | 6, 8 o 12. Al cambiarlas todo conserva su proporción; con 12, una tarjeta de 2 columnas es la pequeña de siempre |
+| Notas | «+ Nota» crea una tarjeta de texto (500 caracteres, 50 por pestaña). Se escribe en modo edición; vacía, solo se ve ahí |
+| Sección nueva | «+ Sección» crea un grupo dentro del de la pestaña |
+
+Detalles:
+
+- **Qué se guarda y dónde.** Un documento JSON por pestaña en la tabla `group_layouts` (migración `900007`): columnas, altura de fila, orden y ancho de las secciones, celda de cada tarjeta y las notas. El servidor solo comprueba que el grupo es del usuario y que el documento es un objeto JSON de 256 KB como mucho; lo que lleva dentro lo entiende la página (`frontend/lib/layout.ts`). Los cambios se guardan medio segundo después del último.
+- **El tamaño de la tarjeta fuera del diseño no cambia.** `card_size` (1x1, 2x1, 2x2) sigue siendo el de la rejilla estándar y el punto de partida de una tarjeta nueva en el diseño. El contenido de la tarjeta usa el dibujo que mejor encaja en su celda: el pequeño por debajo de columna y media de las seis estándar, el grande a partir de dos filas.
+- **A qué sección pertenece una tarjeta** sigue siendo su grupo. Si se mueve o se borra por otro lado, el diseño se ajusta solo: lo que ya no está pierde su celda y lo nuevo ocupa el primer hueco.
+- **Pantallas estrechas** (menos de 640 px de ancho del panel): las secciones se apilan y las tarjetas se leen por filas, a una o dos columnas. No hay una segunda colocación que mantener; en esas pantallas el modo edición solo deja editar o borrar tarjetas.
+- **Secciones con otro estilo de mosaico** (lista, tabla, chips…): conservan su propia disposición. Tienen ancho, orden y pliegue, pero no celdas.
+- **Tableros compartidos:** quien mira un tablero ajeno ve su diseño (la lista de diseños sigue a `?board=`) y puede plegar secciones para sí, sin guardarlo.
+- **Límites:** en modo edición las tarjetas de un diseño no se pueden soltar sobre otra pestaña (se cambia el grupo desde el formulario del servicio). Deshacer no cubre crear una sección ni borrar un widget. La vista de lista global y la vista por secciones no usan el diseño.
+- Volver a la imagen del autor no rompe nada: la tabla se queda sin usar.
+
 ### Rutas nuevas de la API
 
 | Ruta | Para qué |
 |---|---|
-| `GET /api/v1/services/checks`, `/tags`, `/releases` y `GET /api/v1/groups/parents` | Listados para el panel. Con `?board=<id>` de un tablero compartido por otro, lo que hay en ese tablero. |
+| `GET /api/v1/services/checks`, `/tags`, `/releases` y `GET /api/v1/groups/parents`, `/layouts` | Listados para el panel. Con `?board=<id>` de un tablero compartido por otro, lo que hay en ese tablero. |
 | `GET`/`PUT /api/v1/services/:id/checks` | Tipo, destino, intervalo y códigos |
 | `PUT /api/v1/services/:id/maintenance`, `PUT /api/v1/services/maintenance` | Mantenimiento de uno o de todos (`{"minutes": 60}`; 0 lo termina) |
 | `PUT /api/v1/services/:id/tags` | Etiquetas |
 | `PUT /api/v1/services/:id/release`, `POST …/release/seen` | Repositorio seguido y «vista» |
 | `PUT /api/v1/groups/:id/parent` | Subgrupo |
+| `PUT`/`DELETE /api/v1/groups/:id/layout` | Guardar o quitar el diseño libre de una pestaña (el cuerpo del `PUT` es el documento) |
 | `POST /api/v1/integrations/:id/actions/:action` | Ejecutar una acción (solo con sesión, no con token) |
 | `GET`/`POST /api/v1/guest/session` | Acceso de invitado |
 
 ### Qué está probado y qué no
 
 Las pruebas automáticas (GitHub Actions, con PostgreSQL de verdad para las migraciones) cubren toda la lógica. **Las integraciones solo se han probado contra servidores simulados**, escritos a partir de la documentación de cada API: Technitium, NetAlertX, What's Up Docker, Plex, Railway, n8n, FRED, Raindrop y Proxmox pueden necesitar un ajuste al conectarlas con las instancias reales. Lo mismo vale para el acceso de invitado detrás de Caddy.
+
+Del diseño libre (función 22), las pruebas automáticas cubren la aritmética, el guardado y el manejo con teclado y botones. Los gestos con el ratón (arrastrar, tirar de esquinas y bordes) dependen de medidas reales de pantalla: están probados a mano en Chrome con el componente y las tarjetas reales, no en GitHub Actions.
 
 ## Desplegar como beta, junto al Nimbus de siempre
 

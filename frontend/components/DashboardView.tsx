@@ -57,8 +57,17 @@ import GroupForm from '@/components/GroupForm'
 import DashboardHeader from '@/components/DashboardHeader'
 import DashboardStats from '@/components/DashboardStats'
 import GroupSections from '@/components/GroupSections'
+import LayoutBoard from '@/components/personal/LayoutBoard'
+import LayoutCard from '@/components/personal/LayoutCard'
 import SubgroupSections from '@/components/personal/SubgroupSections'
-import { groupTabs, usePersonalData } from '@/lib/personal'
+import { newLayout } from '@/lib/layout'
+import {
+  groupTabs,
+  loadPersonalData,
+  personalApi,
+  saveLayout,
+  usePersonalData,
+} from '@/lib/personal'
 import { groupColor } from '@/lib/tile-styles'
 import ServicesGrid from '@/components/ServicesGrid'
 import WidgetCard from '@/components/widgets/WidgetCard'
@@ -117,6 +126,7 @@ interface DashboardViewProps {
 // user's own. /dashboard and /board/<slug> both show it.
 export default function DashboardView({ board }: DashboardViewProps) {
   const t = useTranslations('dashboard.view')
+  const tLayout = useTranslations('personal.layout')
   const {
     openInNewTab,
     enableCardResizing,
@@ -190,7 +200,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
   // Personal fork (docs/PERSONAL.md): outside edit mode, a group that sits
   // inside another one has no tab of its own; the tab of its parent shows
   // it under a heading. Edit mode keeps one tab per group, as upstream.
-  const { groupParents } = usePersonalData()
+  const { groupParents, layouts } = usePersonalData()
   const tabTree = useMemo(
     () => groupTabs(groups, tabbed && !isEditMode ? groupParents : {}),
     [groups, tabbed, isEditMode, groupParents]
@@ -215,6 +225,29 @@ export default function DashboardView({ board }: DashboardViewProps) {
     const inside = new Set(subgroups.map((g) => g.id))
     return tiles.filter((tile) => shown.has(tile) || inside.has(tileGroupId(tile) ?? ''))
   }, [tiles, shownGroupId, tabbed, groups, subgroups])
+
+  // Personal fork (docs/PERSONAL.md): a tab with a free layout shows on a
+  // LayoutBoard, with the groups inside it, in edit mode too. The layout
+  // belongs to the group of the tab, so a group inside another has none.
+  const nestedTree = useMemo(
+    () => groupTabs(groups, tabbed ? groupParents : {}),
+    [groups, tabbed, groupParents]
+  )
+  const layoutGroup =
+    tabbed && viewMode === 'grid' && shownGroup && nestedTree.tabOf[shownGroup.id] === shownGroup.id
+      ? shownGroup
+      : undefined
+  const tabLayout = layoutGroup ? layouts[layoutGroup.id] : undefined
+  const layoutSubgroups = useMemo(
+    () => (layoutGroup ? (nestedTree.inside[layoutGroup.id] ?? []) : []),
+    [nestedTree, layoutGroup]
+  )
+  const layoutTiles = useMemo(() => {
+    if (!layoutGroup || !tabLayout) return []
+    const own = new Set(filterTilesByGroup(tiles, layoutGroup.id, groups))
+    const inside = new Set(layoutSubgroups.map((g) => g.id))
+    return tiles.filter((tile) => own.has(tile) || inside.has(tileGroupId(tile) ?? ''))
+  }, [tiles, groups, layoutGroup, tabLayout, layoutSubgroups])
 
   const filteredServices = useMemo(
     () => filteredTiles.flatMap((t) => (t.kind === 'service' ? [t.service] : [])),
@@ -842,6 +875,31 @@ export default function DashboardView({ board }: DashboardViewProps) {
     }
   }
 
+  // Personal fork: a new group inside the group of the tab, from its layout
+  const handleAddLayoutSection = async (name: string) => {
+    if (!layoutGroup) return
+    try {
+      const response = await api.createGroup({
+        name,
+        board_id: boardId,
+        color: layoutGroup.color,
+        monitoring_enabled: layoutGroup.monitoring_enabled,
+        tile_style: 'cards',
+      })
+      if (response.error || !response.data) {
+        throw new Error(response.error?.message ?? 'no group came back')
+      }
+      const created = response.data
+      const nested = await personalApi.setGroupParent(created.id, layoutGroup.id)
+      if (nested.error) throw new Error(nested.error.message)
+      setGroups((current) => [...current, created])
+      await loadPersonalData(true)
+    } catch (error) {
+      console.error('Failed to add the section:', error)
+      await fetchData(true)
+    }
+  }
+
   const handleConfirmDeleteGroup = async () => {
     if (!deletingGroup) return
 
@@ -961,6 +1019,42 @@ export default function DashboardView({ board }: DashboardViewProps) {
         </div>
       )}
     </GroupSections>
+  ) : layoutGroup && tabLayout ? (
+    <LayoutBoard
+      // A board per tab: the history of one is not that of another
+      key={layoutGroup.id}
+      group={layoutGroup}
+      subgroups={layoutSubgroups}
+      tiles={layoutTiles}
+      layout={tabLayout}
+      editing={isEditMode}
+      canSave={!readOnly}
+      cardScale={cardScale}
+      renderCard={(tile, size) => (
+        <LayoutCard
+          tile={tile}
+          size={size}
+          openInNewTab={openInNewTab}
+          cardScale={cardScale}
+          groupMonitoringMap={groupMonitoringMap}
+          widgetTypes={widgetTypeMap}
+          snapshots={snapshots}
+          integrationKpis={integrationKpis}
+        />
+      )}
+      renderGrid={renderTiles}
+      onChange={(next) => saveLayout(layoutGroup.id, next)}
+      onMoveTile={moveTileToGroup}
+      {...(isEditMode && {
+        onEditTile: (tile: Tile) =>
+          tile.kind === 'service' ? setEditingService(tile.service) : handleEditWidget(tile.widget),
+        onDeleteTile: (tile: Tile) => {
+          if (tile.kind === 'widget') setDeletingWidget(tile.widget)
+        },
+        onAddSection: handleAddLayoutSection,
+        onRemove: () => saveLayout(layoutGroup.id, null),
+      })}
+    />
   ) : shownGroup && subgroups.length > 0 ? (
     <SubgroupSections group={shownGroup} subgroups={subgroups} tiles={filteredTiles}>
       {renderTiles}
@@ -1005,6 +1099,19 @@ export default function DashboardView({ board }: DashboardViewProps) {
           onDragCancel={handleDragCancel}
         >
           {header}
+          {/* Personal fork: a tab of its own can be given a free layout */}
+          {layoutGroup && !tabLayout && (
+            <div className="mb-3 flex justify-end">
+              <button
+                type="button"
+                onClick={() => saveLayout(layoutGroup.id, newLayout([]))}
+                title={tLayout('startHint')}
+                className="border-card-border bg-card text-text-secondary hover:text-text-primary hover:border-primary rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
+              >
+                {tLayout('start')}
+              </button>
+            </div>
+          )}
           {tileArea}
 
           <DragOverlay dropAnimation={null}>
@@ -1067,7 +1174,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
       )}
 
       {/* Empty state for groups with no tiles; sections have their own */}
-      {tabbed && filteredTiles.length === 0 && !isLoading && (
+      {tabbed && filteredTiles.length === 0 && layoutTiles.length === 0 && !isLoading && (
         <div className="glass-card border-card-border rounded-lg border p-12 text-center">
           <ServerIcon className="text-text-muted mx-auto mb-4 h-12 w-12" />
           <h3 className="text-text-primary mb-2 text-lg font-medium">{t('emptyGroup.title')}</h3>

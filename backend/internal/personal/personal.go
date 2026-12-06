@@ -79,6 +79,12 @@ func Register(deps Deps) (stop func()) {
 	groupRoutes.Get("/parents", parentHandler.List)
 	groupRoutes.Put("/:id<guid>/parent", parentHandler.Set)
 
+	// The free layout of a tab
+	layoutHandler := handlers.NewGroupLayoutHandler(repository.NewGroupLayoutRepository(deps.Database), deps.GroupRepo, scope)
+	groupRoutes.Get("/layouts", layoutHandler.List)
+	groupRoutes.Put("/:id<guid>/layout", layoutHandler.Set)
+	groupRoutes.Delete("/:id<guid>/layout", layoutHandler.Delete)
+
 	// Actions of integrations. The Raindrop ones write to the dashboard,
 	// so the server runs them instead of the kind.
 	raindropLinks := repository.NewRaindropLinkRepository(deps.Database)

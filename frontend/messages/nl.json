@@ -1650,6 +1650,68 @@
         "resume": "Hervatten",
         "failed": "Dat is niet gelukt."
       }
+    },
+    "layout": {
+      "start": "Vrije indeling",
+      "startHint": "Geef dit tabblad een eigen indeling: secties naast elkaar, tegels in elke maat",
+      "toolbar": {
+        "label": "Indeling van het tabblad",
+        "undo": "Ongedaan maken",
+        "redo": "Opnieuw",
+        "template": "Sjabloon",
+        "choose": "Kiezen…",
+        "row": "Rijhoogte",
+        "cols": "Kolommen",
+        "addNote": "+ Notitie",
+        "addSection": "+ Sectie",
+        "sectionName": "Naam van de sectie",
+        "add": "Toevoegen",
+        "remove": "Indeling verwijderen",
+        "removeConfirm": "Verwijderen? Klik nogmaals"
+      },
+      "templates": {
+        "main": "Hoofd en zijkant",
+        "halves": "Twee helften",
+        "thirds": "Drie kolommen",
+        "stack": "Alles gestapeld"
+      },
+      "rows": {
+        "compact": "Compact",
+        "normal": "Normaal",
+        "tall": "Hoog"
+      },
+      "section": {
+        "move": "Sectie {name} verplaatsen",
+        "fold": "{name} inklappen",
+        "unfold": "{name} uitklappen",
+        "free": "Vrij",
+        "auto": "Geordend",
+        "freeHint": "Tegels blijven waar je ze neerzet. Klik om ze zichzelf te laten ordenen",
+        "autoHint": "Tegels ordenen zichzelf, zonder gaten. Klik om ze vrij te plaatsen",
+        "compact": "Verdichten",
+        "compactHint": "Tegels omhoog schuiven en gaten sluiten",
+        "width": "Breedte van {name}: {width} van {cols} kolommen. Klik om te wijzigen",
+        "full": "Alles",
+        "edge": "Trek om de breedte van {name} te wijzigen"
+      },
+      "tile": {
+        "label": "{name}, {size}",
+        "labelPinned": "{name}, {size}, vastgezet",
+        "move": "{name} verplaatsen",
+        "pin": "{name} vastzetten",
+        "unpin": "{name} losmaken",
+        "edit": "{name} bewerken",
+        "delete": "{name} verwijderen",
+        "size": "Grootte van {name}: {size}. Klik om te wijzigen",
+        "resize": "Trek om de grootte te wijzigen"
+      },
+      "picker": {
+        "size": "Breedte × hoogte: {size}"
+      },
+      "note": {
+        "name": "Notitie",
+        "placeholder": "Schrijf een notitie…"
+      }
     }
   }
 }

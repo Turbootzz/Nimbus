@@ -38,6 +38,11 @@ const personalTestSchema = `
 		parent_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
 		CHECK (group_id <> parent_id)
 	);
+	CREATE TABLE group_layouts (
+		group_id TEXT PRIMARY KEY REFERENCES groups(id) ON DELETE CASCADE,
+		layout TEXT NOT NULL,
+		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
 	CREATE TABLE service_releases (
 		service_id TEXT PRIMARY KEY REFERENCES services(id) ON DELETE CASCADE,
 		repo TEXT NOT NULL,

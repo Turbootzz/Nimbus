@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"log"
 	"strings"
 	"time"
@@ -157,6 +158,97 @@ func (h *GroupParentHandler) Set(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to save the group parent"})
 	}
 	return c.JSON(fiber.Map{"group_id": groupID, "parent_id": req.ParentID})
+}
+
+// maxGroupLayoutBytes bounds a layout document. A tab with a few hundred
+// tiles and some notes stays well under it.
+const maxGroupLayoutBytes = 256 * 1024
+
+// GroupLayoutHandler serves the free layout of tabs: the width of each
+// section and the place of each tile, as one JSON document per group that
+// only the dashboard reads
+type GroupLayoutHandler struct {
+	layouts *repository.GroupLayoutRepository
+	groups  *repository.GroupRepository
+	scope   *BoardScope
+}
+
+func NewGroupLayoutHandler(layouts *repository.GroupLayoutRepository, groups *repository.GroupRepository, scope *BoardScope) *GroupLayoutHandler {
+	return &GroupLayoutHandler{layouts: layouts, groups: groups, scope: scope}
+}
+
+// List returns the layout of each of the caller's groups that has one
+func (h *GroupLayoutHandler) List(c *fiber.Ctx) error {
+	userID, err := RequireUserID(c)
+	if err != nil {
+		return jsonError(c, err)
+	}
+	scope, err := h.scope.of(c, userID)
+	if err != nil {
+		return serviceError(c, err, "retrieve group layouts", boardNotFound)
+	}
+	layouts, err := h.layouts.ListByUserID(c.Context(), scope.OwnerID)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to retrieve group layouts"})
+	}
+	out := make(map[string]json.RawMessage, len(layouts))
+	for groupID, layout := range layouts {
+		// A stored document that no longer parses is left out: the tab
+		// falls back to the standard grid
+		if scope.has(groupID) && json.Valid([]byte(layout)) {
+			out[groupID] = json.RawMessage(layout)
+		}
+	}
+	return c.JSON(out)
+}
+
+// owned answers 404 unless the group in the path is the caller's
+func (h *GroupLayoutHandler) owned(c *fiber.Ctx) (string, error) {
+	userID, err := RequireUserID(c)
+	if err != nil {
+		return "", jsonError(c, err)
+	}
+	groupID, err := RequireUUIDParam(c, "id")
+	if err != nil {
+		return "", jsonError(c, err)
+	}
+	group, err := h.groups.GetByID(c.Context(), groupID)
+	if err != nil || group.UserID != userID {
+		return "", c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Group not found"})
+	}
+	return groupID, nil
+}
+
+// Set saves the layout of a group. The body is the document: a JSON object.
+func (h *GroupLayoutHandler) Set(c *fiber.Ctx) error {
+	groupID, err := h.owned(c)
+	if groupID == "" {
+		return err
+	}
+	body := c.Body()
+	if len(body) > maxGroupLayoutBytes {
+		return c.Status(fiber.StatusRequestEntityTooLarge).JSON(fiber.Map{"error": "The layout is too large"})
+	}
+	var document map[string]json.RawMessage
+	if err := json.Unmarshal(body, &document); err != nil || document == nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "The layout must be a JSON object"})
+	}
+	if err := h.layouts.Set(c.Context(), groupID, string(body)); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to save the group layout"})
+	}
+	return c.JSON(fiber.Map{"group_id": groupID})
+}
+
+// Delete removes the layout of a group
+func (h *GroupLayoutHandler) Delete(c *fiber.Ctx) error {
+	groupID, err := h.owned(c)
+	if groupID == "" {
+		return err
+	}
+	if err := h.layouts.Delete(c.Context(), groupID); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to delete the group layout"})
+	}
+	return c.JSON(fiber.Map{"group_id": groupID})
 }
 
 // ServiceReleaseHandler serves the repository a service tracks and the

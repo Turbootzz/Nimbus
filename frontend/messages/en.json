@@ -1650,6 +1650,68 @@
         "resume": "Resume checks",
         "failed": "That did not work."
       }
+    },
+    "layout": {
+      "start": "Free layout",
+      "startHint": "Give this tab a layout of its own: sections side by side, tiles of any size",
+      "toolbar": {
+        "label": "Layout of the tab",
+        "undo": "Undo",
+        "redo": "Redo",
+        "template": "Template",
+        "choose": "Choose…",
+        "row": "Row height",
+        "cols": "Columns",
+        "addNote": "+ Note",
+        "addSection": "+ Section",
+        "sectionName": "Name of the section",
+        "add": "Add",
+        "remove": "Remove layout",
+        "removeConfirm": "Remove it? Click again"
+      },
+      "templates": {
+        "main": "Main and side",
+        "halves": "Two halves",
+        "thirds": "Three columns",
+        "stack": "All stacked"
+      },
+      "rows": {
+        "compact": "Compact",
+        "normal": "Normal",
+        "tall": "Tall"
+      },
+      "section": {
+        "move": "Move the section {name}",
+        "fold": "Fold {name}",
+        "unfold": "Unfold {name}",
+        "free": "Free",
+        "auto": "Ordered",
+        "freeHint": "Tiles stay where you drop them. Click to have them order themselves",
+        "autoHint": "Tiles order themselves, without gaps. Click to place them freely",
+        "compact": "Compact",
+        "compactHint": "Move the tiles up and close the gaps",
+        "width": "Width of {name}: {width} of {cols} columns. Click to change it",
+        "full": "Full",
+        "edge": "Pull to change the width of {name}"
+      },
+      "tile": {
+        "label": "{name}, {size}",
+        "labelPinned": "{name}, {size}, pinned",
+        "move": "Move {name}",
+        "pin": "Pin {name}",
+        "unpin": "Unpin {name}",
+        "edit": "Edit {name}",
+        "delete": "Delete {name}",
+        "size": "Size of {name}: {size}. Click to change it",
+        "resize": "Pull to resize"
+      },
+      "picker": {
+        "size": "Width × height: {size}"
+      },
+      "note": {
+        "name": "Note",
+        "placeholder": "Write a note…"
+      }
     }
   }
 }
