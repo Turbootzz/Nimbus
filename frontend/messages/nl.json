@@ -1663,6 +1663,7 @@
         "row": "Rijhoogte",
         "cols": "Kolommen",
         "addNote": "+ Notitie",
+        "noteItem": "Notitie",
         "addSection": "+ Sectie",
         "sectionName": "Naam van de sectie",
         "add": "Toevoegen",
@@ -1717,7 +1718,6 @@
       }
     },
     "organizer": {
-      "open": "Secties ordenen",
       "title": "Tabbladen en secties ordenen",
       "close": "Sluiten",
       "filter": "Tabbladen en secties filteren…",
@@ -1763,6 +1763,29 @@
       "side": "Zijbalk",
       "row": "Eén regel",
       "sectionsOf": "Secties van {name}"
+    },
+    "editBar": {
+      "label": "Bewerkbalk",
+      "add": "+ Toevoegen",
+      "service": "Dienst",
+      "widget": "Widget",
+      "section": "Sectie in {name}",
+      "sectionName": "Naam van de sectie",
+      "create": "Maken",
+      "tab": "Tabblad",
+      "thisTab": "Dit tabblad",
+      "thisSection": "Deze sectie",
+      "layout": "Indeling",
+      "layoutOfTab": "De vrije indeling hoort bij het tabblad, niet bij een sectie.",
+      "tabGroup": "Tabblad",
+      "sectionGroup": "Sectie",
+      "editGroup": "Naam, kleur en tegelstijl…",
+      "deleteGroup": "{name} verwijderen…",
+      "dashboard": "Dashboard",
+      "structure": "Structuur",
+      "organize": "Tabbladen en secties ordenen…",
+      "undoHint": "Ongedaan maken werkt in tabbladen met een vrije indeling",
+      "done": "Klaar"
     }
   }
 }

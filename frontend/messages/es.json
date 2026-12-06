@@ -1663,6 +1663,7 @@
         "row": "Altura de fila",
         "cols": "Columnas",
         "addNote": "+ Nota",
+        "noteItem": "Nota",
         "addSection": "+ Sección",
         "sectionName": "Nombre de la sección",
         "add": "Añadir",
@@ -1717,7 +1718,6 @@
       }
     },
     "organizer": {
-      "open": "Organizar secciones",
       "title": "Organizar pestañas y secciones",
       "close": "Cerrar",
       "filter": "Filtrar pestañas y secciones…",
@@ -1763,6 +1763,29 @@
       "side": "Barra lateral",
       "row": "Una fila",
       "sectionsOf": "Secciones de {name}"
+    },
+    "editBar": {
+      "label": "Barra de edición",
+      "add": "+ Añadir",
+      "service": "Servicio",
+      "widget": "Widget",
+      "section": "Sección en {name}",
+      "sectionName": "Nombre de la sección",
+      "create": "Crear",
+      "tab": "Pestaña",
+      "thisTab": "Esta pestaña",
+      "thisSection": "Esta sección",
+      "layout": "Diseño",
+      "layoutOfTab": "El diseño libre es de la pestaña, no de una sección.",
+      "tabGroup": "Pestaña",
+      "sectionGroup": "Sección",
+      "editGroup": "Nombre, color y estilo de mosaico…",
+      "deleteGroup": "Eliminar {name}…",
+      "dashboard": "Panel",
+      "structure": "Estructura",
+      "organize": "Organizar pestañas y secciones…",
+      "undoHint": "Deshacer funciona en las pestañas con diseño libre",
+      "done": "Listo"
     }
   }
 }

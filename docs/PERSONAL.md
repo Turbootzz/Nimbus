@@ -50,9 +50,10 @@ Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` sol
 | 19 | Widget de acción (webhook, flujo de n8n) | Integración «Webhook action» + widget «Botón de acción» |
 | 20 | MCP con escritura | Herramientas `add_service` y `move_service` |
 | 21 | Doce estilos de mosaico más | Editar un grupo → «Estilo de mosaico» |
-| 22 | Diseño libre por pestaña: secciones con ancho, tarjetas de cualquier tamaño y en cualquier celda | Modo edición → «Diseño libre» |
-| 23 | Organizador: todas las pestañas y secciones en una pantalla, como lista o como tablero | Modo edición → «Organizar secciones» |
-| 24 | Barra de pestañas en varias filas o como barra lateral | Modo edición → «Pestañas» |
+| 22 | Diseño libre por pestaña: secciones con ancho, tarjetas de cualquier tamaño y en cualquier celda | Modo edición → «Esta pestaña» → «Diseño libre» |
+| 23 | Organizador: todas las pestañas y secciones en una pantalla, como lista o como tablero | Modo edición → «Panel» → «Organizar pestañas y secciones…» |
+| 24 | Barra de pestañas en varias filas o como barra lateral | Modo edición → «Panel» → «Pestañas» |
+| 25 | Barra de edición: todo lo del modo edición en una barra con tres menús | Modo edición, en la vista de pestañas |
 
 ### 1. Sesión de «Recordarme»
 
@@ -172,7 +173,7 @@ Detalles:
 
 ### 22. Diseño libre de una pestaña
 
-En la vista de pestañas, cada pestaña puede tener un diseño propio. Se activa en modo edición con el botón «Diseño libre», y se quita con «Quitar diseño» (la pestaña vuelve a la rejilla de siempre; las tarjetas no cambian). Una pestaña sin diseño se ve y se edita exactamente como antes.
+En la vista de pestañas, cada pestaña puede tener un diseño propio. Se activa en modo edición desde el menú «Esta pestaña» de la barra de edición (función 25) con «Diseño libre», y se quita en el mismo menú con «Quitar diseño» (la pestaña vuelve a la rejilla de siempre; las tarjetas no cambian). Una pestaña sin diseño se ve y se edita exactamente como antes.
 
 Con diseño, la página de la pestaña es una rejilla de 6, 8 o 12 columnas. Sus **secciones** son el grupo de la pestaña y los grupos que tiene dentro (función 3). Cada sección ocupa las columnas que se le den y se coloca al lado de las demás; dentro, cada tarjeta tiene su celda.
 
@@ -186,15 +187,15 @@ Con diseño, la página de la pestaña es una rejilla de 6, 8 o 12 columnas. Sus
 | Tamaño de una tarjeta | Tirar de su esquina inferior derecha, o la etiqueta azul, que abre una cuadrícula para elegirlo. Cualquier ancho hasta el de su sección y hasta 12 filas |
 | Fijar | El candado (secciones libres): las demás tarjetas la rodean en vez de empujarla |
 | Plegar una sección | La flecha del rótulo, también fuera del modo edición. En un tablero propio se recuerda |
-| Deshacer y rehacer | Botones de la barra, `Ctrl+Z` y `Ctrl+Mayús+Z`. Hasta 50 pasos, mientras la pestaña siga abierta |
+| Deshacer y rehacer | Botones de la barra de edición, `Ctrl+Z` y `Ctrl+Mayús+Z`. Hasta 50 pasos, mientras la pestaña siga abierta |
 | Teclado | Con una tarjeta enfocada: flechas la mueven, `Mayús`+flechas cambian su tamaño, `F` la fija |
-| Plantillas | Reparten los anchos de todas las secciones: principal y lateral, dos mitades, tres columnas, todo apilado |
-| Altura de fila | Compacta (¾), normal o amplia (1¼) respecto a la fila de la rejilla estándar |
-| Columnas | 6, 8 o 12. Al cambiarlas todo conserva su proporción; con 12, una tarjeta de 2 columnas es la pequeña de siempre |
-| Notas | «+ Nota» crea una tarjeta de texto (500 caracteres, 50 por pestaña). Se escribe en modo edición; vacía, solo se ve ahí |
-| Sección nueva | «+ Sección» crea un grupo dentro del de la pestaña |
+| Plantillas | Menú «Esta pestaña». Reparten los anchos de todas las secciones: principal y lateral, dos mitades, tres columnas, todo apilado |
+| Altura de fila | Menú «Esta pestaña». Compacta (¾), normal o amplia (1¼) respecto a la fila de la rejilla estándar |
+| Columnas | Menú «Esta pestaña». 6, 8 o 12. Al cambiarlas todo conserva su proporción; con 12, una tarjeta de 2 columnas es la pequeña de siempre |
+| Notas | «+ Añadir» → «Nota» crea una tarjeta de texto (500 caracteres, 50 por pestaña). Se escribe en modo edición; vacía, solo se ve ahí |
+| Sección nueva | «+ Añadir» → «Sección en…» crea un grupo dentro del de la pestaña, tenga o no diseño |
 | Editar una sección | El lápiz de su rótulo abre el formulario del grupo: nombre, color y estilo de mosaico |
-| Widgets como secciones | Casilla de la barra. Cada widget de la pestaña sale de su grupo y pasa a ser una sección propia, con su rótulo, su ancho (empieza en un tercio) y su sitio. Su altura se cambia tirando de la esquina |
+| Widgets como secciones | Casilla del menú «Esta pestaña». Cada widget de la pestaña sale de su grupo y pasa a ser una sección propia, con su rótulo, su ancho (empieza en un tercio) y su sitio. Su altura se cambia tirando de la esquina |
 
 Detalles:
 
@@ -210,7 +211,7 @@ Detalles:
 
 ### 23. Organizador de pestañas y secciones
 
-En modo edición cada grupo tiene su pestaña, también los que están dentro de otro, y con muchas divisiones la tira se hace larga. «Organizar secciones» abre todas las pestañas con sus secciones en una sola pantalla, en dos vistas que hacen lo mismo:
+En modo edición cada grupo tiene su pestaña, también los que están dentro de otro, y con muchas divisiones la tira se hace larga. «Organizar pestañas y secciones…», en el menú «Panel» de la barra de edición, abre todas las pestañas con sus secciones en una sola pantalla, en dos vistas que hacen lo mismo:
 
 - **Lista:** un árbol con filtro. En cada fila: nombre (se pulsa para cambiarlo), tarjetas que contiene, estilo de mosaico, pestaña a la que pertenece e «Ir».
 - **Tablero:** una columna por pestaña y una ficha por sección.
@@ -238,7 +239,7 @@ Detalles:
 
 ### 24. Barra de pestañas
 
-Con muchas pestañas, la fila de siempre se corta y hay que desplazarla. En modo edición, el desplegable «Pestañas» elige cómo se colocan:
+Con muchas pestañas, la fila de siempre se corta y hay que desplazarla. En modo edición, el menú «Panel» de la barra de edición elige cómo se colocan:
 
 | Opción | Qué hace |
 |---|---|
@@ -250,6 +251,25 @@ En las dos primeras:
 
 - Cada pestaña lleva el color de su grupo, en negrita, y enseña cuántas tarjetas tiene (contando las de sus secciones).
 - **En modo edición** la barra tiene dos niveles, para no mezclar grupos y secciones. Arriba, solo los grupos con pestaña propia. Las secciones del grupo abierto van aparte, en píldoras pequeñas de borde discontinuo: en una línea propia rotulada «Secciones de…», o colgando de su grupo en la barra lateral. Al elegir una sección, su grupo queda marcado como abierto. «Una fila» conserva una pestaña por grupo, todas iguales, como el autor. La elección se guarda en el navegador (`localStorage`), así que cada equipo puede tener la suya. Las pestañas se siguen reordenando y recibiendo tarjetas arrastradas igual que antes.
+
+### 25. Barra de edición
+
+Las funciones 22 a 24 se fueron sumando al modo edición cada una con sus botones: los del autor en la cabecera, una fila suelta encima de las pestañas, la barra del diseño libre y un lápiz y una papelera en cada pestaña. En la vista de pestañas, el modo edición tiene ahora una sola barra, encima de las pestañas, con tres menús según sobre qué actúan:
+
+| Menú | Qué hay |
+|---|---|
+| «+ Añadir» | Servicio, widget, nota (solo en una pestaña con diseño libre), sección dentro de la pestaña abierta y pestaña nueva |
+| «Esta pestaña» | El diseño libre de la pestaña: activarlo o, si lo tiene, plantilla, altura de fila, columnas, widgets como secciones y quitarlo. Debajo, el grupo: nombre, color y estilo de mosaico, y eliminarlo (el grupo por defecto no se elimina) |
+| «Panel» | Lo que afecta a todas las pestañas: el organizador (función 23) y la colocación de la barra de pestañas (función 24) |
+
+A su derecha, «Deshacer» y «Rehacer», y al final «Listo», siempre en el mismo sitio.
+
+- Con una sección abierta, el segundo menú se llama «Esta sección» y edita o elimina el grupo de la sección. El diseño libre es de la pestaña: ahí el menú lo dice y no lo ofrece.
+- Las pestañas ya no llevan lápiz ni papelera, ni el «+» al final de la tira: se editan desde «Esta pestaña» y se crean desde «+ Añadir». Se siguen reordenando y recibiendo tarjetas arrastradas.
+- «Deshacer» y «Rehacer» son los del diseño libre (hasta 50 pasos). En una pestaña sin diseño están apagados: no hay nada que deshacer.
+- Los menús se cierran al elegir, con `Esc` o al pulsar fuera. Los ajustes del diseño y la colocación de las pestañas dejan el menú abierto, para probar varios seguidos.
+- Los controles del diseño los sigue dibujando el propio diseño (`LayoutBoard`), dentro de los huecos que le deja la barra (`components/personal/EditBar.tsx`); no hay datos ni rutas nuevas.
+- **Dónde no cambia nada:** sin pestañas (agrupación desactivada o vista por secciones) y en un tablero ajeno compartido se conserva la cabecera del autor («Añadir widget», «Añadir servicio», «Listo»). En la vista de lista con pestañas la barra está, sin la parte del diseño.
 
 ### Rutas nuevas de la API
 
@@ -269,7 +289,7 @@ En las dos primeras:
 
 Las pruebas automáticas (GitHub Actions, con PostgreSQL de verdad para las migraciones) cubren toda la lógica. **Las integraciones solo se han probado contra servidores simulados**, escritos a partir de la documentación de cada API: Technitium, NetAlertX, What's Up Docker, Plex, Railway, n8n, FRED, Raindrop y Proxmox pueden necesitar un ajuste al conectarlas con las instancias reales. Lo mismo vale para el acceso de invitado detrás de Caddy.
 
-Del diseño libre (función 22), las pruebas automáticas cubren la aritmética, el guardado y el manejo con teclado y botones. Los gestos con el ratón (arrastrar, tirar de esquinas y bordes) dependen de medidas reales de pantalla: están probados a mano en Chrome con el componente y las tarjetas reales, no en GitHub Actions.
+Del diseño libre (función 22), las pruebas automáticas cubren la aritmética, el guardado y el manejo con teclado y botones. Los gestos con el ratón (arrastrar, tirar de esquinas y bordes) dependen de medidas reales de pantalla: están probados a mano en Chrome con el componente y las tarjetas reales, no en GitHub Actions. Lo mismo la barra de edición (función 25): las pruebas automáticas cubren qué ofrece cada menú y qué hace; que los menús queden por encima de las pestañas y quepan en una pantalla de móvil está comprobado a mano en Chrome.
 
 ## Desplegar como beta, junto al Nimbus de siempre
 
