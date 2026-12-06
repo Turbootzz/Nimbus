@@ -9,11 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
-	"github.com/google/uuid"
 	"github.com/nimbus/backend/internal/dashdoc"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
@@ -32,6 +32,10 @@ const (
 	// image is stored
 	pendingIcon = "pending"
 )
+
+// ErrExportTooLarge: even without its images the export is larger than an
+// import takes
+var ErrExportTooLarge = errors.New("the export is too large to import, even without images")
 
 // ImageKind tells an ImageStore which uploads are meant
 type ImageKind int
@@ -63,7 +67,9 @@ type UserGetter interface {
 
 // DashboardTransferDeps is what a DashboardTransferService works with
 type DashboardTransferDeps struct {
-	Dashboard          *repository.DashboardRepository
+	Dashboard *repository.DashboardRepository
+	// Boards is nil for one dashboard per user: documents then have no boards
+	Boards             *repository.BoardRepository
 	Groups             *repository.GroupRepository
 	Services           repository.ServiceRepositoryInterface
 	Widgets            repository.WidgetRepositoryInterface
@@ -72,6 +78,14 @@ type DashboardTransferDeps struct {
 	Users              UserGetter
 	IntegrationService *IntegrationService
 	Images             ImageStore
+}
+
+// StatusPage is the public status page as a replace import sees it. The page
+// shows one group, and a replace removes every group of the user and creates
+// new ones: the page follows its group to the new one with the same name.
+type StatusPage interface {
+	Settings(ctx context.Context) (models.StatusPageSettings, error)
+	UseGroup(ctx context.Context, userID, groupID string) error
 }
 
 // DashboardTransferService exports a user's dashboard as a dashdoc.Document
@@ -88,7 +102,8 @@ type DashboardTransferDeps struct {
 // widget configs, per-user limits).
 type DashboardTransferService struct {
 	DashboardTransferDeps
-	poller Poller
+	poller     Poller
+	statusPage StatusPage
 }
 
 func NewDashboardTransferService(deps DashboardTransferDeps) *DashboardTransferService {
@@ -98,6 +113,11 @@ func NewDashboardTransferService(deps DashboardTransferDeps) *DashboardTransferS
 // SetPoller lets an import start polling what it created
 func (s *DashboardTransferService) SetPoller(p Poller) {
 	s.poller = p
+}
+
+// SetStatusPage lets a replace keep the status page on its group
+func (s *DashboardTransferService) SetStatusPage(page StatusPage) {
+	s.statusPage = page
 }
 
 // Export reads the user's dashboard into a document. Its content only
@@ -130,6 +150,12 @@ func (s *DashboardTransferService) Export(ctx context.Context, userID string) (*
 		Widgets:      make([]dashdoc.Widget, 0, len(widgetList)),
 	}
 	budget := maxEmbeddedBytes
+	// Everything is on the default board unless it says otherwise, so a
+	// dashboard with one board exports as it did before boards existed
+	boardRefs, err := s.exportBoards(ctx, userID, doc)
+	if err != nil {
+		return nil, err
+	}
 
 	// Sorted by content: the order the database returns ties in changes
 	// with every import
@@ -144,6 +170,7 @@ func (s *DashboardTransferService) Export(ctx context.Context, userID string) (*
 			Ref:               ref,
 			Name:              group.Name,
 			Color:             group.Color,
+			BoardRef:          boardRefs[group.BoardID],
 			Default:           group.IsDefault,
 			MonitoringEnabled: &group.MonitoringEnabled,
 			TileStyle:         group.TileStyle,
@@ -187,6 +214,7 @@ func (s *DashboardTransferService) Export(ctx context.Context, userID string) (*
 			GroupRef:          refOf(groupRefs, service.GroupID),
 			IntegrationRef:    refOf(integrationRefs, service.IntegrationID),
 			MonitoringEnabled: &service.MonitoringEnabled,
+			BoardRef:          boardRefs[service.BoardID],
 		}
 		switch service.IconType {
 		case models.IconTypeImageURL:
@@ -223,6 +251,7 @@ func (s *DashboardTransferService) Export(ctx context.Context, userID string) (*
 			Enabled:        &widget.Enabled,
 			GroupRef:       refOf(groupRefs, widget.GroupID),
 			IntegrationRef: refOf(integrationRefs, widget.IntegrationID),
+			BoardRef:       boardRefs[widget.BoardID],
 		}
 		validate := widgetType.Validate
 		if secret, ok := widgetType.(widgets.SecretConfig); ok {
@@ -288,15 +317,15 @@ func (s *DashboardTransferService) Export(ctx context.Context, userID string) (*
 
 // fitImages leaves embedded images out, the wallpaper first and then icons
 // from the last service, until the document fits in an import as the browser
-// saves it: indented (DashboardExport.tsx). Text alone that is too large
-// stays too large.
+// saves it: indented (DashboardExport.tsx). Text alone that is too large is
+// ErrExportTooLarge.
 func fitImages(doc *dashdoc.Document) error {
-	raw, err := json.MarshalIndent(doc, "", "  ")
+	size, err := savedSize(doc)
 	if err != nil {
-		return fmt.Errorf("failed to measure the export: %w", err)
+		return err
 	}
 	// The margin covers omitted_images growing
-	size := len(raw) + 64
+	size += 64
 	omit := func(data *string) {
 		size -= len(*data)
 		*data = ""
@@ -312,13 +341,56 @@ func fitImages(doc *dashdoc.Document) error {
 			service.IconType = models.IconTypeEmoji
 		}
 	}
+	if size <= MaxDocumentSize {
+		return nil
+	}
+	// The estimate runs high: the document decides
+	if size, err = savedSize(doc); err != nil {
+		return err
+	}
+	if size > MaxDocumentSize {
+		return ErrExportTooLarge
+	}
 	return nil
+}
+
+// savedSize is the size of doc as the browser saves it, with
+// JSON.stringify(doc, null, 2): unlike json.Marshal that leaves <, > and &
+// as they are and ends without a newline. U+2028 and U+2029 still count as
+// escaped here, three bytes over each, which errs on the safe side.
+func savedSize(doc *dashdoc.Document) (int, error) {
+	var saved bytes.Buffer
+	encoder := json.NewEncoder(&saved)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(doc); err != nil {
+		return 0, fmt.Errorf("failed to measure the export: %w", err)
+	}
+	return saved.Len() - 1, nil
+}
+
+// RemoveIcons deletes the uploaded icon files of services that were removed
+// or changed, unless a service uses one now: services can share a file, also
+// with other users. Files that could not be checked stay.
+func (s *DashboardTransferService) RemoveIcons(ctx context.Context, icons []string) {
+	if len(icons) == 0 {
+		return
+	}
+	unused, err := s.Dashboard.UnusedIcons(ctx, icons)
+	if err != nil {
+		log.Printf("Dashboard: kept %d icon files that may be unused: %v", len(icons), err)
+		return
+	}
+	for _, icon := range unused {
+		s.Images.Remove(ImageIcon, icon)
+	}
 }
 
 func (s *DashboardTransferService) exportPreferences(p *models.UserPreferences, integrationRefs, widgetRefs map[string]string, budget, omitted *int) *dashdoc.Preferences {
 	out := &dashdoc.Preferences{
 		ThemeMode:             &p.ThemeMode,
 		ThemeAccentColor:      new(string),
+		Language:              new(string),
 		OpenInNewTab:          &p.OpenInNewTab,
 		EnableCardResizing:    &p.EnableCardResizing,
 		EnableServiceGrouping: &p.EnableServiceGrouping,
@@ -339,6 +411,9 @@ func (s *DashboardTransferService) exportPreferences(p *models.UserPreferences, 
 	}
 	if p.ThemeAccentColor != nil {
 		out.ThemeAccentColor = p.ThemeAccentColor
+	}
+	if p.Language != nil {
+		out.Language = p.Language
 	}
 
 	switch background := p.ThemeBackground; {
@@ -428,18 +503,35 @@ func slug(s string) string {
 // anything fails, the dashboard is as it was. A document that is not valid
 // gives a *dashdoc.ValidationError and changes nothing.
 func (s *DashboardTransferService) Apply(ctx context.Context, userID string, doc *dashdoc.Document, mode dashdoc.Mode) (*dashdoc.Summary, error) {
-	return s.run(ctx, userID, doc, mode, false)
+	return s.Import(ctx, userID, doc, ImportOptions{Mode: mode})
 }
 
 // Preview does everything Apply does except writing, and returns the
 // summary Apply would return
 func (s *DashboardTransferService) Preview(ctx context.Context, userID string, doc *dashdoc.Document, mode dashdoc.Mode) (*dashdoc.Summary, error) {
-	return s.run(ctx, userID, doc, mode, true)
+	return s.Import(ctx, userID, doc, ImportOptions{Mode: mode, DryRun: true})
+}
+
+// ImportOptions is how Import applies a document
+type ImportOptions struct {
+	Mode dashdoc.Mode
+	// DryRun writes nothing (Preview)
+	DryRun bool
+	// MatchGroups makes a merge put the tiles of a document group into the
+	// group the user already has with that name, instead of creating a
+	// second one. The import wizard maps groups with it.
+	MatchGroups bool
+}
+
+// Import is Apply or Preview with all options
+func (s *DashboardTransferService) Import(ctx context.Context, userID string, doc *dashdoc.Document, opts ImportOptions) (*dashdoc.Summary, error) {
+	return s.run(ctx, userID, doc, opts)
 }
 
 var dashboardLimits = repository.DashboardLimits{Integrations: maxIntegrationsPerUser, Widgets: maxWidgetsPerUser}
 
-func (s *DashboardTransferService) run(ctx context.Context, userID string, doc *dashdoc.Document, mode dashdoc.Mode, dryRun bool) (*dashdoc.Summary, error) {
+func (s *DashboardTransferService) run(ctx context.Context, userID string, doc *dashdoc.Document, opts ImportOptions) (*dashdoc.Summary, error) {
+	mode, dryRun := opts.Mode, opts.DryRun
 	if _, ok := dashdoc.ParseMode(string(mode)); !ok {
 		return nil, invalid("Mode must be merge or replace")
 	}
@@ -449,30 +541,57 @@ func (s *DashboardTransferService) run(ctx context.Context, userID string, doc *
 	if raw, err := json.Marshal(doc); err != nil || hasNUL(raw) {
 		return nil, (dashdoc.Issues{{Path: "document", Message: `must be valid JSON without the character \u0000, which can not be stored`}}).Err()
 	}
+	if err := refuseCredentials(doc); err != nil {
+		return nil, err
+	}
 	user, err := s.Users.GetByID(userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
-	// Planned before the transaction: validating URLs looks up their hosts
-	p, err := s.plan(ctx, user, doc, mode)
+	boards, err := s.resolveBoards(ctx, user, doc)
 	if err != nil {
 		return nil, err
 	}
 	replace := mode == dashdoc.ModeReplace
+	var stored *storedDashboard
+	switch {
+	case opts.MatchGroups && mode == dashdoc.ModeMerge:
+		stored, err = s.matchGroupNames(ctx, userID, doc, boards)
+	case replace:
+		stored, err = s.matchKeptIntegrations(ctx, userID, doc, boards)
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Planned before the transaction: validating URLs looks up their hosts
+	p, err := s.plan(ctx, user, doc, mode, stored, boards)
+	if err != nil {
+		return nil, err
+	}
+	p.useStoredGroups(stored)
+	p.useKeptIntegrations(stored)
+	var move *statusPageMove
+	// The page shows an admin's group: a non-admin's replace never moves it
+	if replace && user.Role == "admin" {
+		if move, err = s.statusPageMove(ctx, userID, p.rows.Groups, boards); err != nil {
+			return nil, err
+		}
+	}
 
 	if dryRun {
-		before, err := s.Dashboard.State(ctx, userID)
+		before, err := s.Dashboard.Scope(ctx, userID, boards.listed())
 		if err != nil {
 			return nil, err
 		}
-		kept := before
+		kept := before.State
+		kept.Widgets += before.Kept.Widgets
 		if replace {
-			kept = repository.DashboardState{}
+			kept = before.Kept
 		}
 		if err := limitIssue(p.rows.CheckLimits(kept, dashboardLimits)); err != nil {
 			return nil, err
 		}
-		return p.summary(mode, true, before), nil
+		return move.note(p.summary(mode, true, before)), nil
 	}
 
 	// Images go to disk first; whatever fails after that removes them again
@@ -520,16 +639,62 @@ func (s *DashboardTransferService) run(ctx context.Context, userID string, doc *
 	}
 
 	// Committed. The rest mirrors what the normal delete and save paths do.
-	for _, icon := range applied.RemovedIcons {
-		s.Images.Remove(ImageIcon, icon)
-	}
+	s.RemoveIcons(ctx, applied.RemovedIcons)
 	forgetIntegrations()
 	releaseWallpaper()
 	if p.rows.Preferences != nil && p.rows.Preferences.ThemeBackground.IsSet() {
 		s.Images.PruneWallpapers(ctx)
 	}
 	kick(s.poller)
-	return p.summary(mode, false, applied.Before), nil
+	if move != nil && move.to != nil {
+		if err := s.statusPage.UseGroup(ctx, userID, move.to.ID); err != nil {
+			log.Printf("Import: failed to keep the status page on group %q: %v", move.from, err)
+			move.to = nil // it shows the removed group: offline
+		}
+	}
+	return move.note(p.summary(mode, false, applied.Scope)), nil
+}
+
+// statusPageMove is where a replace takes the status page: from the name of
+// the user's group it shows to the planned group with that name, nil if none
+type statusPageMove struct {
+	from    string
+	to      *models.Group
+	enabled bool
+}
+
+// statusPageMove returns nil when the page shows none of the user's groups
+// on a board the document replaces
+func (s *DashboardTransferService) statusPageMove(ctx context.Context, userID string, planned []*models.Group, boards *docBoards) (*statusPageMove, error) {
+	if s.statusPage == nil {
+		return nil, nil
+	}
+	settings, err := s.statusPage.Settings(ctx)
+	if err != nil || settings.GroupID == "" {
+		return nil, err
+	}
+	groups, err := s.Groups.GetAllByUserID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list groups: %w", err)
+	}
+	i := slices.IndexFunc(groups, func(g *models.Group) bool { return g.ID == settings.GroupID })
+	if i < 0 || !boards.manages(groups[i].BoardID) {
+		return nil, nil
+	}
+	move := &statusPageMove{from: groups[i].Name, enabled: settings.Enabled}
+	board := boards.of(groups[i].BoardID)
+	if j := slices.IndexFunc(planned, func(g *models.Group) bool { return g.BoardID == board && key(g.Name) == key(move.from) }); j >= 0 {
+		move.to = planned[j]
+	}
+	return move, nil
+}
+
+// note tells the summary what happens to a page that is on
+func (m *statusPageMove) note(summary *dashdoc.Summary) *dashdoc.Summary {
+	if m != nil && m.enabled {
+		summary.StatusPage = &dashdoc.StatusPageImpact{Group: m.from, Kept: m.to != nil}
+	}
+	return summary
 }
 
 // hasNUL reports a \u0000 escape in JSON that is not itself escaped.
@@ -553,7 +718,9 @@ func hasNUL(raw []byte) bool {
 	}
 }
 
-// limitIssue turns a per-user limit error into a validation error
+// limitIssue turns a per-user limit error into a validation error that
+// still wraps it: unlike a mistake in the document, a limit may pass once the
+// user has fewer rows, so a config file's sync tries again
 func limitIssue(err error) error {
 	var issues dashdoc.Issues
 	switch {
@@ -561,10 +728,12 @@ func limitIssue(err error) error {
 		issues.Add("integrations", "the import would go over the limit of %d integrations", maxIntegrationsPerUser)
 	case errors.Is(err, repository.ErrWidgetLimitReached):
 		issues.Add("widgets", "the import would go over the limit of %d widgets", maxWidgetsPerUser)
+	case errors.Is(err, repository.ErrBoardLimitReached):
+		issues.Add("boards", "the import would go over the limit of %d boards", models.MaxBoardsPerUser)
 	default:
 		return err
 	}
-	return issues.Err()
+	return fmt.Errorf("%w: %w", issues.Err(), err)
 }
 
 // importPlan is a validated document, ready to be written
@@ -574,23 +743,30 @@ type importPlan struct {
 	icons map[int][]byte
 	// wallpaper is the embedded wallpaper to store, if any
 	wallpaper []byte
-	// hasDefaultGroup: a merge maps that group onto the user's own
-	hasDefaultGroup  bool
+	// defaultGroupBoards are the boards the document has a default group
+	// for: a merge maps each onto the default group its board has
+	defaultGroupBoards []string
+	// credentials are the ones a config file gives, by integration ID
+	credentials      map[string]*models.IntegrationCredentials
 	created          dashdoc.Summary
 	needsCredentials int
 	needsSecrets     int
 }
 
-func (p *importPlan) summary(mode dashdoc.Mode, dryRun bool, before repository.DashboardState) *dashdoc.Summary {
+func (p *importPlan) summary(mode dashdoc.Mode, dryRun bool, before *repository.DashboardScope) *dashdoc.Summary {
 	summary := p.created
 	summary.Mode, summary.DryRun = mode, dryRun
 	if mode == dashdoc.ModeReplace {
-		summary.Groups.Removed = before.Groups
-		summary.Services.Removed = before.Services
-		summary.Widgets.Removed = before.Widgets
-		summary.Integrations.Removed = before.Integrations
-	} else if p.hasDefaultGroup && before.DefaultGroupID != "" {
-		summary.Groups.Created--
+		summary.Groups.Removed = before.State.Groups
+		summary.Services.Removed = before.State.Services
+		summary.Widgets.Removed = before.State.Widgets
+		summary.Integrations.Removed = before.State.Integrations - before.Kept.Integrations
+		return &summary
+	}
+	for _, board := range p.defaultGroupBoards {
+		if before.DefaultGroups[cmp.Or(board, before.DefaultBoardID)] != "" {
+			summary.Groups.Created--
+		}
 	}
 	return &summary
 }
@@ -619,11 +795,17 @@ var preferencesValidator = validator.New()
 
 // plan turns a structurally valid document into rows with new IDs. Every
 // entity goes through the checks its normal create runs; all problems are
-// collected into one *dashdoc.ValidationError.
-func (s *DashboardTransferService) plan(ctx context.Context, user *models.User, doc *dashdoc.Document, mode dashdoc.Mode) (*importPlan, error) {
+// collected into one *dashdoc.ValidationError. An entity that stored has a
+// row for gets the ID of that row (nil: none has).
+//
+// boards are the document's boards (resolveBoards); nil without boards.
+func (s *DashboardTransferService) plan(ctx context.Context, user *models.User, doc *dashdoc.Document, mode dashdoc.Mode, stored *storedDashboard, boards *docBoards) (*importPlan, error) {
 	isAdmin := user.Role == "admin"
 	var issues dashdoc.Issues
-	p := &importPlan{icons: map[int][]byte{}}
+	p := &importPlan{icons: map[int][]byte{}, credentials: map[string]*models.IntegrationCredentials{}}
+	if boards != nil {
+		p.rows.Boards = boards.rows
+	}
 
 	// report records a validation error at path; anything else is returned
 	report := func(path string, err error) error {
@@ -636,6 +818,7 @@ func (s *DashboardTransferService) plan(ctx context.Context, user *models.User, 
 	}
 
 	groups, groupIDs := importedGroups{}, map[string]string{}
+	hasDefault := map[string]bool{}
 	for i, in := range doc.Groups {
 		group, err := NewGroupFromRequest(&models.GroupCreateRequest{Name: in.Name, Color: in.Color, MonitoringEnabled: in.MonitoringEnabled, TileStyle: in.TileStyle})
 		if err != nil {
@@ -644,9 +827,17 @@ func (s *DashboardTransferService) plan(ctx context.Context, user *models.User, 
 			}
 			continue
 		}
-		group.ID, group.UserID, group.IsDefault = uuid.New().String(), user.ID, in.Default
+		group.ID, group.UserID, group.IsDefault = stored.groupID(i), user.ID, in.Default
+		group.BoardID = boards.id(in.BoardRef)
 		groups[group.ID], groupIDs[in.Ref] = group, group.ID
-		p.hasDefaultGroup = p.hasDefaultGroup || in.Default
+		if in.Default {
+			// Two refs can name one board: a listed board with the slug of the default board
+			if hasDefault[group.BoardID] {
+				issues.Add(dashdoc.Path("groups", i, "default"), "only one group can be the default")
+			}
+			hasDefault[group.BoardID] = true
+			p.defaultGroupBoards = append(p.defaultGroupBoards, group.BoardID)
+		}
 		p.rows.Groups = append(p.rows.Groups, group)
 	}
 
@@ -667,9 +858,19 @@ func (s *DashboardTransferService) plan(ctx context.Context, user *models.User, 
 			}
 			continue
 		}
-		integration.ID, integration.UserID = uuid.New().String(), user.ID
+		integration.ID, integration.UserID = stored.integrationID(i), user.ID
 		integrationList[integration.ID], integrationIDs[in.Ref] = integration, integration.ID
-		if integration.AuthType != models.IntegrationAuthNone {
+		switch {
+		case in.Credentials != nil:
+			credentials, err := resolveCredentials(integration.AuthType, (*models.IntegrationCredentials)(in.Credentials), nil)
+			if err != nil {
+				if err := report(dashdoc.Path("integrations", i, "credentials"), err); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			p.credentials[integration.ID] = credentials
+		case integration.AuthType != models.IntegrationAuthNone:
 			p.needsCredentials++
 		}
 		p.rows.Integrations = append(p.rows.Integrations, integration)
@@ -703,7 +904,8 @@ func (s *DashboardTransferService) plan(ctx context.Context, user *models.User, 
 			}
 			continue
 		}
-		service.ID, service.UserID, service.Position = uuid.New().String(), user.ID, in.Position
+		service.ID, service.UserID, service.Position = stored.serviceID(i), user.ID, in.Position
+		service.BoardID = boards.id(in.BoardRef)
 		service.GroupID = idOf(groupIDs, in.GroupRef)
 		service.IntegrationID = idOf(integrationIDs, in.IntegrationRef)
 		if icon != nil {
@@ -738,6 +940,12 @@ func (s *DashboardTransferService) plan(ctx context.Context, user *models.User, 
 			}
 			req.Config = config
 		}
+		if current := stored.widgetRow(i); current != nil && hasConfig(req.Config) {
+			// A secret that is still masked keeps the value the widget has
+			if secret, ok := widgetType.(widgets.SecretConfig); ok {
+				req.Config = secret.Unredact(req.Config, current.Config)
+			}
+		}
 		widget, err := widgetService.apply(ctx, user.ID, isAdmin, req, nil)
 		if err != nil {
 			if err := report(dashdoc.Path("widgets", i, ""), err); err != nil {
@@ -745,7 +953,8 @@ func (s *DashboardTransferService) plan(ctx context.Context, user *models.User, 
 			}
 			continue
 		}
-		widget.ID, widget.Position = uuid.New().String(), in.Position
+		widget.ID, widget.Position = stored.widgetID(i), in.Position
+		widget.BoardID = boards.id(in.BoardRef)
 		widgetIDs[in.Ref] = widget.ID
 		if masked, ok := widgetType.(widgets.MaskedConfig); ok && masked.HasMasks(widget.Config) {
 			p.needsSecrets++
@@ -904,6 +1113,17 @@ func (s *DashboardTransferService) planPreferences(in *dashdoc.Preferences, inte
 			issues.Add("preferences.theme_accent_color", "must be a valid hex color (e.g., #3B82F6)")
 		}
 		req.ThemeAccentColor = models.NullableString{Value: in.ThemeAccentColor, Set: true}
+	}
+
+	switch {
+	case in.Language == nil:
+	case *in.Language == "":
+		req.Language = models.NullableString{Set: true}
+	default:
+		if !models.ValidLanguage(*in.Language) {
+			issues.Add("preferences.language", "must be one of: %s", models.Languages)
+		}
+		req.Language = models.NullableString{Value: in.Language, Set: true}
 	}
 
 	if in.StatusStrip != nil {
