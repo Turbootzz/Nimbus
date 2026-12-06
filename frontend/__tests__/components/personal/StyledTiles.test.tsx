@@ -198,6 +198,38 @@ describe('tile styles: every style', () => {
   )
 })
 
+describe('tile styles: the width they are given', () => {
+  // A group can be the whole page or a section of a free layout that takes a
+  // third of it. The columns of a style follow the width of its own wrapper
+  // (a container query), never the width of the screen.
+  it.each(PERSONAL_TILE_STYLES)('%s: counts its columns by its own width', (style) => {
+    const { container } = draw(style)
+    const wrapper = container.firstElementChild!
+    expect(wrapper.className).toBe('@container')
+    const byScreen = /(^|\s)(sm|md|lg|xl|2xl):/
+    for (const el of [wrapper, ...wrapper.querySelectorAll('*')]) {
+      const classes = el.getAttribute('class') ?? ''
+      expect(byScreen.test(classes), `${style}: "${classes}"`).toBe(false)
+    }
+  })
+
+  it('has columns to add where the style is a grid of several', () => {
+    for (const style of [
+      'list',
+      'icons',
+      'compact',
+      'monitor',
+      'status',
+      'detail',
+      'actions',
+    ] as const) {
+      const { container, unmount } = draw(style)
+      expect(container.querySelector('.grid')!.className, style).toMatch(/@\w+:grid-cols-\d/)
+      unmount()
+    }
+  })
+})
+
 describe('tile styles: compact', () => {
   it('gives a wide card two columns and its description, a narrow one neither', () => {
     draw('compact', { enableCardResizing: true })

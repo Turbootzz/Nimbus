@@ -171,7 +171,10 @@ export default function EditBar({
       <div
         role="toolbar"
         aria-label={t('label')}
-        className="glass-card border-card-border mb-4 flex flex-wrap items-center gap-2 rounded-lg border p-2"
+        // Above what follows it on the page: with blurred cards (Appearance)
+        // every card is a layer of its own, and the menus of the bar open
+        // over them
+        className="glass-card border-card-border relative z-30 mb-4 flex flex-wrap items-center gap-2 rounded-lg border p-2"
       >
         <Menu label={t('add')}>
           {(close) => (

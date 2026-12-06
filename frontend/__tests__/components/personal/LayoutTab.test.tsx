@@ -536,6 +536,17 @@ describe('the edit bar', () => {
     expect(screen.queryByRole('toolbar', { name: 'Edit bar' })).toBeNull()
   })
 
+  // With blurred cards (Appearance) every card is a layer of its own, and what
+  // comes later on the page is drawn over what comes before: the bar has to
+  // be lifted over the tabs and the tiles, or its menus open under them
+  it('is lifted over the rest of the page, for its menus', async () => {
+    await open()
+    await edit()
+    const classes = screen.getByRole('toolbar', { name: 'Edit bar' }).className.split(' ')
+    expect(classes).toContain('relative')
+    expect(classes).toContain('z-30')
+  })
+
   it('adds from one menu, closed again after choosing', async () => {
     await open()
     await edit()

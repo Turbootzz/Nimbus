@@ -55,20 +55,25 @@ interface EditProps {
   onEdit?: (service: Service) => void
 }
 
-// The layout of the tiles of each style
+// The layout of the tiles of each style. The columns follow the width the
+// tiles are given, not the width of the screen (container queries, on the
+// wrapper StyledTiles draws): a group may be the whole page, or a section of
+// a free layout that takes a third of it. Wide, they are what they were
+// when they followed the screen.
 const containers: Record<PersonalTileStyle, string> = {
-  list: 'grid grid-cols-1 gap-x-3 gap-y-1 lg:grid-cols-2',
-  icons: 'grid grid-cols-3 gap-2 sm:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10',
-  compact: 'grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8',
-  monitor: 'grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3',
+  list: 'grid grid-cols-1 gap-x-3 gap-y-1 @3xl:grid-cols-2',
+  icons:
+    'grid grid-cols-3 gap-2 @md:grid-cols-4 @xl:grid-cols-6 @6xl:grid-cols-8 @7xl:grid-cols-10',
+  compact: 'grid grid-cols-2 gap-2 @xl:grid-cols-4 @5xl:grid-cols-6 @7xl:grid-cols-8',
+  monitor: 'grid grid-cols-1 gap-2 @2xl:grid-cols-2 @5xl:grid-cols-3',
   banner: 'flex flex-col gap-2',
   dock: 'glass-card border-card-border inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border p-2',
   pill: 'flex flex-wrap gap-2',
-  status: 'grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6',
-  detail: 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3',
-  featured: 'grid grid-cols-1 gap-3 lg:grid-cols-3',
+  status: 'grid grid-cols-2 gap-x-4 gap-y-1 @lg:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-6',
+  detail: 'grid grid-cols-1 gap-3 @xl:grid-cols-2 @5xl:grid-cols-3',
+  featured: 'grid grid-cols-1 gap-3 @4xl:grid-cols-3',
   table: 'glass-card border-card-border overflow-hidden rounded-xl border',
-  actions: 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3',
+  actions: 'grid grid-cols-1 gap-3 @xl:grid-cols-2 @5xl:grid-cols-3',
 }
 
 // ---------------------------------------------------------------- pieces
@@ -224,8 +229,8 @@ function IconTile(props: TileProps) {
   return (
     <LinkTile
       {...props}
-      idle="hover:bg-card-hover border-transparent"
-      className="relative flex min-w-0 flex-col items-center gap-2 rounded-xl border p-3 text-center"
+      idle="hover:bg-card-hover wallpaper:hover:bg-card-hover border-transparent"
+      className="wallpaper-surface relative flex min-w-0 flex-col items-center gap-2 rounded-xl border p-3 text-center"
     >
       <ServiceIcon service={service} size="sm" className="shrink-0" />
       <span className="text-text-primary line-clamp-2 text-xs font-medium break-words">
@@ -439,8 +444,8 @@ function StatusTile(props: TileProps) {
   return (
     <LinkTile
       {...props}
-      idle="hover:bg-card-hover border-transparent"
-      className="flex min-w-0 items-center gap-2 rounded-md border px-1.5 py-1 text-sm"
+      idle="hover:bg-card-hover wallpaper:hover:bg-card-hover border-transparent"
+      className="wallpaper-surface flex min-w-0 items-center gap-2 rounded-md border px-1.5 py-1 text-sm"
     >
       <StatusDot service={service} monitored={monitored} className="h-2.5 w-2.5" />
       <span
@@ -515,7 +520,7 @@ function FeaturedTile(props: TileProps) {
 }
 
 const tableColumns =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_auto]'
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 @xl:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_auto]'
 
 // A row of the table: name, host, tags and status
 function TableRow({ service, monitored, openInNewTab, edit }: TileProps) {
@@ -541,10 +546,10 @@ function TableRow({ service, monitored, openInNewTab, edit }: TileProps) {
         <ServiceBadges serviceId={service.id} />
         {edit && <Pencil edit={edit} service={service} />}
       </span>
-      <span role="cell" className="text-text-secondary hidden truncate text-xs sm:block">
+      <span role="cell" className="text-text-secondary hidden truncate text-xs @xl:block">
         {hostOf(service.url)}
       </span>
-      <span role="cell" className="hidden min-w-0 sm:block">
+      <span role="cell" className="hidden min-w-0 @xl:block">
         <Tags serviceId={service.id} />
       </span>
       <span role="cell" className="flex items-center justify-end gap-2">
@@ -698,7 +703,16 @@ function ActionsTile({ service, monitored, openInNewTab, edit }: TileProps) {
 
 // ---------------------------------------------------------------- the group
 
-export default function StyledTiles({
+export default function StyledTiles(props: StyledTilesProps) {
+  // What the columns of every style are measured against
+  return (
+    <div className="@container">
+      <StyledGrid {...props} />
+    </div>
+  )
+}
+
+function StyledGrid({
   tileStyle,
   services,
   openInNewTab,
@@ -766,7 +780,7 @@ export default function StyledTiles({
       <div className={containers.featured}>
         {first && tile(first, (props) => <FeaturedTile {...props} />, 'min-w-0')}
         {rest.length > 0 && (
-          <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-2 lg:col-span-2">
+          <div className="grid grid-cols-1 content-start gap-2 @xl:grid-cols-2 @4xl:col-span-2">
             {rest.map((service) =>
               tile(service, (props) => <CompactTile {...props} wide />, 'min-w-0')
             )}
@@ -816,10 +830,10 @@ export default function StyledTiles({
       <div role="table" className={containers.table}>
         <div role="row" className={`${tableColumns} py-2`}>
           {header('name')}
-          {header('host', 'hidden sm:block')}
+          {header('host', 'hidden @xl:block')}
           <span
             role="columnheader"
-            className="text-text-muted hidden text-xs font-semibold tracking-wider uppercase sm:block"
+            className="text-text-muted hidden text-xs font-semibold tracking-wider uppercase @xl:block"
           >
             {t('table.tags')}
           </span>

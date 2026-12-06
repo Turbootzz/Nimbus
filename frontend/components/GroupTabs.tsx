@@ -325,7 +325,7 @@ export default function GroupTabs({
               className="flex flex-wrap items-center gap-1.5 border-l-2 pl-3"
               style={{ borderColor: openGroup.color }}
             >
-              <span className="text-text-muted mr-1 text-xs">
+              <span className="text-text-muted wallpaper-surface wallpaper:rounded wallpaper:px-1.5 wallpaper:py-0.5 mr-1 text-xs">
                 {tBar('sectionsOf', { name: openGroup.name })}
               </span>
               {sections.map((section) => tab(section, 'section'))}

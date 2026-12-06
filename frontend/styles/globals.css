@@ -238,6 +238,15 @@ html[data-layout='pending'] [data-main-content] {
 .personal-pill:hover {
   border-color: var(--group-color, var(--color-primary));
 }
+/* Over a wallpaper the tint needs something under it to be read on */
+html[data-wallpaper] .personal-pill {
+  background-color: color-mix(
+    in srgb,
+    var(--group-color, var(--color-primary)) 16%,
+    color-mix(in srgb, var(--color-card) max(var(--card-opacity, 100%), 80%), transparent)
+  );
+  backdrop-filter: var(--card-backdrop, none);
+}
 
 /* Personal fork (docs/PERSONAL.md): tabs with a free layout (LayoutBoard).
    A card fills the cell its tile has. */

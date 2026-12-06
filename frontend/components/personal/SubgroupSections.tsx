@@ -42,7 +42,7 @@ export default function SubgroupSections({
       )}
       {blocks.map(({ subgroup, tiles: subgroupTiles }) => (
         <section key={subgroup.id} aria-label={subgroup.name} className="mt-6 first:mt-0">
-          <h3 className="mb-3 flex items-center gap-2">
+          <h3 className="wallpaper-surface wallpaper:rounded-lg wallpaper:px-2 wallpaper:py-1.5 mb-3 flex items-center gap-2">
             <span
               className="h-2.5 w-2.5 shrink-0 rounded-full"
               style={{ backgroundColor: subgroup.color }}
