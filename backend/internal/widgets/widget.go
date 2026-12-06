@@ -48,6 +48,17 @@ type SecretConfig interface {
 	Unredact(config, stored json.RawMessage) json.RawMessage
 }
 
+// MaskedConfig is implemented by SecretConfig types so that a dashboard
+// import can store their config: an export never carries secrets, only the
+// masks of Redact. ValidateMasked is Validate, except that it accepts those
+// masks. Fetch must refuse to run with a mask; the user enters the secret
+// again by editing the widget.
+type MaskedConfig interface {
+	ValidateMasked(config json.RawMessage) (json.RawMessage, error)
+	// HasMasks reports whether a config still holds a mask
+	HasMasks(config json.RawMessage) bool
+}
+
 // ConfigIntegrations is implemented by types whose config lists several
 // integrations (of Meta.ConfigIntegrationKinds), like a calendar of Sonarr
 // and Radarr. The service checks they are the user's; Fetch gets them in
@@ -57,6 +68,16 @@ type ConfigIntegrations interface {
 	// SetIntegrationIDs returns the config with another list, e.g. without
 	// integrations that were deleted
 	SetIntegrationIDs(config json.RawMessage, ids []string) (json.RawMessage, error)
+}
+
+// ConfigIntegrationIDs returns the integrations the config of a widget of
+// type typ lists (ConfigIntegrations); none for other types
+func ConfigIntegrationIDs(typ string, config json.RawMessage) []string {
+	widgetType, _ := Get(typ)
+	if lister, ok := widgetType.(ConfigIntegrations); ok {
+		return lister.IntegrationIDs(config)
+	}
+	return nil
 }
 
 // recoverInto turns a panic into *err. Goroutines a Fetch starts need it:
