@@ -70,6 +70,7 @@ import SubgroupSections from '@/components/personal/SubgroupSections'
 import { newLayout } from '@/lib/layout'
 import type { GroupPlan } from '@/lib/organizer'
 import { setTabBar, useTabBar } from '@/lib/tab-bar'
+import GroupBackdrop from '@/components/personal/GroupBackdrop'
 import {
   groupTabs,
   loadPersonalData,
@@ -144,6 +145,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
     viewMode,
     statusStrip,
     groupDisplay,
+    glass,
     loading: preferencesLoading,
   } = useTheme()
   const layoutMode = useLayoutMode()
@@ -1168,6 +1170,16 @@ export default function DashboardView({ board }: DashboardViewProps) {
     return <DashboardLoading />
   }
 
+  // Personal fork: the page behind the open tab wears the color of its group,
+  // the tab's even while one of its sections is the one on screen
+  const backdropGroup =
+    tabbed && shownGroupId
+      ? groups.find((g) => g.id === (nestedTree.tabOf[shownGroupId] ?? shownGroupId))
+      : undefined
+  const backdrop = (
+    <GroupBackdrop color={backdropGroup?.color} glass={!!glass && glass.cardOpacity < 100} />
+  )
+
   const header = (
     <DashboardHeader
       readOnly={readOnly}
@@ -1378,6 +1390,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
 
   return (
     <div>
+      {backdrop}
       {/* Discovered services are added to the default board */}
       {!readOnly && !boardId && <DiscoveredTray variant="link" />}
       {statusStrip.enabled && (

@@ -1785,6 +1785,14 @@
       "row": "Eén regel",
       "sectionsOf": "Secties van {name}"
     },
+    "backdrop": {
+      "label": "Achtergrond",
+      "contrast": "Groepskleur, met contrast",
+      "analogous": "Groepskleur, met een buurkleur",
+      "mono": "Alleen de groepskleur",
+      "off": "Geen",
+      "hint": "Een verloop gemaakt van de kleur van het geopende tabblad. Wordt in deze browser bewaard."
+    },
     "editBar": {
       "label": "Bewerkbalk",
       "add": "+ Toevoegen",

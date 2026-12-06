@@ -54,6 +54,7 @@ Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` sol
 | 23 | Organizador: todas las pestañas y secciones en una pantalla, como lista o como tablero | Modo edición → «Panel» → «Organizar pestañas y secciones…» |
 | 24 | Barra de pestañas en varias filas o como barra lateral | Modo edición → «Panel» → «Pestañas» |
 | 25 | Barra de edición: todo lo del modo edición en una barra con tres menús | Modo edición, en la vista de pestañas |
+| 26 | Fondo con un degradado hecho del color del grupo de la pestaña abierta | Modo edición → «Panel» → «Fondo» |
 
 ### 1. Sesión de «Recordarme»
 
@@ -360,6 +361,26 @@ A su derecha, «Deshacer» y «Rehacer», y al final el botón de ayuda («?») 
 - **Con fondo de pantalla y tarjetas desenfocadas** (Ajustes → Apariencia): cada tarjeta es entonces una capa propia y lo que va después en la página se dibuja encima de lo anterior. La barra va levantada sobre el resto (`z-30`) para que sus menús se abran por encima de la ayuda, las pestañas y las tarjetas. Los rótulos de sección y los mosaicos que van directamente sobre la página (iconos, estado, píldoras) llevan la superficie de tarjeta cuando hay fondo, como los del autor.
 - **Dónde no cambia nada:** sin pestañas (agrupación desactivada o vista por secciones) y en un tablero ajeno compartido se conserva la cabecera del autor («Añadir widget», «Añadir servicio», «Listo»). En la vista de lista con pestañas la barra está, sin la parte del diseño.
 
+### 26. Fondo con el color del grupo
+
+Detrás de la pestaña abierta, la página lleva un degradado en diagonal hecho con el color de su grupo: una sombra profunda de ese color, el color, un color que combina con él y un final claro. Al cambiar de pestaña, los colores se funden de uno a otro en medio segundo.
+
+- **Dónde se elige:** modo edición → «Panel» → «Fondo». Viene activado, con contraste. Es una elección de este navegador (`localStorage`, clave `nimbus-group-backdrop`), como la barra de pestañas.
+
+| Opción | El color que acompaña al del grupo |
+|---|---|
+| Color del grupo, con contraste | Uno lejano en la rueda de color (135°): del violeta al ámbar, del azul al naranja, del rojo al azul. Los colores fríos acaban en uno cálido y los cálidos en uno frío; nunca rojo con verde. |
+| Color del grupo, con un vecino | Uno cercano (50°): del rojo al ámbar, del azul al púrpura. |
+| Solo el color del grupo | Ninguno: del tono oscuro al claro del mismo color. |
+| Ninguno | Sin degradado: el fondo de pantalla de Ajustes → Apariencia, si lo hay. |
+
+- **Qué color manda:** el del grupo de la pestaña, también mientras se mira una de sus secciones. Un grupo gris da un degradado gris. Sin pestañas (agrupación desactivada o vista por secciones) no hay degradado.
+- **Tema claro y oscuro:** cada uno tiene sus cuatro colores, oscuros bajo el tema oscuro y pálidos bajo el claro, para que el texto de las tarjetas se siga leyendo. Se calculan en OKLCH (`frontend/lib/group-backdrop.ts`), donde dos colores con la misma luminosidad se ven igual de claros sea cual sea su tono.
+- **Tarjetas:** si son opacas, pasan a verse translúcidas (60 %) y con desenfoque (12 px) mientras hay degradado, o no se vería. Si ya se había elegido una opacidad menor del 100 % en Ajustes → Apariencia, se respeta la elegida. Los rótulos y mosaicos que van directamente sobre la página llevan la superficie de tarjeta, igual que con un fondo de pantalla.
+- **Con fondo de pantalla:** el degradado ocupa su lugar en el panel; en el resto de páginas (ajustes, métricas) sigue el fondo de pantalla.
+- **Cómo está hecho:** `components/personal/GroupBackdrop.tsx` solo pone los ocho colores y el atributo `data-group-backdrop` en `<html>`, y los quita al salir del panel; `styles/globals.css` dibuja el degradado en la capa del fondo de pantalla. No hay datos ni rutas nuevas, y el contexto de tema del autor no se toca.
+- **Límites:** al cargar la página el degradado aparece cuando el panel ya tiene sus grupos, no antes. No se guarda en el servidor: en otro navegador hay que elegirlo otra vez. No hay degradado por sección ni se puede escoger un segundo color a mano.
+
 ### Rutas nuevas de la API
 
 | Ruta | Para qué |
@@ -380,7 +401,7 @@ Las pruebas automáticas (GitHub Actions, con PostgreSQL de verdad para las migr
 
 Del MCP (función 20), las pruebas automáticas recorren el camino entero con un cliente MCP real y un token: herramientas, permisos y las peticiones que salen hacia la API. La API de esas pruebas es una de mentira que responde como la real; **contra la API real, en un Nimbus en marcha, no está probado** hasta desplegarlo. La configuración de Claude Desktop y de Claude Code sigue la documentación de esas herramientas y tampoco está probada aquí.
 
-Del diseño libre (función 22), las pruebas automáticas cubren la aritmética, el guardado y el manejo con teclado y botones. Los gestos con el ratón (arrastrar, tirar de esquinas y bordes) dependen de medidas reales de pantalla: están probados a mano en Chrome con el componente y las tarjetas reales, no en GitHub Actions. Lo mismo la barra de edición (función 25): las pruebas automáticas cubren qué ofrece cada menú y qué hace; que los menús queden por encima de las pestañas y quepan en una pantalla de móvil está comprobado a mano en Chrome. Los arrastres entre secciones y hacia la barra de pestañas (los del diseño y los del panel) están comprobados en Chrome con el panel entero y un servidor simulado en memoria; las pruebas automáticas cubren a qué grupo va la tarjeta y el deshacer, no el gesto.
+Del diseño libre (función 22), las pruebas automáticas cubren la aritmética, el guardado y el manejo con teclado y botones. Los gestos con el ratón (arrastrar, tirar de esquinas y bordes) dependen de medidas reales de pantalla: están probados a mano en Chrome con el componente y las tarjetas reales, no en GitHub Actions. Lo mismo la barra de edición (función 25): las pruebas automáticas cubren qué ofrece cada menú y qué hace; que los menús queden por encima de las pestañas y quepan en una pantalla de móvil está comprobado a mano en Chrome. Los arrastres entre secciones y hacia la barra de pestañas (los del diseño y los del panel) están comprobados en Chrome con el panel entero y un servidor simulado en memoria; las pruebas automáticas cubren a qué grupo va la tarjeta y el deshacer, no el gesto. Del fondo con el color del grupo (función 26), las pruebas automáticas cubren los colores que se calculan y cuándo se ponen y se quitan; cómo se ve, el fundido entre pestañas y que el texto se lea, está mirado a mano en Chrome, en tema claro y oscuro.
 
 ## Desplegar como beta, junto al Nimbus de siempre
 

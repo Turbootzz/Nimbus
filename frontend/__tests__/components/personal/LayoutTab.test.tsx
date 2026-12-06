@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom'
 import DashboardView from '@/components/DashboardView'
@@ -7,6 +7,7 @@ import { setBoardOnScreen, setEditMode } from '@/lib/dashboard-store'
 import { newLayout, setSectionWidth, type TabContent } from '@/lib/layout'
 import { flushLayouts, loadPersonalData } from '@/lib/personal'
 import { resetTabBar } from '@/lib/tab-bar'
+import { backdropStops, resetBackdrop } from '@/lib/group-backdrop'
 import { resetEditHelp } from '@/lib/edit-help'
 import { api } from '@/lib/api'
 import type { Group, Service } from '@/types'
@@ -157,6 +158,7 @@ beforeEach(() => {
   resetBoards()
   Object.keys(remembered).forEach((key) => delete remembered[key])
   resetTabBar()
+  resetBackdrop()
   resetEditHelp()
   window.history.replaceState(null, '', '/')
   stored = {}
@@ -513,6 +515,50 @@ describe('the bar of tabs', () => {
     expect(bars()).toEqual(['side'])
     remembered['nimbus-tab-bar'] = 'nonsense'
     resetTabBar()
+  })
+})
+
+describe('the backdrop of the open tab', () => {
+  const root = document.documentElement
+  const second = () => root.style.getPropertyValue('--backdrop-dark-2')
+
+  it('wears the color of the group of the tab, and that of the next one opened', async () => {
+    vi.mocked(api.getGroups).mockResolvedValue({
+      data: groups.map((g) => (g.id === 'rail' ? { ...g, color: '#8b5cf6' } : g)),
+    })
+    await open()
+    expect(root.getAttribute('data-group-backdrop')).toBe('glass')
+    expect(second()).toBe(backdropStops('#ef4444', 'contrast')!.dark[1])
+    fireEvent.click(screen.getByRole('tab', { name: 'Railway' }))
+    expect(second()).toBe(backdropStops('#8b5cf6', 'contrast')!.dark[1])
+    // Nothing of it is left on the other pages
+    cleanup()
+    expect(root.hasAttribute('data-group-backdrop')).toBe(false)
+  })
+
+  it('is chosen in the menu of the dashboard, and remembered', async () => {
+    await open()
+    await edit()
+    menu('Dashboard')
+    expect(screen.getByRole('radio', { name: 'Group color, with contrast' })).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: 'Group color alone' }))
+    expect(screen.getByRole('radio', { name: 'Group color alone' })).toBeChecked()
+    expect(remembered['nimbus-group-backdrop']).toBe('mono')
+    expect(second()).toBe(backdropStops('#ef4444', 'mono')!.dark[1])
+
+    fireEvent.click(screen.getByRole('radio', { name: 'None' }))
+    expect(root.hasAttribute('data-group-backdrop')).toBe(false)
+    expect(remembered['nimbus-group-backdrop']).toBe('off')
+  })
+
+  it('keeps the glass set in Settings', async () => {
+    Object.assign(theme, { glass: { cardOpacity: 70 } })
+    try {
+      await open()
+      expect(root.getAttribute('data-group-backdrop')).toBe('')
+    } finally {
+      Reflect.deleteProperty(theme, 'glass')
+    }
   })
 })
 

@@ -1785,6 +1785,14 @@
       "row": "Eine Zeile",
       "sectionsOf": "Abschnitte von {name}"
     },
+    "backdrop": {
+      "label": "Hintergrund",
+      "contrast": "Gruppenfarbe, mit Kontrast",
+      "analogous": "Gruppenfarbe, mit Nachbarfarbe",
+      "mono": "Nur die Gruppenfarbe",
+      "off": "Keiner",
+      "hint": "Ein Verlauf aus der Farbe des geöffneten Tabs. Wird in diesem Browser gespeichert."
+    },
     "editBar": {
       "label": "Bearbeitungsleiste",
       "add": "+ Hinzufügen",

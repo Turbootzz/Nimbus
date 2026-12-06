@@ -1785,6 +1785,14 @@
       "row": "One line",
       "sectionsOf": "Sections of {name}"
     },
+    "backdrop": {
+      "label": "Background",
+      "contrast": "Group color, with contrast",
+      "analogous": "Group color, with a neighbor",
+      "mono": "Group color alone",
+      "off": "None",
+      "hint": "A gradient made from the color of the open tab. Kept in this browser."
+    },
     "editBar": {
       "label": "Edit bar",
       "add": "+ Add",
