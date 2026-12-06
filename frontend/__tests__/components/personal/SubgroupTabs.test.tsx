@@ -119,7 +119,8 @@ const services = [
   service('suelto'),
 ]
 
-const tabNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent)
+const tabNames = () =>
+  screen.getAllByRole('tab').map((tab) => tab.querySelector('span')?.textContent)
 // Every grid on the page, as "heading: tiles"
 const blocks = () =>
   screen.getAllByTestId('grid').map((grid) => {

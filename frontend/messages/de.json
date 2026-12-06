@@ -1726,8 +1726,8 @@
         "list": "Liste",
         "board": "Tafel"
       },
-      "hintList": "Am Griff ziehen, um die Reihenfolge zu ändern, oder auf einen anderen Tab, um einen Abschnitt dorthin zu verschieben. Auf einen Namen klicken, um ihn zu ändern.",
-      "hintBoard": "Einen Abschnitt in eine andere Spalte oder an eine andere Stelle ziehen. Am Griff einer Spalte ziehen, um die Tabs neu zu ordnen.",
+      "hintList": "Am Griff ziehen, um die Reihenfolge zu ändern, oder auf einen anderen Tab, um einen Abschnitt dorthin zu verschieben. Die Anzahl eines Abschnitts öffnen, um seine Kacheln zu sehen: ziehen oder mehrere markieren und zusammen senden.",
+      "hintBoard": "Einen Abschnitt in eine andere Spalte oder an eine andere Stelle ziehen. Die Anzahl eines Abschnitts öffnen, um seine Kacheln zu sehen: ziehen oder mehrere markieren und zusammen senden.",
       "summary": "{sections, plural, =0 {keine Abschnitte} one {# Abschnitt} other {# Abschnitte}} · {tiles}",
       "name": "Name",
       "rename": "{name} umbenennen",
@@ -1742,7 +1742,26 @@
       "loose": "Lose Kacheln",
       "newTab": "Hier ablegen: eigener Tab",
       "widget": "Widget",
-      "nothing": "Nichts passt zu „{query}“."
+      "nothing": "Nichts passt zu „{query}“.",
+      "pick": "{name} markieren",
+      "picked": "{count, plural, one {# Kachel markiert} other {# Kacheln markiert}}",
+      "sendTo": "Senden an…",
+      "looseOf": "{name} · lose Kacheln",
+      "clear": "Markierungen entfernen",
+      "showTiles": "Kacheln von {name} anzeigen",
+      "hideTiles": "Kacheln von {name} ausblenden",
+      "addTab": "+ Tab",
+      "addSection": "+ Abschnitt",
+      "addSectionTo": "Abschnitt zu {name} hinzufügen",
+      "tabName": "Name des Tabs",
+      "sectionName": "Name des Abschnitts",
+      "add": "Hinzufügen"
+    },
+    "tabBar": {
+      "label": "Tabs",
+      "wrap": "In mehreren Zeilen",
+      "side": "Seitenleiste",
+      "row": "Eine Zeile"
     }
   }
 }

@@ -14,47 +14,58 @@ export interface WidgetSection {
   name: string
 }
 
+// A service or widget of a group, as the organizer lists it
+export interface OrganizerTile {
+  key: string
+  name: string
+  widget?: boolean
+}
+
 interface GroupOrganizerProps {
   groups: Group[]
   // Group ID -> the group it is inside
   parents: Record<string, string>
-  // Tiles in each group, by group ID
-  counts: Record<string, number>
+  // The tiles of each group, by group ID; those without a group are with the default group
+  tiles: Record<string, OrganizerTile[]>
   // Tab group ID -> its widgets that are sections of their own
   widgetSections: Record<string, WidgetSection[]>
   // A move: the new order of the groups and, maybe, a new parent for one
   onPlan: (plan: GroupPlan) => void
   onUpdate: (group: Group, change: { name?: string; tile_style?: TileStyle }) => void
+  // Sends tiles, by key, to a group
+  onMoveTiles: (keys: string[], groupId: string) => void
+  // A new group: a tab, or a section of the tab `parentId`
+  onCreate: (name: string, parentId: string) => void
   // Shows the group on the dashboard
   onGo: (group: Group) => void
   onClose: () => void
 }
 
 type View = 'list' | 'board'
-interface Dragged {
-  id: string
-  // What it is now: a tab, or a section of one
-  tab: boolean
-}
+// What is being dragged: a group (a tab or a section of one), or tiles
+type Dragged = { kind: 'group'; id: string; tab: boolean } | { kind: 'tiles'; keys: string[] }
 
 const STYLES: TileStyle[] = ['cards', 'chips', ...PERSONAL_TILE_STYLES]
 const fieldClass =
-  'border-card-border bg-card text-text-primary rounded border px-1.5 py-0.5 text-xs disabled:opacity-40'
+  'border-card-border bg-card text-text-primary rounded border px-1.5 py-0.5 text-xs font-normal disabled:opacity-40'
 const tagClass = 'bg-card-hover text-text-secondary rounded-full px-2 text-[11px] whitespace-nowrap'
 const widgetTagClass = 'rounded-full bg-gray-800 px-2 text-[11px] whitespace-nowrap text-gray-50'
 
 // Personal fork (docs/PERSONAL.md): every tab and the sections inside it on
-// one screen, as a list or as a board with a column per tab. Sections are
-// renamed, restyled and moved to another tab from here, without opening
-// each one. Moving is by dragging or, in the list, with the tab select of
-// each row. What a move means is worked out in lib/organizer.ts.
+// one screen, as a list or as a board with a column per tab. From here
+// sections are created, renamed, restyled and moved to another tab, and the
+// tiles of any of them are sent to another one, one by one or several at
+// once, without opening each tab. Moving is by dragging or with the selects.
+// What a move of groups means is worked out in lib/organizer.ts.
 export default function GroupOrganizer({
   groups,
   parents,
-  counts,
+  tiles,
   widgetSections,
   onPlan,
   onUpdate,
+  onMoveTiles,
+  onCreate,
   onGo,
   onClose,
 }: GroupOrganizerProps) {
@@ -63,7 +74,13 @@ export default function GroupOrganizer({
   const [view, setView] = useState<View>('list')
   const [query, setQuery] = useState('')
   const [folded, setFolded] = useState<Record<string, boolean>>({})
+  // Groups whose tiles show
+  const [opened, setOpened] = useState<Record<string, boolean>>({})
+  // Tile keys marked to be sent together
+  const [picked, setPicked] = useState<string[]>([])
   const [renaming, setRenaming] = useState<string | null>(null)
+  // Where a new group is being named: '' a tab, a tab ID a section of it
+  const [creating, setCreating] = useState<string | null>(null)
   const [dragged, setDragged] = useState<Dragged | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const filter = useRef<HTMLInputElement>(null)
@@ -82,40 +99,83 @@ export default function GroupOrganizer({
   }, [onClose])
 
   const tree = useMemo(() => groupTabs(groups, parents), [groups, parents])
+  const homeOf = useMemo(() => {
+    const homes = new Map<string, string>()
+    for (const [groupId, list] of Object.entries(tiles)) {
+      list.forEach((tile) => homes.set(tile.key, groupId))
+    }
+    return homes
+  }, [tiles])
+  // Marks of tiles that are gone do not count
+  const marked = picked.filter((key) => homeOf.has(key))
+
   const needle = query.trim().toLowerCase()
   const matches = (text: string) => !needle || text.toLowerCase().includes(needle)
-  // The sections of a tab the filter leaves; all of them when the tab itself matches
+  const count = (groupId: string) => tiles[groupId]?.length ?? 0
+  const tileMatches = (groupId: string) =>
+    !!needle && (tiles[groupId] ?? []).some((tile) => matches(tile.name))
+  // The tiles of a group the filter leaves: all of them when its name, or its tab's, matches
+  const tilesOf = (group: Group, tab: Group) => {
+    const all = tiles[group.id] ?? []
+    if (!needle || matches(group.name) || matches(tab.name)) return all
+    return all.filter((tile) => matches(tile.name))
+  }
+  // A filter that finds tiles shows them, until the group is closed by hand
+  const isOpen = (groupId: string) => opened[groupId] ?? tileMatches(groupId)
   const sectionsOf = (tab: Group) =>
-    tree.inside[tab.id].filter((section) => matches(section.name) || matches(tab.name))
+    tree.inside[tab.id].filter(
+      (section) => matches(section.name) || matches(tab.name) || tileMatches(section.id)
+    )
   const widgetsOf = (tab: Group) =>
     (widgetSections[tab.id] ?? []).filter((widget) => matches(widget.name) || matches(tab.name))
   const shownTabs = tree.tabs.filter(
-    (tab) => !needle || matches(tab.name) || sectionsOf(tab).length > 0 || widgetsOf(tab).length > 0
+    (tab) =>
+      !needle ||
+      matches(tab.name) ||
+      tileMatches(tab.id) ||
+      sectionsOf(tab).length > 0 ||
+      widgetsOf(tab).length > 0
   )
   const total = (tab: Group) =>
-    (counts[tab.id] ?? 0) +
-    tree.inside[tab.id].reduce((sum, section) => sum + (counts[section.id] ?? 0), 0)
+    count(tab.id) + tree.inside[tab.id].reduce((sum, section) => sum + count(section.id), 0)
 
-  // Dragging. A target says what dropping the dragged group on it would do;
+  // Sends tiles to a group; null when they are all there already
+  const sendTiles = (keys: string[], groupId: string) => {
+    const moving = keys.filter((key) => homeOf.has(key) && homeOf.get(key) !== groupId)
+    if (moving.length === 0) return null
+    return () => {
+      onMoveTiles(moving, groupId)
+      setPicked((now) => now.filter((key) => !moving.includes(key)))
+    }
+  }
+
+  // Dragging. A target says what dropping the dragged thing on it would do;
   // nothing to do means it does not take the drop.
-  const dragProps = (group: Group, tab: boolean) => ({
+  const startDrag = (what: Dragged, id: string) => ({
     draggable: true,
     onDragStart: (event: DragEvent) => {
       event.stopPropagation()
       if (event.dataTransfer) {
         event.dataTransfer.effectAllowed = 'move'
-        event.dataTransfer.setData('text/plain', group.id)
+        event.dataTransfer.setData('text/plain', id)
       }
-      setDragged({ id: group.id, tab })
+      setDragged(what)
     },
     onDragEnd: () => {
       setDragged(null)
       setOver(null)
     },
   })
-  const dropProps = (key: string, plan: (what: Dragged) => GroupPlan | null) => ({
+  // A target inside another one swallows what it refuses: a tile dropped back
+  // on its own section must not fall through to the tab around it.
+  const dropProps = (
+    key: string,
+    action: (what: Dragged) => (() => void) | null,
+    swallow = false
+  ) => ({
     onDragOver: (event: DragEvent) => {
-      if (!dragged || !plan(dragged)) return
+      if (dragged && swallow) event.stopPropagation()
+      if (!dragged || !action(dragged)) return
       event.preventDefault()
       event.stopPropagation()
       if (over !== key) setOver(key)
@@ -126,23 +186,36 @@ export default function GroupOrganizer({
       }
     },
     onDrop: (event: DragEvent) => {
-      const change = dragged && plan(dragged)
-      if (!change) return
+      if (dragged && swallow) event.stopPropagation()
+      const run = dragged && action(dragged)
+      if (!run) return
       event.preventDefault()
       event.stopPropagation()
       setDragged(null)
       setOver(null)
-      onPlan(change)
+      run()
     },
   })
-  // On a tab: another tab takes its place, a section goes inside it
+  const planned = (plan: GroupPlan | null) => (plan ? () => onPlan(plan) : null)
+  // On a tab: another tab takes its place, a section goes inside it, tiles join it
   const ontoTab = (tab: Group) => (what: Dragged) =>
-    what.tab
-      ? planTab(groups, parents, what.id, tab.id)
-      : planSection(groups, parents, what.id, tab.id)
-  // On a section: a section goes before it
+    what.kind === 'tiles'
+      ? sendTiles(what.keys, tab.id)
+      : planned(
+          what.tab
+            ? planTab(groups, parents, what.id, tab.id)
+            : planSection(groups, parents, what.id, tab.id)
+        )
+  // On a section: a section goes before it, tiles join it
   const ontoSection = (tab: Group, section: Group) => (what: Dragged) =>
-    what.tab ? null : planSection(groups, parents, what.id, tab.id, section.id)
+    what.kind === 'tiles'
+      ? sendTiles(what.keys, section.id)
+      : what.tab
+        ? null
+        : planned(planSection(groups, parents, what.id, tab.id, section.id))
+  // On the loose tiles of a tab: tiles join the tab itself
+  const ontoLoose = (tab: Group) => (what: Dragged) =>
+    what.kind === 'tiles' ? sendTiles(what.keys, tab.id) : null
   const overClass = (key: string) =>
     over === key ? 'outline-primary bg-primary/10 outline-2 outline-dashed' : ''
 
@@ -243,18 +316,108 @@ export default function GroupOrganizer({
   )
   const grip = (group: Group, tab: boolean) => (
     <span
-      {...dragProps(group, tab)}
+      {...startDrag({ kind: 'group', id: group.id, tab }, group.id)}
       title={t('move', { name: group.name })}
       className="text-text-muted cursor-grab active:cursor-grabbing"
     >
       <Bars3Icon className="h-4 w-4" />
     </span>
   )
+  // Shows or hides the tiles of a group; nothing to show, nothing to press
+  const tilesToggle = (groupId: string, name: string) =>
+    count(groupId) > 0 ? (
+      <button
+        type="button"
+        aria-expanded={isOpen(groupId)}
+        aria-label={t(isOpen(groupId) ? 'hideTiles' : 'showTiles', { name })}
+        title={t(isOpen(groupId) ? 'hideTiles' : 'showTiles', { name })}
+        className="text-text-muted hover:text-text-primary flex items-center gap-0.5 text-xs tabular-nums"
+        onClick={() => setOpened((now) => ({ ...now, [groupId]: !isOpen(groupId) }))}
+      >
+        {count(groupId)}
+        <ChevronDownIcon className={`h-3.5 w-3.5 ${isOpen(groupId) ? '' : '-rotate-90'}`} />
+      </button>
+    ) : (
+      <span className="text-text-muted text-xs tabular-nums">0</span>
+    )
+  // The tiles of a group: marked with their box, dragged alone or with the other marked ones
+  const tileList = (list: OrganizerTile[], className: string) => (
+    <ul className={className}>
+      {list.map((tile) => (
+        <li
+          key={tile.key}
+          data-organizer-tile={tile.key}
+          {...startDrag(
+            { kind: 'tiles', keys: marked.includes(tile.key) ? marked : [tile.key] },
+            tile.key
+          )}
+          className="hover:bg-card-hover flex cursor-grab items-center gap-2 rounded px-1 py-0.5 text-sm active:cursor-grabbing"
+        >
+          <input
+            type="checkbox"
+            aria-label={t('pick', { name: tile.name })}
+            checked={marked.includes(tile.key)}
+            onChange={(event) =>
+              setPicked((now) =>
+                event.target.checked ? [...now, tile.key] : now.filter((key) => key !== tile.key)
+              )
+            }
+          />
+          <span className="min-w-0 flex-1 truncate">{tile.name}</span>
+          {tile.widget && <span className={widgetTagClass}>{t('widget')}</span>}
+        </li>
+      ))}
+    </ul>
+  )
   const widgetRow = (widget: WidgetSection, className: string) => (
     <li key={widget.key} className={className}>
       <span className="min-w-0 flex-1 truncate">{widget.name}</span>
       <span className={widgetTagClass}>{t('widget')}</span>
     </li>
+  )
+  // The name of a new tab, or of a new section of a tab
+  const nameForm = (parentId: string) => (
+    <form
+      className="flex items-center gap-1"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const name = new FormData(event.currentTarget).get('name')?.toString().trim()
+        if (name) onCreate(name, parentId)
+        setCreating(null)
+      }}
+    >
+      <input
+        ref={(el) => el?.focus()}
+        name="name"
+        maxLength={50}
+        aria-label={t(parentId ? 'sectionName' : 'tabName')}
+        placeholder={t(parentId ? 'sectionName' : 'tabName')}
+        className={`${fieldClass} min-w-0 flex-1`}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation()
+            setCreating(null)
+          }
+        }}
+      />
+      <button type="submit" className={fieldClass}>
+        {t('add')}
+      </button>
+    </form>
+  )
+  const addSection = (tab: Group) => (
+    <button
+      type="button"
+      aria-label={t('addSectionTo', { name: tab.name })}
+      title={t('addSectionTo', { name: tab.name })}
+      className={fieldClass}
+      onClick={() => {
+        setFolded((now) => ({ ...now, [tab.id]: false }))
+        setCreating(tab.id)
+      }}
+    >
+      {t('addSection')}
+    </button>
   )
   const nothing = shownTabs.length === 0 && (
     <p className="text-text-muted p-3 text-sm">{t('nothing', { query: query.trim() })}</p>
@@ -265,6 +428,7 @@ export default function GroupOrganizer({
       {shownTabs.map((tab) => {
         const closed = !!folded[tab.id] && !needle
         const canNest = !tab.is_default && tree.inside[tab.id].length === 0
+        const loose = tilesOf(tab, tab)
         return (
           <li key={tab.id} data-organizer-tab={tab.id}>
             <div
@@ -286,27 +450,43 @@ export default function GroupOrganizer({
               <span className="text-text-muted text-xs font-normal tabular-nums">
                 {t('summary', { sections: tree.inside[tab.id].length, tiles: total(tab) })}
               </span>
+              {addSection(tab)}
               {stylePicker(tab)}
               {canNest && tabPicker(tab, '')}
               {goButton(tab)}
             </div>
             {!closed && (
               <ul>
+                {/* The tiles of the tab itself, outside any section */}
+                {count(tab.id) > 0 && (!needle || loose.length > 0) && (
+                  <li
+                    data-organizer-loose={tab.id}
+                    {...dropProps(`loose:${tab.id}`, ontoLoose(tab), true)}
+                    className={`rounded-md ${overClass(`loose:${tab.id}`)}`}
+                  >
+                    <div className="text-text-secondary flex items-center gap-2 py-1 pr-2 pl-15 text-sm">
+                      <span className="min-w-0 flex-1 truncate">{t('loose')}</span>
+                      {tilesToggle(tab.id, t('looseOf', { name: tab.name }))}
+                    </div>
+                    {isOpen(tab.id) && tileList(loose, 'pb-1 pl-15')}
+                  </li>
+                )}
                 {sectionsOf(tab).map((section) => (
                   <li
                     key={section.id}
                     data-organizer-section={section.id}
-                    {...dropProps(section.id, ontoSection(tab, section))}
-                    className={`hover:bg-card-hover flex items-center gap-2 rounded-md py-1 pr-2 pl-9 text-sm ${overClass(section.id)}`}
+                    {...dropProps(section.id, ontoSection(tab, section), true)}
+                    className={`rounded-md ${overClass(section.id)}`}
                   >
-                    {grip(section, false)}
-                    {nameOf(section)}
-                    <span className="text-text-muted text-xs tabular-nums">
-                      {counts[section.id] ?? 0}
-                    </span>
-                    {stylePicker(section)}
-                    {tabPicker(section, tab.id)}
-                    {goButton(section)}
+                    <div className="hover:bg-card-hover flex items-center gap-2 rounded-md py-1 pr-2 pl-9 text-sm">
+                      {grip(section, false)}
+                      {nameOf(section)}
+                      {tilesToggle(section.id, section.name)}
+                      {stylePicker(section)}
+                      {tabPicker(section, tab.id)}
+                      {goButton(section)}
+                    </div>
+                    {isOpen(section.id) && tileList(tilesOf(section, tab), 'pb-1 pl-15')}
                   </li>
                 ))}
                 {widgetsOf(tab).map((widget) =>
@@ -315,6 +495,7 @@ export default function GroupOrganizer({
                     'text-text-secondary flex items-center gap-2 py-1 pr-2 pl-15 text-sm'
                   )
                 )}
+                {creating === tab.id && <li className="py-1 pr-2 pl-15">{nameForm(tab.id)}</li>}
               </ul>
             )}
           </li>
@@ -326,65 +507,78 @@ export default function GroupOrganizer({
   const board = (
     <div
       className="grid items-start gap-3"
-      style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}
+      style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}
       aria-label={t('views.board')}
     >
-      {shownTabs.map((tab) => (
-        <section
-          key={tab.id}
-          data-organizer-tab={tab.id}
-          aria-label={tab.name}
-          {...dropProps(tab.id, ontoTab(tab))}
-          className={`border-card-border bg-card min-w-0 rounded-lg border p-2 ${overClass(tab.id)}`}
-        >
-          <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
-            {grip(tab, true)}
-            {dot(tab.color)}
-            <span className="min-w-0 flex-1 truncate">{tab.name}</span>
-            <span className="text-text-muted text-xs font-normal tabular-nums">{total(tab)}</span>
-          </h3>
-          <ul className="space-y-1.5">
-            {(counts[tab.id] ?? 0) > 0 && (
-              <li className="border-card-border text-text-secondary flex items-center gap-2 rounded-md border border-dashed px-2 py-1 text-sm">
-                <span className="min-w-0 flex-1 truncate">{t('loose')}</span>
-                <span className="text-text-muted text-xs tabular-nums">{counts[tab.id]}</span>
-              </li>
-            )}
-            {sectionsOf(tab).map((section) => (
-              <li
-                key={section.id}
-                data-organizer-section={section.id}
-                {...dragProps(section, false)}
-                {...dropProps(section.id, ontoSection(tab, section))}
-                className={`border-card-border bg-background cursor-grab rounded-md border px-2 py-1 text-sm active:cursor-grabbing ${overClass(section.id)}`}
-              >
-                <div className="flex items-center gap-1">
-                  <span className="min-w-0 flex-1 truncate">{section.name}</span>
-                  {goButton(section)}
-                </div>
-                <div className="mt-0.5 flex items-center gap-2">
-                  <span className={tagClass}>
-                    {tStyles(`${section.tile_style ?? 'cards'}.label`)}
-                  </span>
-                  <span className="text-text-muted text-xs tabular-nums">
-                    {counts[section.id] ?? 0}
-                  </span>
-                </div>
-              </li>
-            ))}
-            {widgetsOf(tab).map((widget) =>
-              widgetRow(
-                widget,
-                'border-card-border text-text-secondary flex items-center gap-2 rounded-md border px-2 py-1 text-sm'
-              )
-            )}
-          </ul>
-        </section>
-      ))}
+      {shownTabs.map((tab) => {
+        const loose = tilesOf(tab, tab)
+        return (
+          <section
+            key={tab.id}
+            data-organizer-tab={tab.id}
+            aria-label={tab.name}
+            {...dropProps(tab.id, ontoTab(tab))}
+            className={`border-card-border bg-card min-w-0 rounded-lg border p-2 ${overClass(tab.id)}`}
+          >
+            <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+              {grip(tab, true)}
+              {dot(tab.color)}
+              <span className="min-w-0 flex-1 truncate">{tab.name}</span>
+              <span className="text-text-muted text-xs font-normal tabular-nums">{total(tab)}</span>
+            </h3>
+            <ul className="space-y-1.5">
+              {count(tab.id) > 0 && (!needle || loose.length > 0) && (
+                <li
+                  data-organizer-loose={tab.id}
+                  {...dropProps(`loose:${tab.id}`, ontoLoose(tab), true)}
+                  className={`border-card-border text-text-secondary rounded-md border border-dashed px-2 py-1 text-sm ${overClass(`loose:${tab.id}`)}`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate">{t('loose')}</span>
+                    {tilesToggle(tab.id, t('looseOf', { name: tab.name }))}
+                  </div>
+                  {isOpen(tab.id) && tileList(loose, 'mt-1')}
+                </li>
+              )}
+              {sectionsOf(tab).map((section) => (
+                <li
+                  key={section.id}
+                  data-organizer-section={section.id}
+                  {...startDrag({ kind: 'group', id: section.id, tab: false }, section.id)}
+                  {...dropProps(section.id, ontoSection(tab, section), true)}
+                  className={`border-card-border bg-background cursor-grab rounded-md border px-2 py-1 text-sm active:cursor-grabbing ${overClass(section.id)}`}
+                >
+                  <div className="flex items-center gap-1">
+                    <span className="min-w-0 flex-1 truncate">{section.name}</span>
+                    {goButton(section)}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-2">
+                    <span className={tagClass}>
+                      {tStyles(`${section.tile_style ?? 'cards'}.label`)}
+                    </span>
+                    <span className="flex-1" />
+                    {tilesToggle(section.id, section.name)}
+                  </div>
+                  {isOpen(section.id) && tileList(tilesOf(section, tab), 'mt-1')}
+                </li>
+              ))}
+              {widgetsOf(tab).map((widget) =>
+                widgetRow(
+                  widget,
+                  'border-card-border text-text-secondary flex items-center gap-2 rounded-md border px-2 py-1 text-sm'
+                )
+              )}
+              <li>{creating === tab.id ? nameForm(tab.id) : addSection(tab)}</li>
+            </ul>
+          </section>
+        )
+      })}
       {/* A section dropped here becomes a tab */}
-      {dragged && !dragged.tab && (
+      {dragged?.kind === 'group' && !dragged.tab && (
         <div
-          {...dropProps('new-tab', (what) => planTab(groups, parents, what.id))}
+          {...dropProps('new-tab', (what) =>
+            what.kind === 'group' ? planned(planTab(groups, parents, what.id)) : null
+          )}
           className={`border-card-border text-text-muted grid min-h-20 place-items-center rounded-lg border border-dashed p-2 text-center text-xs ${overClass('new-tab')}`}
         >
           {t('newTab')}
@@ -415,8 +609,19 @@ export default function GroupOrganizer({
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('filter')}
             aria-label={t('filter')}
-            className="border-card-border bg-card text-text-primary w-56 rounded-md border px-2 py-1 text-sm"
+            className="border-card-border bg-card text-text-primary w-64 rounded-md border px-2 py-1 text-sm"
           />
+          {creating === '' ? (
+            nameForm('')
+          ) : (
+            <button
+              type="button"
+              className="border-card-border bg-card rounded-md border px-3 py-1 text-sm"
+              onClick={() => setCreating('')}
+            >
+              {t('addTab')}
+            </button>
+          )}
           <div className="flex" role="group" aria-label={t('views.label')}>
             {(['list', 'board'] as const).map((name) => (
               <button
@@ -445,6 +650,35 @@ export default function GroupOrganizer({
         <p className="text-text-muted mb-3 text-xs">
           {t(view === 'list' ? 'hintList' : 'hintBoard')}
         </p>
+        {/* The marked tiles, sent together to any tab or section */}
+        {marked.length > 0 && (
+          <div className="border-primary bg-primary/10 sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+            <span>{t('picked', { count: marked.length })}</span>
+            <select
+              aria-label={t('sendTo')}
+              className={fieldClass}
+              value=""
+              onChange={(event) => {
+                if (event.target.value) sendTiles(marked, event.target.value)?.()
+              }}
+            >
+              <option value="">{t('sendTo')}</option>
+              {tree.tabs.map((tab) => (
+                <optgroup key={tab.id} label={tab.name}>
+                  <option value={tab.id}>{t('looseOf', { name: tab.name })}</option>
+                  {tree.inside[tab.id].map((section) => (
+                    <option key={section.id} value={section.id}>
+                      {section.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <button type="button" className={fieldClass} onClick={() => setPicked([])}>
+              {t('clear')}
+            </button>
+          </div>
+        )}
         {nothing || (view === 'list' ? list : board)}
       </div>
     </div>

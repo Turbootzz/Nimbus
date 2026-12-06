@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react'
 import { ServerIcon, PlusIcon } from '@heroicons/react/24/outline'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -57,12 +57,17 @@ import GroupForm from '@/components/GroupForm'
 import DashboardHeader from '@/components/DashboardHeader'
 import DashboardStats from '@/components/DashboardStats'
 import GroupSections from '@/components/GroupSections'
-import GroupOrganizer, { type WidgetSection } from '@/components/personal/GroupOrganizer'
+import GroupTabs from '@/components/GroupTabs'
+import GroupOrganizer, {
+  type OrganizerTile,
+  type WidgetSection,
+} from '@/components/personal/GroupOrganizer'
 import LayoutBoard from '@/components/personal/LayoutBoard'
 import LayoutCard from '@/components/personal/LayoutCard'
 import SubgroupSections from '@/components/personal/SubgroupSections'
 import { newLayout } from '@/lib/layout'
 import type { GroupPlan } from '@/lib/organizer'
+import { TAB_BARS, setTabBar, useTabBar, type TabBar } from '@/lib/tab-bar'
 import {
   groupTabs,
   loadPersonalData,
@@ -131,6 +136,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
   const t = useTranslations('dashboard.view')
   const tLayout = useTranslations('personal.layout')
   const tOrganizer = useTranslations('personal.organizer')
+  const tTabBar = useTranslations('personal.tabBar')
   const {
     openInNewTab,
     enableCardResizing,
@@ -253,28 +259,46 @@ export default function DashboardView({ board }: DashboardViewProps) {
     return tiles.filter((tile) => own.has(tile) || inside.has(tileGroupId(tile) ?? ''))
   }, [tiles, groups, layoutGroup, tabLayout, layoutSubgroups])
 
+  // Personal fork: every tab on screen, on several lines or in a column
+  // beside the tiles, with the tiles each one holds
+  const tabBar = useTabBar()
+  const tabCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    const fallback = groups.find((g) => g.is_default)?.id
+    for (const tile of tiles) {
+      const groupId = tileGroupId(tile) || fallback
+      const tabId = groupId && (tabTree.tabOf[groupId] ?? groupId)
+      if (tabId) counts[tabId] = (counts[tabId] ?? 0) + 1
+    }
+    return counts
+  }, [tiles, groups, tabTree])
+
   // Personal fork: the organizer lists every tab with its sections
   const [organizing, setOrganizing] = useState(false)
   const closeOrganizer = useCallback(() => setOrganizing(false), [])
   const organizerData = useMemo(() => {
-    const counts: Record<string, number> = {}
+    const byGroup: Record<string, OrganizerTile[]> = {}
     const widgetSections: Record<string, WidgetSection[]> = {}
-    if (!organizing) return { counts, widgetSections }
+    if (!organizing) return { byGroup, widgetSections }
     const fallback = groups.find((g) => g.is_default)?.id
     for (const tile of tiles) {
       // The default group holds the tiles without a group
       const groupId = tileGroupId(tile) || fallback
       if (!groupId) continue
-      counts[groupId] = (counts[groupId] ?? 0) + 1
+      const key = tileKey(tile)
+      const name =
+        tile.kind === 'service' ? tile.service.name : tile.widget.title || tile.widget.type
+      ;(byGroup[groupId] ??= []).push({
+        key,
+        name,
+        ...(tile.kind === 'widget' && { widget: true }),
+      })
       const tabId = nestedTree.tabOf[groupId]
       if (tile.kind === 'widget' && tabId && layouts[tabId]?.widgetSections) {
-        ;(widgetSections[tabId] ??= []).push({
-          key: tileKey(tile),
-          name: tile.widget.title || tile.widget.type,
-        })
+        ;(widgetSections[tabId] ??= []).push({ key, name })
       }
     }
-    return { counts, widgetSections }
+    return { byGroup, widgetSections }
   }, [organizing, tiles, groups, nestedTree, layouts])
 
   const filteredServices = useMemo(
@@ -735,6 +759,33 @@ export default function DashboardView({ board }: DashboardViewProps) {
     )
   }
 
+  // Personal fork: sends several tiles to a group at once (the organizer).
+  // Shown at once; saved one by one after the moves already waiting.
+  const moveTilesToGroup = (keys: string[], targetGroupId: string) => {
+    const group = groups.find((g) => g.id === targetGroupId)
+    if (!group) return
+    const moving = new Set(keys)
+    const moved = tilesRef.current.filter((tile) => moving.has(tileKey(tile)))
+    if (moved.length === 0) return
+    showTiles(
+      tilesRef.current.map((tile) => (moving.has(tileKey(tile)) ? withGroup(tile, group) : tile))
+    )
+    queuedSaves.current++
+    tileSaves.current = tileSaves.current.then(async () => {
+      try {
+        for (const tile of moved) await saveTileGroup(tile, group.is_default ? '' : group.id)
+      } catch (error) {
+        console.error('Failed to move tiles:', error)
+        saveFailed.current = true
+      }
+      // What the server has, if any of them could not be saved
+      if (--queuedSaves.current === 0 && saveFailed.current) {
+        saveFailed.current = false
+        await fetchData(true)
+      }
+    })
+  }
+
   const handleSizeChange = async (id: string, newSize: CardSize) => {
     // Prevent rapid clicks while already resizing
     if (resizingId) return
@@ -940,29 +991,34 @@ export default function DashboardView({ board }: DashboardViewProps) {
     }
   }
 
-  // Personal fork: a new group inside the group of the tab, from its layout
-  const handleAddLayoutSection = async (name: string) => {
-    if (!layoutGroup) return
+  // Personal fork: a new group from the organizer or from a layout: a tab,
+  // or a section of the tab `parent`, whose color it takes
+  const createGroup = async (name: string, parent?: Group) => {
     try {
       const response = await api.createGroup({
         name,
         board_id: boardId,
-        color: layoutGroup.color,
-        monitoring_enabled: layoutGroup.monitoring_enabled,
+        ...(parent && { color: parent.color, monitoring_enabled: parent.monitoring_enabled }),
         tile_style: 'cards',
       })
       if (response.error || !response.data) {
         throw new Error(response.error?.message ?? 'no group came back')
       }
       const created = response.data
-      const nested = await personalApi.setGroupParent(created.id, layoutGroup.id)
-      if (nested.error) throw new Error(nested.error.message)
+      if (parent) {
+        const nested = await personalApi.setGroupParent(created.id, parent.id)
+        if (nested.error) throw new Error(nested.error.message)
+        showGroupParent(created.id, parent.id)
+      }
       setGroups((current) => [...current, created])
       await loadPersonalData(true)
     } catch (error) {
-      console.error('Failed to add the section:', error)
+      console.error('Failed to add the group:', error)
       await fetchData(true)
     }
+  }
+  const handleAddLayoutSection = async (name: string) => {
+    if (layoutGroup) await createGroup(name, layoutGroup)
   }
 
   const handleConfirmDeleteGroup = async () => {
@@ -1026,7 +1082,10 @@ export default function DashboardView({ board }: DashboardViewProps) {
       onDeleteGroup={handleDeleteGroup}
       isEditMode={isEditMode}
       onToggleEditMode={toggleEditMode}
-      enableServiceGrouping={tabbed}
+      // With the tabs in a column, the header keeps only its buttons
+      enableServiceGrouping={tabbed && tabBar !== 'side'}
+      tabBar={tabBar}
+      tabCounts={tabCounts}
       activeId={activeId}
       isDraggingTab={isDraggingTab}
       addServiceHref={addServiceHref}
@@ -1131,6 +1190,35 @@ export default function DashboardView({ board }: DashboardViewProps) {
     </div>
   )
 
+  // Personal fork: the tabs as a list beside the tiles; above them, on
+  // several lines, while the screen is narrow
+  const tabColumn = tabbed && tabBar === 'side' && tabTree.tabs.length > 0 && (
+    <aside className="mb-4 lg:mb-0 lg:w-56 lg:shrink-0">
+      <GroupTabs
+        groups={tabTree.tabs}
+        selectedGroupId={shownGroupId}
+        onSelectGroup={handleSelectGroup}
+        onCreateGroup={handleCreateGroup}
+        onEditGroup={handleEditGroup}
+        onDeleteGroup={handleDeleteGroup}
+        isEditMode={isEditMode}
+        isDraggingService={!!activeId && !isDraggingTab}
+        isDraggingTab={isDraggingTab}
+        variant="side"
+        counts={tabCounts}
+      />
+    </aside>
+  )
+  const besideTabs = (content: ReactNode) =>
+    tabColumn ? (
+      <div className="lg:flex lg:items-start lg:gap-4">
+        {tabColumn}
+        <div className="min-w-0 flex-1">{content}</div>
+      </div>
+    ) : (
+      content
+    )
+
   return (
     <div>
       {/* Discovered services are added to the default board */}
@@ -1164,46 +1252,71 @@ export default function DashboardView({ board }: DashboardViewProps) {
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
-          {header}
-          {/* Personal fork: every tab and section on one screen, and a free
-              layout for a tab of its own */}
-          {tabbed && (
-            <div className="mb-3 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setOrganizing(true)}
-                className="border-card-border bg-card text-text-secondary hover:text-text-primary hover:border-primary rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
-              >
-                {tOrganizer('open')}
-              </button>
-              {layoutGroup && !tabLayout && (
-                <button
-                  type="button"
-                  onClick={() => saveLayout(layoutGroup.id, newLayout([]))}
-                  title={tLayout('startHint')}
-                  className="border-card-border bg-card text-text-secondary hover:text-text-primary hover:border-primary rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
-                >
-                  {tLayout('start')}
-                </button>
+          {besideTabs(
+            <>
+              {header}
+              {/* Personal fork: every tab and section on one screen, and a free
+                  layout for a tab of its own */}
+              {tabbed && (
+                <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+                  <label className="text-text-secondary flex items-center gap-1.5 text-xs">
+                    {tTabBar('label')}
+                    <select
+                      value={tabBar}
+                      onChange={(event) => setTabBar(event.target.value as TabBar)}
+                      className="border-card-border bg-card text-text-primary rounded-md border px-2 py-1 text-xs"
+                    >
+                      {TAB_BARS.map((name) => (
+                        <option key={name} value={name}>
+                          {tTabBar(name)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setOrganizing(true)}
+                    className="border-card-border bg-card text-text-secondary hover:text-text-primary hover:border-primary rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
+                  >
+                    {tOrganizer('open')}
+                  </button>
+                  {layoutGroup && !tabLayout && (
+                    <button
+                      type="button"
+                      onClick={() => saveLayout(layoutGroup.id, newLayout([]))}
+                      title={tLayout('startHint')}
+                      className="border-card-border bg-card text-text-secondary hover:text-text-primary hover:border-primary rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
+                    >
+                      {tLayout('start')}
+                    </button>
+                  )}
+                </div>
               )}
-            </div>
+              {organizing && (
+                <GroupOrganizer
+                  groups={groups}
+                  parents={groupParents}
+                  tiles={organizerData.byGroup}
+                  onMoveTiles={moveTilesToGroup}
+                  onCreate={(name, parentId) =>
+                    createGroup(
+                      name,
+                      groups.find((g) => g.id === parentId)
+                    )
+                  }
+                  widgetSections={organizerData.widgetSections}
+                  onPlan={applyGroupPlan}
+                  onUpdate={updateGroupFromOrganizer}
+                  onGo={(group) => {
+                    setOrganizing(false)
+                    setSelectedGroupId(group.id)
+                  }}
+                  onClose={closeOrganizer}
+                />
+              )}
+              {tileArea}
+            </>
           )}
-          {organizing && (
-            <GroupOrganizer
-              groups={groups}
-              parents={groupParents}
-              counts={organizerData.counts}
-              widgetSections={organizerData.widgetSections}
-              onPlan={applyGroupPlan}
-              onUpdate={updateGroupFromOrganizer}
-              onGo={(group) => {
-                setOrganizing(false)
-                setSelectedGroupId(group.id)
-              }}
-              onClose={closeOrganizer}
-            />
-          )}
-          {tileArea}
 
           <DragOverlay dropAnimation={null}>
             {activeTile?.kind === 'widget' && (
@@ -1258,10 +1371,12 @@ export default function DashboardView({ board }: DashboardViewProps) {
           </DragOverlay>
         </DndContext>
       ) : (
-        <>
-          {header}
-          {tileArea}
-        </>
+        besideTabs(
+          <>
+            {header}
+            {tileArea}
+          </>
+        )
       )}
 
       {/* Empty state for groups with no tiles; sections have their own */}

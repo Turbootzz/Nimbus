@@ -1726,8 +1726,8 @@
         "list": "Lista",
         "board": "Tablero"
       },
-      "hintList": "Arrastra el asa para reordenar, o sobre otra pestaña para llevar ahí una sección. Pulsa un nombre para cambiarlo.",
-      "hintBoard": "Arrastra una sección a otra columna o a otro puesto. Arrastra el asa de una columna para reordenar las pestañas.",
+      "hintList": "Arrastra un asa para reordenar, o sobre otra pestaña para llevar ahí una sección. Abre el recuento de una sección para ver sus tarjetas: arrástralas, o marca varias y envíalas juntas.",
+      "hintBoard": "Arrastra una sección a otra columna o a otro puesto. Abre el recuento de una sección para ver sus tarjetas: arrástralas, o marca varias y envíalas juntas.",
       "summary": "{sections, plural, =0 {sin secciones} one {# sección} other {# secciones}} · {tiles}",
       "name": "Nombre",
       "rename": "Cambiar el nombre de {name}",
@@ -1742,7 +1742,26 @@
       "loose": "Tarjetas sueltas",
       "newTab": "Suelta aquí: pestaña propia",
       "widget": "widget",
-      "nothing": "Nada coincide con «{query}»."
+      "nothing": "Nada coincide con «{query}».",
+      "pick": "Marcar {name}",
+      "picked": "{count, plural, one {# tarjeta marcada} other {# tarjetas marcadas}}",
+      "sendTo": "Enviar a…",
+      "looseOf": "{name} · tarjetas sueltas",
+      "clear": "Quitar marcas",
+      "showTiles": "Ver las tarjetas de {name}",
+      "hideTiles": "Ocultar las tarjetas de {name}",
+      "addTab": "+ Pestaña",
+      "addSection": "+ Sección",
+      "addSectionTo": "Añadir una sección a {name}",
+      "tabName": "Nombre de la pestaña",
+      "sectionName": "Nombre de la sección",
+      "add": "Añadir"
+    },
+    "tabBar": {
+      "label": "Pestañas",
+      "wrap": "En varias filas",
+      "side": "Barra lateral",
+      "row": "Una fila"
     }
   }
 }

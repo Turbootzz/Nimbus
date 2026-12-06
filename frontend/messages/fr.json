@@ -1726,8 +1726,8 @@
         "list": "Liste",
         "board": "Tableau"
       },
-      "hintList": "Faites glisser la poignée pour réordonner, ou sur un autre onglet pour y déplacer une section. Cliquez sur un nom pour le changer.",
-      "hintBoard": "Faites glisser une section vers une autre colonne ou une autre place. Faites glisser la poignée d'une colonne pour réordonner les onglets.",
+      "hintList": "Faites glisser une poignée pour réordonner, ou sur un autre onglet pour y déplacer une section. Ouvrez le compteur d'une section pour voir ses tuiles : faites-les glisser, ou cochez-en plusieurs et envoyez-les ensemble.",
+      "hintBoard": "Faites glisser une section vers une autre colonne ou une autre place. Ouvrez le compteur d'une section pour voir ses tuiles : faites-les glisser, ou cochez-en plusieurs et envoyez-les ensemble.",
       "summary": "{sections, plural, =0 {aucune section} one {# section} other {# sections}} · {tiles}",
       "name": "Nom",
       "rename": "Renommer {name}",
@@ -1742,7 +1742,26 @@
       "loose": "Tuiles libres",
       "newTab": "Déposez ici : onglet à part",
       "widget": "widget",
-      "nothing": "Rien ne correspond à « {query} »."
+      "nothing": "Rien ne correspond à « {query} ».",
+      "pick": "Cocher {name}",
+      "picked": "{count, plural, one {# tuile cochée} other {# tuiles cochées}}",
+      "sendTo": "Envoyer vers…",
+      "looseOf": "{name} · tuiles libres",
+      "clear": "Tout décocher",
+      "showTiles": "Voir les tuiles de {name}",
+      "hideTiles": "Masquer les tuiles de {name}",
+      "addTab": "+ Onglet",
+      "addSection": "+ Section",
+      "addSectionTo": "Ajouter une section à {name}",
+      "tabName": "Nom de l'onglet",
+      "sectionName": "Nom de la section",
+      "add": "Ajouter"
+    },
+    "tabBar": {
+      "label": "Onglets",
+      "wrap": "Sur plusieurs lignes",
+      "side": "Barre latérale",
+      "row": "Une ligne"
     }
   }
 }

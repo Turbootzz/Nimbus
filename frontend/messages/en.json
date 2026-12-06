@@ -1726,8 +1726,8 @@
         "list": "List",
         "board": "Board"
       },
-      "hintList": "Drag the handle to reorder, or onto another tab to move a section there. Click a name to change it.",
-      "hintBoard": "Drag a section to another column or to another place. Drag the handle of a column to reorder the tabs.",
+      "hintList": "Drag a handle to reorder, or onto another tab to move a section there. Open the count of a section to see its tiles: drag them, or mark several and send them together.",
+      "hintBoard": "Drag a section to another column or place. Open the count of a section to see its tiles: drag them, or mark several and send them together.",
       "summary": "{sections, plural, =0 {no sections} one {# section} other {# sections}} · {tiles}",
       "name": "Name",
       "rename": "Rename {name}",
@@ -1742,7 +1742,26 @@
       "loose": "Loose tiles",
       "newTab": "Drop here: a tab of its own",
       "widget": "widget",
-      "nothing": "Nothing matches “{query}”."
+      "nothing": "Nothing matches “{query}”.",
+      "pick": "Mark {name}",
+      "picked": "{count, plural, one {# tile marked} other {# tiles marked}}",
+      "sendTo": "Send to…",
+      "looseOf": "{name} · loose tiles",
+      "clear": "Clear marks",
+      "showTiles": "Show the tiles of {name}",
+      "hideTiles": "Hide the tiles of {name}",
+      "addTab": "+ Tab",
+      "addSection": "+ Section",
+      "addSectionTo": "Add a section to {name}",
+      "tabName": "Name of the tab",
+      "sectionName": "Name of the section",
+      "add": "Add"
+    },
+    "tabBar": {
+      "label": "Tabs",
+      "wrap": "On several lines",
+      "side": "In a column",
+      "row": "One line"
     }
   }
 }
