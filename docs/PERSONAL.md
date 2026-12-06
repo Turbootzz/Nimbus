@@ -48,7 +48,7 @@ Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` sol
 | 17 | Versión nueva por tarjeta | Detalle del servicio → repositorio de GitHub |
 | 18 | Cambiar la RTX 3060 de VM | Integración «Proxmox VM switch» + widget «Botón de acción» |
 | 19 | Widget de acción (webhook, flujo de n8n) | Integración «Webhook action» + widget «Botón de acción» |
-| 20 | MCP con escritura | Herramientas `add_service` y `move_service` |
+| 20 | MCP para ver y organizar el panel: pestañas, secciones, tarjetas, diseño libre, etiquetas | Token con permisos `mcp` y `write:services`; cliente MCP apuntando a `/mcp` |
 | 21 | Doce estilos de mosaico más | Editar un grupo → «Estilo de mosaico» |
 | 22 | Diseño libre por pestaña: secciones con ancho, tarjetas de cualquier tamaño y en cualquier celda | Modo edición → «Esta pestaña» → «Diseño libre» |
 | 23 | Organizador: todas las pestañas y secciones en una pantalla, como lista o como tablero | Modo edición → «Panel» → «Organizar pestañas y secciones…» |
@@ -139,9 +139,93 @@ Integración «Proxmox VM switch» (solo administradores): URL de Proxmox, token
 
 Integración «Webhook action» (solo administradores): la URL completa del webhook, credenciales opcionales (token `Bearer` o usuario y contraseña) y un cuerpo JSON fijo. Su acción «Run» hace un `POST`. El widget «Botón de acción» pone en el tablero un botón para cualquier acción de una integración (webhook, cambio de VM, Raindrop); siempre pide confirmación, y en un tablero ajeno o en modo quiosco está desactivado.
 
-### 20. MCP con escritura
+### 20. MCP: ver y organizar el panel
 
-Dos herramientas más en `/mcp`, para tokens con el permiso `write:services`: `add_service` (nombre, URL y, si se quiere, grupo del tablero por defecto) y `move_service` (a otro grupo del mismo tablero). No hay herramienta para borrar.
+El servidor MCP del autor (`/mcp`, ver [MCP.md](MCP.md)) deja a un asistente leer servicios, disponibilidad, widgets e integraciones. Aquí, además, puede ver cómo está organizado el panel y cambiarlo.
+
+| Herramienta | Qué hace |
+|---|---|
+| `get_structure` | Un tablero como se ve: pestañas, secciones de cada pestaña y tarjetas (servicios y widgets) de cada una, en el orden de la página. Admite `tab` (solo una pestaña) y `no_tiles` (solo recuentos) |
+| `get_layout` | El diseño libre de una pestaña (función 22), con la explicación de sus campos |
+| `add_service`, `update_service` | Crear un servicio; cambiar nombre, dirección, descripción, icono, tamaño, comprobación o grupo de uno. Solo cambia lo que se indica |
+| `move_service`, `move_services` | Llevar uno o varios servicios (hasta 100 por llamada) a una pestaña o sección |
+| `set_service_tags` | Poner las etiquetas de un servicio (función 4) |
+| `set_maintenance` | Mantenimiento de un servicio o de todos, en minutos; 0 lo termina (función 9) |
+| `create_group`, `update_group` | Crear una pestaña o una sección dentro de una; cambiar nombre, color, estilo de mosaico o comprobación |
+| `move_group` | Meter un grupo en una pestaña como sección, sacarlo como pestaña propia, o cambiar el orden |
+| `set_layout`, `remove_layout` | Guardar el diseño libre de una pestaña (sustituye el documento entero) o quitarlo |
+| `delete_service`, `delete_group` | Borrar. **Apagadas** salvo que se pidan (abajo) |
+
+Cómo está hecho y qué garantiza:
+
+- **Mismas reglas que la web.** Las herramientas no tocan la base de datos: hacen las peticiones que haría la página contra la API REST del propio servidor (dentro del proceso, sin red) y con el token de quien llama. Los permisos, la propiedad de cada cosa, la validación y el bloqueo por fichero de configuración son los de la API, en un solo sitio. Un token no puede hacer por MCP nada que no pueda hacer con `curl`.
+- **Permisos del token** (Ajustes → API Tokens): `mcp` para entrar; `read:services` para `get_structure` y `get_layout`; `write:services` para todo lo que cambia algo (incluye la lectura). Con solo `mcp` siguen funcionando las herramientas del autor.
+- **Borrar es opcional.** `delete_service` y `delete_group` solo existen si el contenedor arranca con `MCP_ALLOW_DELETE=true`, y aun así piden repetir el nombre exacto en `confirm`. Sin esa variable, se borra desde la web.
+- **Rastro.** Cada escritura deja una línea en el registro del contenedor: `MCP write: user=… PUT /services/… -> 200`. Se ve con `docker logs nimbus-beta 2>&1 | grep "MCP write"`.
+- **Secretos.** Como en el resto del MCP, las direcciones se enseñan sin su parte de consulta ni credenciales (`?token=…`, `usuario:clave@`). Por eso `update_service` solo debe recibir `url` cuando la dirección cambia de verdad: lo dicen sus instrucciones.
+
+Límites:
+
+- Las herramientas que cambian algo trabajan sobre el tablero por defecto. `get_structure` lee cualquiera que el usuario pueda ver (`board`).
+- Los widgets se leen, pero no se crean, editan ni mueven: la API del autor cierra los widgets a los tokens (pueden hacer que el servidor llame a otros sitios con credenciales guardadas) y aquí se respeta.
+- No hay herramienta para el tipo de comprobación (HTTP, TCP, DNS), el repositorio de versiones ni el orden de las tarjetas dentro de un grupo.
+- No hay deshacer. Un movimiento se deshace con otro; un borrado, no.
+- `MCP_ALLOW_DELETE` vale para todos los tokens con `write:services` del servidor.
+
+#### Conectar Claude a la beta
+
+1. En `https://nimbus-beta.home.arpa`, **Ajustes → API Tokens**: crear un token con `mcp` y `write:services` (o `mcp` y `read:services` para uno que solo mire). Se enseña una vez.
+2. El certificado es de la CA propia y Node no usa el almacén de Windows, así que el cliente necesita la raíz en un fichero PEM (por ejemplo `C:\certs\home-root.pem`).
+
+**Claude Desktop** (Ajustes → Desarrollador → Editar configuración), con Node.js 18 o posterior instalado:
+
+```json
+{
+  "mcpServers": {
+    "nimbus": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://nimbus-beta.home.arpa/mcp",
+        "--transport",
+        "http-only",
+        "--header",
+        "Authorization:${NIMBUS_AUTH}"
+      ],
+      "env": {
+        "NIMBUS_AUTH": "Bearer nimbus_tu_token",
+        "NODE_EXTRA_CA_CERTS": "C:\\certs\\home-root.pem"
+      }
+    }
+  }
+}
+```
+
+Si ya hay otros servidores en `mcpServers`, se añade `nimbus` junto a ellos. Después hay que cerrar Claude Desktop del todo y volver a abrirlo.
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http nimbus https://nimbus-beta.home.arpa/mcp \
+  --header "Authorization: Bearer nimbus_tu_token"
+```
+
+con `NODE_EXTRA_CA_CERTS` apuntando a la raíz en el entorno desde el que se lanza.
+
+Comprobación sin Claude, desde un equipo que confíe en la CA:
+
+```bash
+curl -s https://nimbus-beta.home.arpa/mcp \
+  -H "Authorization: Bearer nimbus_tu_token" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_structure","arguments":{"no_tiles":true}}}'
+```
+
+Los conectores que se añaden desde claude.ai (web y móvil) llaman desde los servidores de Anthropic, no desde el equipo: no llegan a un nombre `home.arpa`. Para eso haría falta publicar `/mcp` en internet, que no es el planteamiento de este panel.
+
+Para borrar por MCP, en `docker-compose.yml` de la beta, bajo `environment:` del servicio, `MCP_ALLOW_DELETE: "true"`, y `docker compose up -d`.
 
 ### 21. Estilos de mosaico
 
@@ -290,6 +374,8 @@ A su derecha, «Deshacer» y «Rehacer», y al final el botón de ayuda («?») 
 ### Qué está probado y qué no
 
 Las pruebas automáticas (GitHub Actions, con PostgreSQL de verdad para las migraciones) cubren toda la lógica. **Las integraciones solo se han probado contra servidores simulados**, escritos a partir de la documentación de cada API: Technitium, NetAlertX, What's Up Docker, Plex, Railway, n8n, FRED, Raindrop y Proxmox pueden necesitar un ajuste al conectarlas con las instancias reales. Lo mismo vale para el acceso de invitado detrás de Caddy.
+
+Del MCP (función 20), las pruebas automáticas recorren el camino entero con un cliente MCP real y un token: herramientas, permisos y las peticiones que salen hacia la API. La API de esas pruebas es una de mentira que responde como la real; **contra la API real, en un Nimbus en marcha, no está probado** hasta desplegarlo. La configuración de Claude Desktop y de Claude Code sigue la documentación de esas herramientas y tampoco está probada aquí.
 
 Del diseño libre (función 22), las pruebas automáticas cubren la aritmética, el guardado y el manejo con teclado y botones. Los gestos con el ratón (arrastrar, tirar de esquinas y bordes) dependen de medidas reales de pantalla: están probados a mano en Chrome con el componente y las tarjetas reales, no en GitHub Actions. Lo mismo la barra de edición (función 25): las pruebas automáticas cubren qué ofrece cada menú y qué hace; que los menús queden por encima de las pestañas y quepan en una pantalla de móvil está comprobado a mano en Chrome. Los arrastres entre secciones y hacia la barra de pestañas (los del diseño y los del panel) están comprobados en Chrome con el panel entero y un servidor simulado en memoria; las pruebas automáticas cubren a qué grupo va la tarjeta y el deshacer, no el gesto.
 
