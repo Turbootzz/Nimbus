@@ -5,14 +5,19 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/nimbus/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/services"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -33,6 +38,7 @@ func setupTestDB(t *testing.T) *sql.DB {
 			position INTEGER DEFAULT 0,
 			is_default INTEGER DEFAULT 0,
 			monitoring_enabled INTEGER DEFAULT 1,
+			tile_style TEXT NOT NULL DEFAULT 'cards',
 			created_at TIMESTAMP NOT NULL,
 			updated_at TIMESTAMP NOT NULL
 		);
@@ -60,6 +66,7 @@ func setupTestDB(t *testing.T) *sql.DB {
 	if _, err := db.Exec(schema); err != nil {
 		t.Fatalf("Failed to create test table: %v", err)
 	}
+	testutil.AddBoards(t, db)
 
 	return db
 }
@@ -397,6 +404,48 @@ func TestServiceHandler_CreateService(t *testing.T) {
 			expectedStatus: http.StatusBadRequest,
 			expectError:    true,
 		},
+		{
+			name:   "Name longer than the column",
+			userID: "cccccccc-cccc-cccc-cccc-ccccccccccc1",
+			requestBody: models.ServiceCreateRequest{
+				Name: strings.Repeat("a", models.MaxServiceNameLen+1),
+				URL:  "https://example.com",
+			},
+			expectedStatus: http.StatusBadRequest,
+			expectError:    true,
+		},
+		{
+			name:   "Icon longer than the column",
+			userID: "cccccccc-cccc-cccc-cccc-ccccccccccc1",
+			requestBody: models.ServiceCreateRequest{
+				Name: "Test Service",
+				URL:  "https://example.com",
+				Icon: strings.Repeat("a", models.MaxServiceIconLen+1),
+			},
+			expectedStatus: http.StatusBadRequest,
+			expectError:    true,
+		},
+		{
+			// The URL becomes a link on the tile: a script URL would be stored XSS
+			name:   "javascript URL",
+			userID: "cccccccc-cccc-cccc-cccc-ccccccccccc1",
+			requestBody: models.ServiceCreateRequest{
+				Name: "Test Service",
+				URL:  "javascript://example.com/%0aalert(1)",
+			},
+			expectedStatus: http.StatusBadRequest,
+			expectError:    true,
+		},
+		{
+			name:   "Cloud metadata URL",
+			userID: "cccccccc-cccc-cccc-cccc-ccccccccccc1",
+			requestBody: models.ServiceCreateRequest{
+				Name: "Test Service",
+				URL:  "http://169.254.169.254/latest/meta-data/",
+			},
+			expectedStatus: http.StatusBadRequest,
+			expectError:    true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -529,6 +578,94 @@ func TestServiceHandler_DeleteService(t *testing.T) {
 	}
 }
 
+// Services of any user can point at the same uploaded file: deleting or
+// re-iconing one removes it only once that is saved and no service uses it
+func TestServiceHandler_RemovesIconFileOnlyWhenUnused(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	cleanUploadDir(t)
+	serviceRepo := repository.NewServiceRepository(db)
+	handler := NewServiceHandler(serviceRepo, nil, nil, nil)
+	handler.SetIcons(services.NewDashboardTransferService(services.DashboardTransferDeps{
+		Dashboard: repository.NewDashboardRepository(db),
+		Images:    NewUploadStore(nil),
+	}))
+
+	const owner, other = "cccccccc-cccc-cccc-cccc-ccccccccccc1", "cccccccc-cccc-cccc-cccc-ccccccccccc2"
+	if err := os.MkdirAll(UploadDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	add := func(id, userID, file string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(UploadDir, file), validPNG, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		createServiceDirectly(t, db, &models.Service{
+			ID: id, UserID: userID, Name: "Service", URL: "https://example.com", Icon: "🔗",
+			IconType: models.IconTypeImageUpload, IconImagePath: file, Status: models.StatusUnknown,
+			CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		})
+	}
+	add("11111111-1111-1111-1111-111111111111", owner, "shared.png")
+	add("22222222-2222-2222-2222-222222222222", owner, "shared.png")
+	add("33333333-3333-3333-3333-333333333333", other, "shared.png")
+	add("44444444-4444-4444-4444-444444444444", owner, "edited.png")
+	add("55555555-5555-5555-5555-555555555555", owner, "deleted.png")
+
+	send := func(method, id, body string) int {
+		t.Helper()
+		app := fiber.New()
+		app.Put("/services/:id", func(c *fiber.Ctx) error {
+			c.Locals("user_id", owner)
+			return handler.UpdateService(c)
+		})
+		app.Delete("/services/:id", func(c *fiber.Ctx) error {
+			c.Locals("user_id", owner)
+			return handler.DeleteService(c)
+		})
+		req := httptest.NewRequest(method, "/services/"+id, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := app.Test(req, -1)
+		if err != nil {
+			t.Fatalf("Failed to execute request: %v", err)
+		}
+		return resp.StatusCode
+	}
+	exists := func(file string) bool {
+		_, err := os.Stat(filepath.Join(UploadDir, file))
+		return err == nil
+	}
+	const toEmoji = `{"icon_type":"emoji","icon":"🔥"}`
+
+	if status := send(http.MethodPut, "44444444-4444-4444-4444-444444444444", `{"icon_type":"emoji","icon":"🔥","card_size":"9x9"}`); status != http.StatusBadRequest {
+		t.Fatalf("an invalid card_size got %d", status)
+	}
+	if !exists("edited.png") {
+		t.Error("an icon change that was not saved removed the file")
+	}
+
+	// Another user's service still uses shared.png after both of the owner's let go
+	if status := send(http.MethodPut, "11111111-1111-1111-1111-111111111111", toEmoji); status != http.StatusOK {
+		t.Fatalf("icon change got %d", status)
+	}
+	if status := send(http.MethodDelete, "22222222-2222-2222-2222-222222222222", ""); status != http.StatusOK {
+		t.Fatalf("delete got %d", status)
+	}
+	if !exists("shared.png") {
+		t.Error("a file another service uses was removed")
+	}
+
+	if status := send(http.MethodPut, "44444444-4444-4444-4444-444444444444", toEmoji); status != http.StatusOK {
+		t.Fatalf("icon change got %d", status)
+	}
+	if status := send(http.MethodDelete, "55555555-5555-5555-5555-555555555555", ""); status != http.StatusOK {
+		t.Fatalf("delete got %d", status)
+	}
+	if exists("edited.png") || exists("deleted.png") {
+		t.Errorf("files no service uses were kept: edited.png %v, deleted.png %v", exists("edited.png"), exists("deleted.png"))
+	}
+}
+
 func TestServiceHandler_UpdateService(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
@@ -616,6 +753,17 @@ func TestServiceHandler_UpdateService(t *testing.T) {
 			},
 			expectedStatus: http.StatusOK,
 			expectError:    false,
+		},
+		{
+			name:      "Update to a javascript URL",
+			userID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
+			serviceID: "11111111-1111-1111-1111-111111111111",
+			requestBody: models.ServiceUpdateRequest{
+				Name: "Updated Service",
+				URL:  "javascript://example.com/%0aalert(1)",
+			},
+			expectedStatus: http.StatusBadRequest,
+			expectError:    true,
 		},
 		{
 			name:      "Attempt to update another user's service",
@@ -901,6 +1049,73 @@ func TestServiceHandler_UpdateService_PartialBody(t *testing.T) {
 			t.Errorf("name %q, description %q", svc.Name, svc.Description)
 		}
 	})
+
+	// Writing back what was read would undo an edit saved meanwhile
+	t.Run("a resize or a group move writes only its own column", func(t *testing.T) {
+		if _, err := db.Exec(`CREATE TRIGGER keep_edits BEFORE UPDATE OF name, url, icon, icon_type, icon_image_path, description, integration_id, monitoring_enabled ON services
+			BEGIN SELECT RAISE(ABORT, 'an edit was overwritten'); END`); err != nil {
+			t.Fatalf("Failed to create trigger: %v", err)
+		}
+		for _, body := range []string{`{"card_size":"1x1"}`, `{"group_id":"` + groupID + `"}`} {
+			if status := put(t, body); status != http.StatusOK {
+				t.Errorf("%s: expected 200, got %d", body, status)
+			}
+		}
+		if svc := stored(t); svc.CardSize != models.CardSize1x1 || svc.GroupID == nil || *svc.GroupID != groupID {
+			t.Errorf("card_size %q, group_id %v", svc.CardSize, svc.GroupID)
+		}
+	})
+}
+
+// icon_type and icon_image_path are checked as a pair: an edit of one saved
+// after another request changed the other must not split them
+func TestServiceHandler_UpdateService_IconPairStaysValid(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	ctx := context.Background()
+	serviceRepo := repository.NewServiceRepository(db)
+	handler := NewServiceHandler(serviceRepo, nil, nil, nil)
+
+	userID := "cccccccc-cccc-cccc-cccc-ccccccccccc1"
+	serviceID := "11111111-1111-1111-1111-111111111111"
+	createServiceDirectly(t, db, &models.Service{
+		ID: serviceID, UserID: userID, Name: "Service", URL: "https://example.com",
+		Icon: "🔗", IconType: models.IconTypeImageUpload, IconImagePath: "a.png",
+		Status: models.StatusUnknown, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	})
+	read, err := serviceRepo.GetByID(ctx, serviceID)
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
+
+	// One tab switches to an image URL, another that read the service before
+	// uploads a new image
+	toURL := *read
+	toURL.IconType, toURL.IconImagePath = models.IconTypeImageURL, "https://example.com/y.png"
+	if err := serviceRepo.Update(ctx, read, &toURL); err != nil {
+		t.Fatalf("Failed to update service: %v", err)
+	}
+	upload := *read
+	upload.IconImagePath = "c.png"
+	if err := serviceRepo.Update(ctx, read, &upload); err != nil {
+		t.Fatalf("Failed to update service: %v", err)
+	}
+
+	app := fiber.New()
+	app.Put("/services/:id", func(c *fiber.Ctx) error {
+		c.Locals("user_id", userID)
+		return handler.UpdateService(c)
+	})
+	req := httptest.NewRequest(http.MethodPut, "/services/"+serviceID, strings.NewReader(`{"card_size":"1x1"}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req, -1)
+	if err != nil {
+		t.Fatalf("Failed to execute request: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		stored, _ := serviceRepo.GetByID(ctx, serviceID)
+		t.Fatalf("a resize got %d with icon %q %q", resp.StatusCode, stored.IconType, stored.IconImagePath)
+	}
 }
 
 func TestServiceHandler_UpdateService_NoAuth(t *testing.T) {
