@@ -19,8 +19,12 @@ const nextConfig: NextConfig = {
       { source: '/sw-routing.js', headers: workerHeaders },
     ]
   },
-  // Don't let `next dev` generate AGENTS.md / CLAUDE.md in the repo
+  // Don't let `next dev` generate AGENTS.md / CLAUDE.md in the repo: no agent
+  // rules, and no upgrade reminders, which write their own block on every
+  // start since 16.5. This also turns off the security advisory reminders of
+  // `next dev` and `next build`; dependabot covers those.
   agentRules: false,
+  experimental: { agentUpgrade: false },
   images: {
     // Allow external images from any domain for user-provided icon URLs
     remotePatterns: [
