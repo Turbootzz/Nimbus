@@ -8,6 +8,8 @@ import (
 	"github.com/nimbus/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/services"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -572,6 +575,94 @@ func TestServiceHandler_DeleteService(t *testing.T) {
 				t.Errorf("Expected status %d, got %d", tt.expectedStatus, resp.StatusCode)
 			}
 		})
+	}
+}
+
+// Services of any user can point at the same uploaded file: deleting or
+// re-iconing one removes it only once that is saved and no service uses it
+func TestServiceHandler_RemovesIconFileOnlyWhenUnused(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	cleanUploadDir(t)
+	serviceRepo := repository.NewServiceRepository(db)
+	handler := NewServiceHandler(serviceRepo, nil, nil, nil)
+	handler.SetIcons(services.NewDashboardTransferService(services.DashboardTransferDeps{
+		Dashboard: repository.NewDashboardRepository(db),
+		Images:    NewUploadStore(nil),
+	}))
+
+	const owner, other = "cccccccc-cccc-cccc-cccc-ccccccccccc1", "cccccccc-cccc-cccc-cccc-ccccccccccc2"
+	if err := os.MkdirAll(UploadDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	add := func(id, userID, file string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(UploadDir, file), validPNG, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		createServiceDirectly(t, db, &models.Service{
+			ID: id, UserID: userID, Name: "Service", URL: "https://example.com", Icon: "🔗",
+			IconType: models.IconTypeImageUpload, IconImagePath: file, Status: models.StatusUnknown,
+			CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		})
+	}
+	add("11111111-1111-1111-1111-111111111111", owner, "shared.png")
+	add("22222222-2222-2222-2222-222222222222", owner, "shared.png")
+	add("33333333-3333-3333-3333-333333333333", other, "shared.png")
+	add("44444444-4444-4444-4444-444444444444", owner, "edited.png")
+	add("55555555-5555-5555-5555-555555555555", owner, "deleted.png")
+
+	send := func(method, id, body string) int {
+		t.Helper()
+		app := fiber.New()
+		app.Put("/services/:id", func(c *fiber.Ctx) error {
+			c.Locals("user_id", owner)
+			return handler.UpdateService(c)
+		})
+		app.Delete("/services/:id", func(c *fiber.Ctx) error {
+			c.Locals("user_id", owner)
+			return handler.DeleteService(c)
+		})
+		req := httptest.NewRequest(method, "/services/"+id, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := app.Test(req, -1)
+		if err != nil {
+			t.Fatalf("Failed to execute request: %v", err)
+		}
+		return resp.StatusCode
+	}
+	exists := func(file string) bool {
+		_, err := os.Stat(filepath.Join(UploadDir, file))
+		return err == nil
+	}
+	const toEmoji = `{"icon_type":"emoji","icon":"🔥"}`
+
+	if status := send(http.MethodPut, "44444444-4444-4444-4444-444444444444", `{"icon_type":"emoji","icon":"🔥","card_size":"9x9"}`); status != http.StatusBadRequest {
+		t.Fatalf("an invalid card_size got %d", status)
+	}
+	if !exists("edited.png") {
+		t.Error("an icon change that was not saved removed the file")
+	}
+
+	// Another user's service still uses shared.png after both of the owner's let go
+	if status := send(http.MethodPut, "11111111-1111-1111-1111-111111111111", toEmoji); status != http.StatusOK {
+		t.Fatalf("icon change got %d", status)
+	}
+	if status := send(http.MethodDelete, "22222222-2222-2222-2222-222222222222", ""); status != http.StatusOK {
+		t.Fatalf("delete got %d", status)
+	}
+	if !exists("shared.png") {
+		t.Error("a file another service uses was removed")
+	}
+
+	if status := send(http.MethodPut, "44444444-4444-4444-4444-444444444444", toEmoji); status != http.StatusOK {
+		t.Fatalf("icon change got %d", status)
+	}
+	if status := send(http.MethodDelete, "55555555-5555-5555-5555-555555555555", ""); status != http.StatusOK {
+		t.Fatalf("delete got %d", status)
+	}
+	if exists("edited.png") || exists("deleted.png") {
+		t.Errorf("files no service uses were kept: edited.png %v, deleted.png %v", exists("edited.png"), exists("deleted.png"))
 	}
 }
 
