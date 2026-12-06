@@ -976,6 +976,57 @@ func TestServiceHandler_UpdateService_PartialBody(t *testing.T) {
 	})
 }
 
+// icon_type and icon_image_path are checked as a pair: an edit of one saved
+// after another request changed the other must not split them
+func TestServiceHandler_UpdateService_IconPairStaysValid(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	ctx := context.Background()
+	serviceRepo := repository.NewServiceRepository(db)
+	handler := NewServiceHandler(serviceRepo, nil, nil, nil)
+
+	userID := "cccccccc-cccc-cccc-cccc-ccccccccccc1"
+	serviceID := "11111111-1111-1111-1111-111111111111"
+	createServiceDirectly(t, db, &models.Service{
+		ID: serviceID, UserID: userID, Name: "Service", URL: "https://example.com",
+		Icon: "🔗", IconType: models.IconTypeImageUpload, IconImagePath: "a.png",
+		Status: models.StatusUnknown, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	})
+	read, err := serviceRepo.GetByID(ctx, serviceID)
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
+
+	// One tab switches to an image URL, another that read the service before
+	// uploads a new image
+	toURL := *read
+	toURL.IconType, toURL.IconImagePath = models.IconTypeImageURL, "https://example.com/y.png"
+	if err := serviceRepo.Update(ctx, read, &toURL); err != nil {
+		t.Fatalf("Failed to update service: %v", err)
+	}
+	upload := *read
+	upload.IconImagePath = "c.png"
+	if err := serviceRepo.Update(ctx, read, &upload); err != nil {
+		t.Fatalf("Failed to update service: %v", err)
+	}
+
+	app := fiber.New()
+	app.Put("/services/:id", func(c *fiber.Ctx) error {
+		c.Locals("user_id", userID)
+		return handler.UpdateService(c)
+	})
+	req := httptest.NewRequest(http.MethodPut, "/services/"+serviceID, strings.NewReader(`{"card_size":"1x1"}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req, -1)
+	if err != nil {
+		t.Fatalf("Failed to execute request: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		stored, _ := serviceRepo.GetByID(ctx, serviceID)
+		t.Fatalf("a resize got %d with icon %q %q", resp.StatusCode, stored.IconType, stored.IconImagePath)
+	}
+}
+
 func TestServiceHandler_UpdateService_NoAuth(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
