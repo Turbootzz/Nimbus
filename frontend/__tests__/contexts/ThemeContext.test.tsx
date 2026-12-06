@@ -552,6 +552,25 @@ describe('ThemeContext', () => {
       expect(root.hasAttribute('data-wallpaper-even')).toBe(false)
     })
 
+    it('does not drop the cached card tone on a reload', async () => {
+      const cached = { theme_mode: 'light', theme_background: 'https://example.com/bg.jpg' }
+      localStorage.setItem('theme', cached.theme_mode)
+      localStorage.setItem('background', cached.theme_background)
+      localStorage.setItem('glass', JSON.stringify({ cardOpacity: 45 }))
+      vi.mocked(api.getPreferences).mockResolvedValueOnce({
+        data: { ...cached, card_opacity: 45 },
+      } as Awaited<ReturnType<typeof api.getPreferences>>)
+      const root = document.documentElement
+      root.setAttribute('data-wallpaper-tone', 'dark')
+      root.setAttribute('data-tone-cards', '')
+      const toggle = vi.spyOn(root, 'toggleAttribute')
+
+      const { result } = renderHook(() => useTheme(), { wrapper })
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      expect(toggle).not.toHaveBeenCalledWith('data-tone-cards', false)
+      expect(root.hasAttribute('data-tone-cards')).toBe(true)
+    })
+
     it('keeps see-through cards readable by raising the dim', async () => {
       const { result } = renderHook(() => useTheme(), { wrapper })
       await waitFor(() => expect(result.current.loading).toBe(false))
