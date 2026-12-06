@@ -500,6 +500,10 @@ func main() {
 		Writer:       serviceRepo, // personal fork: add_service and move_service
 		Users:        userRepo,
 		Tokens:       apiTokenRepo,
+		// Personal fork: the tools that organize the dashboard make their
+		// requests to this same API, as the token that calls them
+		API:         mcpserver.AppAPI(app),
+		AllowDelete: mcpserver.DeleteAllowed(),
 	}))
 
 	// Start health check monitor
