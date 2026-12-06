@@ -16,6 +16,7 @@ Add integrations under **Settings, Integrations**, then pick one under **Live nu
 | Proxmox VE | VMs running/total, LXC running/total, CPU %, memory % | API token | Enter the token as `user@pve!tokenid=secret`. The `PVEAuditor` role is enough. Turn off TLS verification for a self-signed certificate. Fill in **Node** to count one node instead of the whole cluster. |
 | qBittorrent | downloading, download speed, seeding, upload speed | username and password, or none | |
 | Radarr | wanted, queued, movies | API key | Settings, General. Also feeds the calendar widget (releases). |
+| SiteWatcher | sites available, unavailable, 24 hour uptime | none | Reads a public status page, see [SiteWatcher](#sitewatcher). The two counts leave out paused sites and sites without recent data. |
 | Sonarr | wanted, queued, series | API key | Settings, General. Also feeds the calendar widget (episodes). |
 | Uptime Kuma | monitors up, down, and the share that is up or the 24 hour uptime | API key, or none | Reads `/metrics` or a public status page, see [Uptime Kuma](#uptime-kuma). Pending and maintenance monitors are not counted. |
 
@@ -41,6 +42,15 @@ Uptime Kuma has no official REST API. Nimbus can read it in two ways:
 | Tile | Up, Down, Up share (% of the counted monitors that is up now) | Up, Down, Uptime 24h (average uptime of those monitors over the last 24 hours) |
 
 Status page mode needs no key and Nimbus sends none. Uptime Kuma caches these endpoints, so a change can take a minute (up to five for the monitor list) to show.
+
+### SiteWatcher
+
+Enter the address of a public [SiteWatcher](https://github.com/NikKurkov/sitewatcher) status page as the URL, for example `https://sitewatcher.lan/homelab`. Its `/data` link works too, without the `?days=` part. Nimbus reads `GET <page>/data?days=1`, which is public, so it sends no credentials and only counts the sites on that page.
+
+- **Available** and **Unavailable** count the sites by their current state. Paused sites and sites without recent data are in neither.
+- **Uptime 24h** is the share of successful checks of every site on the page over the last 24 hours, paused ones included. It shows `-` while there are no results.
+
+Don't enter a private status page link (`/status/<token>`): the token in it is a password, and Nimbus keeps the URL like any other address, in plain text and in dashboard exports.
 
 ### Home Assistant extra entities
 
