@@ -10,6 +10,7 @@ import type {
   ViewMode,
   Widget,
 } from '@/types'
+import { servicesComeFirst } from '@/lib/tile-styles'
 
 /**
  * Unique key for a tile across services and widgets, used as the dnd-kit id
@@ -136,7 +137,7 @@ export function tileStyleOf(tile: Tile, groups: Group[]): TileStyle {
 export function sortableOrder(tiles: Tile[], viewMode: ViewMode, tileStyle?: TileStyle): Tile[] {
   const services = tiles.filter((tile) => tile.kind === 'service')
   if (viewMode === 'list') return services
-  if (tileStyle !== 'chips') return tiles
+  if (!servicesComeFirst(tileStyle)) return tiles
   return [...services, ...tiles.filter((tile) => tile.kind === 'widget')]
 }
 

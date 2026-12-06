@@ -532,6 +532,54 @@
           "chips": {
             "label": "Chips",
             "description": "Je eine Zeile, für viele Schnelllinks"
+          },
+          "compact": {
+            "label": "Kompakt",
+            "description": "Halbhohe Kacheln mit Symbol, Name und einer Zeile"
+          },
+          "list": {
+            "label": "Liste",
+            "description": "Eine Zeile pro Dienst, mit der Beschreibung daneben"
+          },
+          "detail": {
+            "label": "Detail",
+            "description": "Die ganze Beschreibung, die Tags und die Adresse"
+          },
+          "banner": {
+            "label": "Banner",
+            "description": "Eine Zeile über die volle Breite für die wichtigsten"
+          },
+          "featured": {
+            "label": "Hervorgehoben",
+            "description": "Der erste groß, die übrigen klein daneben"
+          },
+          "actions": {
+            "label": "Mit Aktionen",
+            "description": "Schaltflächen zum Öffnen, Adresse kopieren, Prüfen und Pausieren"
+          },
+          "icons": {
+            "label": "Symbole",
+            "description": "Ein Starter: das Symbol mit dem Namen darunter"
+          },
+          "dock": {
+            "label": "Dock",
+            "description": "Nur Symbole in einer Leiste; der Name erscheint beim Überfahren"
+          },
+          "pill": {
+            "label": "Pillen",
+            "description": "Nur der Name, auf der Farbe der Gruppe"
+          },
+          "status": {
+            "label": "Statuswand",
+            "description": "Statuspunkt und Name, so viele wie passen"
+          },
+          "monitor": {
+            "label": "Monitor",
+            "description": "Die letzten 24 Stunden jedes Dienstes und seine Latenz"
+          },
+          "table": {
+            "label": "Tabelle",
+            "description": "Name, Adresse, Tags und Status in sortierbaren Spalten"
           }
         },
         "monitoring": "Überwachung aktivieren",
@@ -1582,6 +1630,26 @@
       "entering": "Wird geöffnet…",
       "hint": "Nur lesen, ohne Passwort, weil du im Heimnetz bist.",
       "failed": "Der Gastzugang hat nicht funktioniert."
+    },
+    "tiles": {
+      "width": "Breite von {name} ändern",
+      "noHistory": "Noch keine Prüfungen",
+      "uptime": "In den letzten 24 Stunden {percent} % online",
+      "table": {
+        "name": "Name",
+        "host": "Adresse",
+        "tags": "Tags",
+        "status": "Status"
+      },
+      "actions": {
+        "open": "Öffnen",
+        "copy": "Adresse kopieren",
+        "copied": "Kopiert",
+        "check": "Jetzt prüfen",
+        "pause": "1 Std. pausieren",
+        "resume": "Prüfungen fortsetzen",
+        "failed": "Das hat nicht funktioniert."
+      }
     }
   }
 }

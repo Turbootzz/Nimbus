@@ -496,7 +496,22 @@ export interface TileReorderRequest {
 
 // Group types
 // cards: full tiles; chips: one-line links for a quick-launch group
-export type TileStyle = 'cards' | 'chips'
+// Personal fork (docs/PERSONAL.md): more ways to draw the services of a group
+export type PersonalTileStyle =
+  | 'list'
+  | 'icons'
+  | 'compact'
+  | 'monitor'
+  | 'banner'
+  | 'dock'
+  | 'pill'
+  | 'status'
+  | 'detail'
+  | 'featured'
+  | 'table'
+  | 'actions'
+
+export type TileStyle = 'cards' | 'chips' | PersonalTileStyle
 
 export interface Group {
   id: string

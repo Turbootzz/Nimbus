@@ -62,3 +62,15 @@ func TestServiceRelease_Derive(t *testing.T) {
 		assert.Equal(t, tc.update, release.UpdateAvailable, "%s/%s", tc.latest, tc.seen)
 	}
 }
+
+func TestIsValidTileStyle(t *testing.T) {
+	for _, style := range []string{"cards", "chips", "list", "icons", "compact", "monitor", "banner", "dock", "pill", "status", "detail", "featured", "table", "actions"} {
+		assert.True(t, IsValidTileStyle(style), style)
+		// groups.tile_style is VARCHAR(10)
+		assert.LessOrEqual(t, len(style), 10, style)
+	}
+	for _, style := range []string{"", "Cards", "mosaic", "list "} {
+		assert.False(t, IsValidTileStyle(style), style)
+	}
+	assert.Len(t, PersonalTileStyles, 12)
+}

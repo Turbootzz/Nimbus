@@ -179,3 +179,38 @@ func TestPersonalPostgres_TagsParentsReleasesRaindrop(t *testing.T) {
 	_, err = links.Integrations(ctx)
 	require.NoError(t, err)
 }
+
+// Migration 900006 widens the check on groups.tile_style: every style the
+// models accept can be stored, and a name nobody knows still can't.
+func TestPersonalPostgres_TileStyles(t *testing.T) {
+	database, userID, _ := personalPostgres(t)
+
+	var boardID string
+	require.NoError(t, database.QueryRow(`SELECT id FROM boards WHERE user_id = $1`, userID).Scan(&boardID))
+	insert := func(style string) error {
+		_, err := database.Exec(`
+			INSERT INTO groups (user_id, board_id, name, color, position, is_default, monitoring_enabled, tile_style, created_at, updated_at)
+			VALUES ($1, $2, $3, '#0ea5e9', 0, FALSE, TRUE, $4, NOW(), NOW())`,
+			userID, boardID, "Estilo "+style, style)
+		return err
+	}
+
+	for _, style := range append([]string{models.TileStyleCards, models.TileStyleChips}, models.PersonalTileStyles...) {
+		assert.True(t, models.IsValidTileStyle(style), style)
+		assert.NoError(t, insert(style), style)
+	}
+	assert.False(t, models.IsValidTileStyle("mosaic"))
+	assert.Error(t, insert("mosaic"), "the check still refuses a style nobody knows")
+
+	// One check on the column, under upstream's name
+	var checks int
+	require.NoError(t, database.QueryRow(`
+		SELECT COUNT(*) FROM pg_constraint
+		WHERE conrelid = 'groups'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%tile_style%'`).Scan(&checks))
+	assert.Equal(t, 1, checks)
+	var name string
+	require.NoError(t, database.QueryRow(`
+		SELECT conname FROM pg_constraint
+		WHERE conrelid = 'groups'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%tile_style%'`).Scan(&name))
+	assert.Equal(t, "groups_tile_style_check", name)
+}

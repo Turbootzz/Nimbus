@@ -228,3 +228,13 @@ html[data-layout='pending'] [data-main-content] {
     grid-column: auto;
   }
 }
+
+/* Personal fork (docs/PERSONAL.md): the pill tile style paints with the color
+   of its group, which the element around the tiles carries as --group-color */
+.personal-pill {
+  background-color: color-mix(in srgb, var(--group-color, var(--color-primary)) 16%, transparent);
+  border-color: color-mix(in srgb, var(--group-color, var(--color-primary)) 45%, transparent);
+}
+.personal-pill:hover {
+  border-color: var(--group-color, var(--color-primary));
+}

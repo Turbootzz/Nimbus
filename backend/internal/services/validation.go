@@ -50,7 +50,7 @@ func NewGroupFromRequest(req *models.GroupCreateRequest) (*models.Group, error) 
 		tileStyle = models.TileStyleCards
 	}
 	if !models.IsValidTileStyle(tileStyle) {
-		return nil, invalid("Invalid tile style. Must be cards or chips")
+		return nil, invalid("Invalid tile style")
 	}
 
 	// Default monitoring to enabled

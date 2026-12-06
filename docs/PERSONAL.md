@@ -26,7 +26,7 @@ El flujo `.github/workflows/personal.yml` pasa las mismas comprobaciones que el 
 3. **Textos**: cada texto nuevo de la interfaz va en los cinco ficheros de `frontend/messages/`. Las pruebas exigen que todos tengan las mismas claves que `en.json`.
 4. **Nada nuevo en `backend/cmd/server/`**: el `.gitignore` del autor ignora `server`, y un fichero nuevo ahí no llega al repositorio.
 
-Ficheros del autor que esta versión modifica (donde puede haber conflictos al traer sus cambios): `backend/cmd/server/main.go`, `internal/services/health_check.go`, `internal/workers/health_monitor.go`, `internal/middleware/auth_middleware.go`, `internal/integrations/integration.go` y `registry.go`, `internal/mcpserver/server.go` y `tools.go`, los manejadores de sesión (`auth_handler.go`, `oauth_handler.go`) y, en el frontend, `ServiceCard`, `GroupSections`, `GroupForm`, `CommandPalette`, `UserMenu`, `widgets/registry.ts`, `lib/api.ts`, `lib/dashboard-store.ts`, `types/index.ts` y las páginas de inicio de sesión, detalle de servicio e integraciones.
+Ficheros del autor que esta versión modifica (donde puede haber conflictos al traer sus cambios): `backend/cmd/server/main.go`, `internal/services/health_check.go`, `internal/workers/health_monitor.go`, `internal/middleware/auth_middleware.go`, `internal/integrations/integration.go` y `registry.go`, `internal/mcpserver/server.go` y `tools.go`, `internal/models/group.go`, los manejadores de sesión (`auth_handler.go`, `oauth_handler.go`) y, en el frontend, `ServiceCard`, `ServicesGrid`, `ServiceIcon`, `DashboardView`, `GroupSections`, `GroupForm`, `CommandPalette`, `UserMenu`, `widgets/registry.ts`, `lib/api.ts`, `lib/tiles.ts`, `lib/dashboard-store.ts`, `types/index.ts`, `styles/globals.css` y las páginas de inicio de sesión, detalle de servicio e integraciones.
 
 ## Funciones propias
 
@@ -49,6 +49,7 @@ Todo el cableado está en `backend/internal/personal/personal.go`; `main.go` sol
 | 18 | Cambiar la RTX 3060 de VM | Integración «Proxmox VM switch» + widget «Botón de acción» |
 | 19 | Widget de acción (webhook, flujo de n8n) | Integración «Webhook action» + widget «Botón de acción» |
 | 20 | MCP con escritura | Herramientas `add_service` y `move_service` |
+| 21 | Doce estilos de mosaico más | Editar un grupo → «Estilo de mosaico» |
 
 ### 1. Sesión de «Recordarme»
 
@@ -137,6 +138,34 @@ Integración «Webhook action» (solo administradores): la URL completa del webh
 ### 20. MCP con escritura
 
 Dos herramientas más en `/mcp`, para tokens con el permiso `write:services`: `add_service` (nombre, URL y, si se quiere, grupo del tablero por defecto) y `move_service` (a otro grupo del mismo tablero). No hay herramienta para borrar.
+
+### 21. Estilos de mosaico
+
+Además de «Tarjetas» y «Chips», cada grupo (pestaña, sección o división) puede dibujar sus servicios de doce maneras más. Se elige al editar el grupo. Los widgets del grupo siguen siendo tarjetas, debajo de los servicios, igual que con los chips.
+
+| Estilo | Qué muestra | Para qué |
+|---|---|---|
+| Compacta | Media altura: icono, nombre y una línea. Ancho de una o dos columnas | Marcadores |
+| Lista | Una fila por servicio, con la descripción al lado | Divisiones largas |
+| Ficha | La descripción entera, las etiquetas y el dominio | Herramientas que hay que recordar para qué sirven |
+| Banner | Una fila a todo el ancho | Los pocos servicios que más importan |
+| Destacado | El primero en grande y el resto pequeños a su lado | Un servicio principal y varios secundarios |
+| Con acciones | Botones: abrir, copiar dirección, comprobar ahora y pausar 1 h | Servicios que se administran a diario |
+| Iconos | El icono con el nombre debajo | Lanzador |
+| Dock | Solo iconos en una barra; el nombre sale al pasar el ratón | Accesos rápidos |
+| Píldoras | Solo el nombre, sobre el color del grupo | Muchos enlaces conocidos |
+| Semáforo | Punto de estado y nombre, muy denso | Ver qué está caído |
+| Monitor | Las últimas 24 horas de cada servicio (una barra por hora) y su latencia | Servicios con comprobación |
+| Tabla | Nombre, dirección, etiquetas y estado, ordenable por columnas | Repasar listas largas |
+
+Detalles:
+
+- **Modo edición:** en todos los estilos cada servicio tiene su asa para arrastrar y su lápiz. El tamaño (1x1, 2x1, 2x2) solo existe en «Tarjetas»; «Compacta» conserva el ancho, con un botón 1x/2x.
+- **Con acciones:** «Comprobar ahora» y «Pausar 1 h» solo salen en servicios con comprobación y nunca en un tablero ajeno ni en modo quiosco.
+- **Monitor:** pide el historial de cada servicio al mostrarse (una petición por servicio, guardada un minuto). Pensado para grupos de servicios, no para cientos de marcadores.
+- **Tabla:** el orden por columnas es solo de pantalla; no cambia el orden del panel. En modo edición no se ordena.
+- **Vista de lista global:** el estilo del grupo manda sobre la vista «lista» de todo el panel, como ya hacían los chips.
+- La migración `900006` amplía la restricción de `groups.tile_style`. Volver a la imagen del autor con grupos en un estilo nuevo exige pasarlos antes a «Tarjetas» (la migración inversa lo hace).
 
 ### Rutas nuevas de la API
 

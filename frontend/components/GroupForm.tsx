@@ -7,6 +7,7 @@ import { Toggle } from '@/components/ui/Toggle'
 import { useModalLayer } from '@/hooks/useModalLayer'
 import type { Group, GroupCreateRequest, GroupUpdateRequest, TileStyle } from '@/types'
 import GroupParentField from '@/components/personal/GroupParentField'
+import { PERSONAL_TILE_STYLES } from '@/lib/tile-styles'
 
 interface GroupFormProps {
   group?: Group | null // If provided, edit mode; otherwise create mode
@@ -30,7 +31,8 @@ const colorNames = {
 } as const
 const presetColors = Object.keys(colorNames)
 
-const tileStyles: TileStyle[] = ['cards', 'chips']
+// Upstream's two, then the styles of the personal fork (docs/PERSONAL.md)
+const tileStyles: TileStyle[] = ['cards', 'chips', ...PERSONAL_TILE_STYLES]
 
 // Get initial custom color value
 const getInitialCustomColor = (groupColor: string | undefined) => {
@@ -235,7 +237,7 @@ export default function GroupForm({ group, onSubmit, onClose, isLoading = false 
             <legend className="text-text-primary mb-2 block text-sm font-medium">
               {t('tileStyle')}
             </legend>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto p-0.5 sm:grid-cols-3">
               {tileStyles.map((style) => (
                 <label
                   key={style}

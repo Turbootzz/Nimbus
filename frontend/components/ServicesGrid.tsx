@@ -14,11 +14,13 @@ import type {
 } from '@/types'
 import ServiceCard from '@/components/ServiceCard'
 import ServiceChip from '@/components/ServiceChip'
+import StyledTiles from '@/components/personal/StyledTiles'
 import SortableTile from '@/components/SortableTile'
 import ServicesList from '@/components/ServicesList'
 import WidgetCard from '@/components/widgets/WidgetCard'
 import { isServiceEffectivelyMonitored, type GroupMonitoringMap } from '@/lib/monitoring'
 import { tileKey } from '@/lib/tiles'
+import { isPersonalTileStyle } from '@/lib/tile-styles'
 import { snapshotKey, type SnapshotMap } from '@/hooks/useDashboardStream'
 
 // Grid classes for different card scales
@@ -91,7 +93,8 @@ export default function ServicesGrid({
     </p>
   )
 
-  if (viewMode === 'list' && tileStyle !== 'chips') {
+  // A style chosen for the group wins over the list view of the whole dashboard
+  if (viewMode === 'list' && tileStyle === 'cards') {
     return (
       <>
         <ServicesList
@@ -194,6 +197,29 @@ export default function ServicesGrid({
       {gridTiles.map(renderTile)}
     </div>
   )
+
+  // Personal fork (docs/PERSONAL.md): the other styles draw the services;
+  // like with chips, the widgets stay cards below them
+  if (isPersonalTileStyle(tileStyle)) {
+    return (
+      <>
+        <StyledTiles
+          tileStyle={tileStyle}
+          services={services}
+          openInNewTab={openInNewTab}
+          isEditMode={isEditMode}
+          enableCardResizing={enableCardResizing}
+          groupMonitoringMap={groupMonitoringMap}
+          onEditService={onEditService}
+          onSizeChange={onSizeChange}
+        />
+        {viewMode === 'grid' && widgetTiles.length > 0 && (
+          <div className={services.length > 0 ? 'mt-3' : ''}>{renderGrid(widgetTiles)}</div>
+        )}
+        {widgetNote}
+      </>
+    )
+  }
 
   if (tileStyle === 'chips') {
     return (
