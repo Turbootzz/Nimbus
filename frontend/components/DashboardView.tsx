@@ -572,6 +572,8 @@ export default function DashboardView({ board }: DashboardViewProps) {
   const tileSaves = useRef(Promise.resolve())
   const queuedSaves = useRef(0)
   const saveFailed = useRef(false)
+  // Set while the server's order loads after a failed save
+  const refetching = useRef(false)
   const tilesRef = useRef(tiles)
   useEffect(() => {
     tilesRef.current = tiles
@@ -588,6 +590,9 @@ export default function DashboardView({ board }: DashboardViewProps) {
   // any, and every position if the order changed, so services and widgets
   // never share one
   const saveTileMove = (key: string, order: Tile[], group?: Group) => {
+    // The server's order, loading after a failed save, would replace a
+    // move made now: none is taken until it is in
+    if (refetching.current) return
     let before = tiles
     const moved = order.find((tile) => tileKey(tile) === key)
     const reordered = order.some((tile, i) => tileKey(tile) !== tileKey(tiles[i]))
@@ -613,7 +618,9 @@ export default function DashboardView({ board }: DashboardViewProps) {
       // once no move waits, show what it has
       if (--queuedSaves.current === 0 && saveFailed.current) {
         saveFailed.current = false
+        refetching.current = true
         await fetchData(true)
+        refetching.current = false
       }
     })
   }

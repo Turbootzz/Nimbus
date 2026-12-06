@@ -448,6 +448,78 @@ describe('DashboardView', () => {
     expect(screen.queryByText('Loading dashboard...')).not.toBeInTheDocument()
   })
 
+  // The tiles in the order they are shown
+  const shown = () => screen.getAllByRole('listitem').map((item) => item.firstChild?.textContent)
+  const drop = (active: string, over: string) =>
+    act(async () => dnd.onDragEnd?.({ active: { id: active }, over: { id: over } } as never))
+
+  it("shows the server's tiles after a group move that failed behind another save", async () => {
+    theme.enableServiceGrouping = true
+    const group = (id: string, name: string, isDefault: boolean) =>
+      ({ id, name, board_id: 'b-home', is_default: isDefault, tile_style: 'cards' }) as Group
+    vi.mocked(api.getGroups).mockResolvedValue({
+      data: [group('g1', 'Services', true), group('g2', 'Media', false)],
+    })
+    const s2 = { ...service, id: 's2', position: 1 }
+    vi.mocked(api.getServices)
+      .mockResolvedValueOnce({ data: [service, s2] })
+      // The reorder reached the server, the group move did not
+      .mockResolvedValueOnce({
+        data: [
+          { ...s2, position: 0 },
+          { ...service, position: 1 },
+        ],
+      })
+    let saveOrder!: (response: { data: undefined }) => void
+    vi.mocked(api.reorderTiles).mockReturnValueOnce(new Promise((resolve) => (saveOrder = resolve)))
+    vi.mocked(api.updateService).mockResolvedValue({ error: { message: 'Server error' } })
+    try {
+      render(<DashboardView />)
+      fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }))
+      await waitFor(() => expect(shown()).toEqual(['s1', 's2']))
+      await drop('service:s1', 'service:s2')
+      expect(shown()).toEqual(['s2', 's1'])
+      // Queued behind the reorder, which is still out
+      await drop('service:s2', 'group-g2')
+      expect(shown()).toEqual(['s1'])
+      expect(api.updateService).not.toHaveBeenCalled()
+
+      await act(async () => saveOrder({ data: undefined }))
+      await waitFor(() => expect(api.getServices).toHaveBeenCalledTimes(2))
+      expect(api.updateService).toHaveBeenCalledWith('s2', { group_id: 'g2' })
+      await waitFor(() => expect(shown()).toEqual(['s2', 's1']))
+      expect(api.reorderTiles).toHaveBeenCalledTimes(1)
+    } finally {
+      theme.enableServiceGrouping = false
+    }
+  })
+
+  it('takes no move while the order is reloaded after a failed save', async () => {
+    const s2 = { ...service, id: 's2', position: 1 }
+    let reload!: (response: { data: Service[] }) => void
+    vi.mocked(api.getServices)
+      .mockResolvedValueOnce({ data: [service, s2] })
+      .mockReturnValueOnce(new Promise((resolve) => (reload = resolve)))
+    vi.mocked(api.reorderTiles).mockResolvedValueOnce({ error: { message: 'Server error' } })
+    render(<DashboardView />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }))
+    await drop('service:s1', 'service:s2')
+    await waitFor(() => expect(api.getServices).toHaveBeenCalledTimes(2))
+
+    // Made while the reload is out: its order would replace this move
+    await drop('service:s1', 'service:s2')
+    expect(shown()).toEqual(['s1', 's2'])
+    await act(async () => reload({ data: [service, s2] }))
+    expect(shown()).toEqual(['s1', 's2'])
+    expect(api.reorderTiles).toHaveBeenCalledTimes(1)
+
+    // Once it is in, tiles move again
+    vi.mocked(api.reorderTiles).mockResolvedValueOnce({ data: undefined })
+    await drop('service:s1', 'service:s2')
+    expect(shown()).toEqual(['s2', 's1'])
+    await waitFor(() => expect(api.reorderTiles).toHaveBeenCalledTimes(2))
+  })
+
   it('undoes only the size of a resize that failed after an edit was saved', async () => {
     let failResize!: (response: { error: { message: string } }) => void
     vi.mocked(api.updateService)
