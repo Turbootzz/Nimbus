@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom'
 import { DndContext } from '@dnd-kit/core'
 import { SortableContext } from '@dnd-kit/sortable'
-import StyledTiles, { sortServices } from '@/components/personal/StyledTiles'
+import StyledTiles, { StyledTile, sortServices } from '@/components/personal/StyledTiles'
 import ServicesGrid from '@/components/ServicesGrid'
 import { api } from '@/lib/api'
 import { setBoardOnScreen, setBoardReadOnly } from '@/lib/dashboard-store'
@@ -227,6 +227,30 @@ describe('tile styles: the width they are given', () => {
       expect(container.querySelector('.grid')!.className, style).toMatch(/@\w+:grid-cols-\d/)
       unmount()
     }
+  })
+})
+
+describe('tile styles: one tile on its own', () => {
+  // For a section of a free layout that gives each tile a cell
+  it.each([
+    'list',
+    'icons',
+    'compact',
+    'monitor',
+    'banner',
+    'pill',
+    'status',
+    'detail',
+    'actions',
+  ] as const)('%s: the tile of one service, as it is looked at', (style) => {
+    render(<StyledTile tileStyle={style} service={services[0]} openInNewTab />)
+    const link = screen
+      .getAllByRole('link')
+      .find((l) => l.getAttribute('href') === services[0].url && l.textContent !== 'Open')!
+    expect(link).toHaveTextContent(services[0].name)
+    expect(link).toHaveAttribute('target', '_blank')
+    // No handle and no pencil of its own: the layout has its own over it
+    expect(screen.queryByLabelText(`Move ${services[0].name}`)).toBeNull()
   })
 })
 

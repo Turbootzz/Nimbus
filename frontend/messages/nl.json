@@ -1697,7 +1697,9 @@
         "full": "Alles",
         "edge": "Trek om de breedte van {name} te wijzigen",
         "edit": "Sectie {name} bewerken",
-        "empty": "Zet hier een kaart neer"
+        "empty": "Zet hier een kaart neer",
+        "flow": "Vloeiend",
+        "flowHint": "De tegels schikken zichzelf, zoals hun stijl dat doet. Klik om elke tegel een cel te geven: eerst geordend, dan vrij"
       },
       "tile": {
         "label": "{name}, {size}",
@@ -1732,7 +1734,8 @@
         "pin": "Hier vastzetten",
         "unpin": "Losmaken",
         "pinHint": "De andere kaarten gaan eromheen in plaats van hem weg te duwen",
-        "delete": "Verwijderen"
+        "delete": "Verwijderen",
+        "cols": "{count} kol."
       }
     },
     "organizer": {

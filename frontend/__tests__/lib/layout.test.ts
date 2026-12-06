@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CELL_STYLES,
   MAX_ROWS,
   addNote,
   applyTemplate,
   compactSection,
   dropTile,
+  isCellStyle,
   moveSection,
   newLayout,
   nextWidth,
@@ -21,12 +23,15 @@ import {
   setCols,
   setNoteText,
   setRow,
+  setSectionCells,
   setSectionMode,
   setSectionWidth,
   setWidgetSections,
   shareLabel,
   sizeOfCard,
   sizeVariant,
+  styleCell,
+  styleRow,
   togglePin,
   withTileIn,
   type TabContent,
@@ -471,5 +476,50 @@ describe('many random changes', () => {
       }
       expectSound(layout, tab)
     }
+  })
+})
+
+describe('sections with a style of their own', () => {
+  it('knows which styles have tiles that stand on their own', () => {
+    expect(CELL_STYLES).toContain('chips')
+    expect(CELL_STYLES).toContain('detail')
+    expect(isCellStyle('detail')).toBe(true)
+    for (const style of ['cards', 'table', 'dock', 'featured', undefined]) {
+      expect(isCellStyle(style), String(style)).toBe(false)
+    }
+  })
+
+  it('gives a tile of a style the same width whatever the columns of the page', () => {
+    expect(styleCell('chips', 6)).toEqual({ w: 1, h: 1 })
+    expect(styleCell('chips', 12)).toEqual({ w: 2, h: 1 })
+    expect(styleCell('detail', 6)).toEqual({ w: 2, h: 1 })
+    expect(styleCell('detail', 8)).toEqual({ w: 3, h: 1 })
+    expect(styleCell('banner', 12)).toEqual({ w: 12, h: 1 })
+    // Low rows for what is low, taller for what holds more
+    expect(styleRow('chips')).toBeLessThan(styleRow('detail'))
+    for (const style of CELL_STYLES) expect(styleRow(style)).toBeGreaterThan(20)
+  })
+
+  it('keeps the choice of cells through reading and reconciling', () => {
+    const start = newLayout(content)
+    const id = content[0].id
+    const withCells = setSectionCells(start, content, id, true)
+    expect(withCells.sections[id].cells).toBe(true)
+    expect(withCells.sections[id].mode).toBe('auto')
+    expect(setSectionCells(withCells, content, id, true)).toBe(withCells)
+    expect(parseLayout(JSON.parse(JSON.stringify(withCells)))!.sections[id].cells).toBe(true)
+    expect(reconcile(withCells, content).sections[id].cells).toBe(true)
+    // Free, and back to the style: the flag goes, and nothing is left of it
+    const free = setSectionCells(withCells, content, id, true, 'free')
+    expect(free.sections[id]).toMatchObject({ cells: true, mode: 'free' })
+    const back = setSectionCells(free, content, id, false)
+    expect('cells' in back.sections[id]).toBe(false)
+    expect(back.sections[id].mode).toBe('auto')
+    expect(parseLayout(JSON.parse(JSON.stringify(back)))!.sections[id].cells).toBeUndefined()
+    // Anything but true is not a choice
+    const odd = JSON.parse(JSON.stringify(withCells))
+    odd.sections[id].cells = 'yes'
+    expect(parseLayout(odd)!.sections[id].cells).toBeUndefined()
+    expect(setSectionCells(start, content, 'nope', true)).toBe(start)
   })
 })

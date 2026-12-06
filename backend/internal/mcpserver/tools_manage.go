@@ -243,7 +243,7 @@ type deleteGroupInput struct {
 
 const layoutFormat = `v: always 1. cols: columns of the page, 6, 8 or 12. row: height of a row, compact, normal or tall. ` +
 	`order: section IDs in the order they are placed on the page. ` +
-	`sections: by section ID, {width: columns of the page it takes (2 to cols), mode: "auto" (its tiles pack themselves, without gaps) or "free" (each tile stays in its cell), collapsed: true when folded}. ` +
+	`sections: by section ID, {width: columns of the page it takes (2 to cols), mode: "auto" (its tiles pack themselves, without gaps) or "free" (each tile stays in its cell), collapsed: true when folded, cells: true gives the tiles of a group whose tile style is not cards a cell each (chips, list, icons, compact, monitor, banner, pill, status, detail and actions; without it that style arranges them itself and they have no cells)}. ` +
 	`tiles: by tile key (service:<id>, widget:<id> or note:<id>), {x, y: the cell, counted from 0 inside its section; w, h: columns and rows it takes, h up to 12; pin: true keeps other tiles from pushing it}. ` +
 	`notes: [{id, section, text}], cards of text that exist only in the layout. ` +
 	`widgetSections: true gives every widget of the tab a section of its own, whose ID is its tile key. ` +

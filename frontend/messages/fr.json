@@ -1697,7 +1697,9 @@
         "full": "Tout",
         "edge": "Tirez pour changer la largeur de {name}",
         "edit": "Modifier la section {name}",
-        "empty": "Déposez une carte ici"
+        "empty": "Déposez une carte ici",
+        "flow": "Fluide",
+        "flowHint": "Les tuiles se placent seules, comme le fait leur style. Cliquez pour donner une cellule à chacune : d’abord en ordre, puis libres"
       },
       "tile": {
         "label": "{name}, {size}",
@@ -1732,7 +1734,8 @@
         "pin": "Épingler ici",
         "unpin": "Libérer",
         "pinHint": "Les autres cartes la contournent au lieu de la pousser",
-        "delete": "Supprimer"
+        "delete": "Supprimer",
+        "cols": "{count} col."
       }
     },
     "organizer": {
