@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
@@ -16,14 +17,18 @@ import {
   ArrowUturnLeftIcon,
   ArrowUturnRightIcon,
   Bars3Icon,
+  ArrowsPointingOutIcon,
   ChevronDownIcon,
+  EllipsisHorizontalIcon,
   LockClosedIcon,
+  LockOpenIcon,
   PencilIcon,
   TrashIcon,
 } from '@heroicons/react/24/solid'
 import type { CardScale, CardSize, Group, Tile, TileStyle } from '@/types'
 import { tileGroupId, tileKey } from '@/lib/tiles'
 import { groupColor } from '@/lib/tile-styles'
+import TileMenu, { tileMenuItem, type TileMenuDestinations } from '@/components/personal/TileMenu'
 import {
   LAYOUT_COLS,
   MAX_NOTE_TEXT,
@@ -92,8 +97,14 @@ interface LayoutBoardProps {
   // The tiles of a section whose style is not cards: it keeps its own arrangement
   renderGrid: (tiles: Tile[], tileStyle?: TileStyle) => ReactNode
   onChange: (layout: TabLayout) => void
-  // A tile was dropped on another section: it joins that group
+  // A tile was sent to another group: dropped on a section of the tab or on
+  // a tab of the bar, or sent from its menu
   onMoveTile: (tile: Tile, groupId: string) => void
+  // The groups outside the tab a tile can be sent to, tab by tab
+  destinations?: TileMenuDestinations[]
+  // A tile of a section with a style of its own is being dragged (by the
+  // dashboard, not by the board) over this section
+  dropOver?: string | null
   onEditTile?: (tile: Tile) => void
   onDeleteTile?: (tile: Tile) => void
   // Opens the form of the group of a section: name, color, tile style
@@ -114,10 +125,36 @@ export interface LayoutSlots {
   add: HTMLElement | null
 }
 
-// A step of the history: the layout, and the section each tile was in
+// A step of the history: the layout to go back (or forward) to, and the tile
+// that changed group with it
 interface Step {
   layout: TabLayout
-  homes: Record<string, string>
+  move?: GroupMove
+}
+
+interface GroupMove {
+  key: string
+  from: string
+  to: string
+}
+
+// Where a dragged tile would land outside the cells: a section without
+// them, or a tab of the bar
+interface GroupDrop {
+  id: string
+  name: string
+}
+
+// The section of a free layout under a point of the screen, if any: for
+// what is dragged by the dashboard (tiles of sections with their own style)
+export function boardSectionAt(x: number, y: number): string | null {
+  if (typeof document === 'undefined' || !document.elementsFromPoint) return null
+  // What is dragged follows the pointer and is the first thing under it
+  for (const el of document.elementsFromPoint(x, y)) {
+    const section = el.closest('[data-layout-section]')
+    if (section) return section.getAttribute('data-layout-section')
+  }
+  return null
 }
 
 interface Ghost {
@@ -184,6 +221,8 @@ export default function LayoutBoard({
   onAddSection,
   onRemove,
   slots,
+  destinations,
+  dropOver,
 }: LayoutBoardProps) {
   const t = useTranslations('personal.layout')
   const rootRef = useRef<HTMLDivElement>(null)
@@ -196,7 +235,17 @@ export default function LayoutBoard({
   // The layout while a corner or an edge is being pulled
   const [preview, setPreview] = useState<TabLayout | null>(null)
   const [history, setHistory] = useState<{ past: Step[]; future: Step[] }>({ past: [], future: [] })
-  const [drag, setDrag] = useState<{ key: string; ghost: Ghost | null } | null>(null)
+  const [drag, setDrag] = useState<{
+    key: string
+    ghost: Ghost | null
+    // Outside the cells: the group it would join, and where the pointer is
+    over?: GroupDrop
+    at?: { x: number; y: number }
+  } | null>(null)
+  const [menu, setMenu] = useState<{ key: string; at: { x: number; y: number } } | null>(null)
+  // Tiles sent to a group outside the tab: they are no longer among the
+  // tiles of the board, and undo has to bring them back
+  const [away, setAway] = useState<Record<string, Tile>>({})
   const [sectionDrag, setSectionDrag] = useState<{ id: string; over?: string } | null>(null)
   const [picker, setPicker] = useState<{ key: string; anchor: DOMRect } | null>(null)
   // Sections folded by someone who can't save the layout
@@ -265,40 +314,59 @@ export default function LayoutBoard({
   // Arranging needs the page grid: on a narrow screen edit mode only edits the tiles
   const arranging = editing && !narrow
 
-  const homes = () =>
-    Object.fromEntries(
-      tab.flatMap((section) => section.tiles.map((tile) => [tile.key, section.id]))
-    )
-
-  // Saves a change as one step of the history
-  const commit = (before: TabLayout, next: TabLayout, move?: { tile: Tile; section: string }) => {
-    if (next === before) return
-    const step = { layout: before, homes: homes() }
-    setHistory((h) => ({ past: [...h.past.slice(1 - HISTORY), step], future: [] }))
-    onChange(next)
-    if (move) onMoveTile(move.tile, move.section)
+  // Saves a change as one step of the history. `move`: the tile that changes
+  // group with it; a tile can change group and leave the layout as it is
+  // (to a section without cells, or to another tab).
+  const commit = (before: TabLayout, next: TabLayout, move?: GroupMove) => {
+    if (next === before && !move) return
+    setHistory((h) => ({
+      past: [...h.past.slice(1 - HISTORY), { layout: before, move }],
+      future: [],
+    }))
+    if (next !== before) onChange(next)
+    if (move) join(move.key, move.to)
   }
   const change = (next: TabLayout) => commit(board.layout, next)
 
-  // One step back or forward: the layout, and the tiles that changed section
+  // Puts a tile in a group, whether it is still on the board or was sent away
+  const join = (key: string, groupId: string) => {
+    const tile = byKey.get(key) ?? away[key]
+    if (!tile) return
+    setAway((now) => {
+      const next = { ...now }
+      if (groups.has(groupId)) delete next[key]
+      else next[key] = tile
+      return next
+    })
+    onMoveTile(tile, groupId)
+  }
+
+  // One step back or forward: the layout, and the tile that changed group
   const travel = (back: boolean) => {
     const steps = back ? history.past : history.future
     const target = steps[steps.length - 1]
     if (!target) return
-    const here = { layout: board.layout, homes: homes() }
+    const here = { layout: board.layout, move: target.move }
     setHistory((h) =>
       back
         ? { past: h.past.slice(0, -1), future: [...h.future, here] }
         : { past: [...h.past, here], future: h.future.slice(0, -1) }
     )
-    onChange(target.layout)
-    for (const [key, sectionId] of Object.entries(target.homes)) {
-      const tile = byKey.get(key)
-      if (tile && here.homes[key] && here.homes[key] !== sectionId && groups.has(sectionId)) {
-        onMoveTile(tile, sectionId)
-      }
-    }
+    if (target.layout !== board.layout) onChange(target.layout)
+    if (target.move) join(target.move.key, back ? target.move.from : target.move.to)
   }
+  // The tab of the bar a dragged tile would join is outside the board: it is
+  // marked where it is
+  const overId = drag?.over?.id
+  useEffect(() => {
+    if (!overId) return
+    const tabs = [...document.querySelectorAll('[data-group-id]')].filter(
+      (el) => el.getAttribute('data-group-id') === overId
+    )
+    tabs.forEach((el) => el.setAttribute('data-drop-over', ''))
+    return () => tabs.forEach((el) => el.removeAttribute('data-drop-over'))
+  }, [overId])
+
   const travelRef = useRef(travel)
   useEffect(() => {
     travelRef.current = travel
@@ -403,20 +471,85 @@ export default function LayoutBoard({
     }
     setDrag({ key: tile.key, ghost: null })
     track(
-      (e) => setDrag({ key: tile.key, ghost: landing(cellAt(e.clientX, e.clientY, tile, grab)) }),
+      (e) => {
+        const target = dropAt(e.clientX, e.clientY, tile, grab)
+        setDrag({
+          key: tile.key,
+          ghost: target && 'section' in target ? landing(target) : null,
+          ...(target &&
+            !('section' in target) && { over: target, at: { x: e.clientX, y: e.clientY } }),
+        })
+      },
       (e) => {
         setDrag(null)
-        const target = e && cellAt(e.clientX, e.clientY, tile, grab)
+        const target = e && dropAt(e.clientX, e.clientY, tile, grab)
         if (!target) return
+        if (!('section' in target)) {
+          send(tile.key, target.id)
+          return
+        }
         const from = sectionOf(before, tab, tile.key)
-        const moved = byKey.get(tile.key)
         commit(
           before,
           dropTile(before, tab, tile.key, target.section, target.x, target.y),
-          moved && from !== target.section ? { tile: moved, section: target.section } : undefined
+          from && from !== target.section && byKey.has(tile.key)
+            ? { key: tile.key, from, to: target.section }
+            : undefined
         )
       }
     )
+  }
+
+  // Where a dragged tile would land. A cell, as far as there is one under the
+  // pointer. Otherwise the group under it: a section of the tab that has no
+  // cells there (its heading, a section with a style of its own, a folded
+  // one), or a tab of the bar, which is outside the board.
+  const dropAt = (
+    clientX: number,
+    clientY: number,
+    tile: PlacedTile,
+    grab: { dx: number; dy: number }
+  ): Ghost | GroupDrop | null => {
+    const cell = cellAt(clientX, clientY, tile, grab)
+    if (cell) return cell
+    const from = sectionOf(board.layout, tab, tile.key)
+    const section = [...sectionEls.current].find(([, el]) =>
+      contains(el.getBoundingClientRect(), clientX, clientY)
+    )?.[0]
+    const id =
+      section ??
+      (typeof document !== 'undefined' && document.elementFromPoint
+        ? document
+            .elementFromPoint(clientX, clientY)
+            ?.closest('[data-group-id]')
+            ?.getAttribute('data-group-id')
+        : null)
+    if (!id || id === from || !canJoin(tile.key, id)) return null
+    const name = destinationName(id)
+    return name === undefined ? null : { id, name }
+  }
+
+  const destinationName = (id: string) =>
+    groups.get(id)?.name ??
+    destinations?.flatMap((tab) => tab.options).find((option) => option.id === id)?.name
+
+  // A note lives in the layout: it only goes where there are cells. A tile
+  // goes to any group, of the tab or not; nothing goes to the section of a widget.
+  const canJoin = (key: string, id: string) =>
+    isNoteKey(key)
+      ? groups.has(id) && onGrid(groups.get(id))
+      : groups.has(id) || destinationName(id) !== undefined
+
+  // Sends a tile to a group without a cell in mind: at the end of a section
+  // with cells, or just to the group
+  const send = (key: string, id: string) => {
+    const before = board.layout
+    const from = sectionOf(before, tab, key)
+    if (!from || from === id || !canJoin(key, id)) return
+    const target = board.sections.find((section) => section.id === id)
+    const next =
+      target && onGrid(groups.get(id)) ? dropTile(before, tab, key, id, 0, target.rows) : before
+    commit(before, next, isNoteKey(key) ? undefined : { key, from, to: id })
   }
 
   // Pulling the corner of a tile. The size is counted from where the tile
@@ -505,6 +638,13 @@ export default function LayoutBoard({
       >
     )[event.key]
     let next: TabLayout
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      const rect = event.currentTarget.getBoundingClientRect()
+      setPicker(null)
+      setMenu({ key: tile.key, at: { x: rect.left + 8, y: rect.top + 32 } })
+      return
+    }
     // The tile of a section of its own only changes height
     if (section.solo && !(step && event.shiftKey && step[1])) return
     if (step) {
@@ -531,10 +671,12 @@ export default function LayoutBoard({
   )
   const addNoteHere = () => {
     if (!noteSection) return
+    // Without crypto (a page served over plain http): the first number free
+    const taken = new Set(board.layout.notes.map((note) => note.id))
+    let free = taken.size + 1
+    while (taken.has(`n${free}`)) free++
     const id =
-      typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${board.layout.notes.length}`
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `n${free}`
     let next = addNote(board.layout, tab, noteSection.id, id)
     // A note added to a folded section would not be seen
     if (next !== board.layout) next = setCollapsed(next, tab, noteSection.id, false)
@@ -574,6 +716,21 @@ export default function LayoutBoard({
           'aria-label': t(tile.pin ? 'tile.labelPinned' : 'tile.label', { name, size }),
           onKeyDown: (event: ReactKeyboardEvent) => onTileKey(event, tile, section),
         })}
+        {...(editing && {
+          // The right button opens its menu where the pointer is
+          onContextMenu: (event: ReactMouseEvent) => {
+            if ((event.target as Element).closest('textarea, input')) return
+            event.preventDefault()
+            setPicker(null)
+            setMenu({ key: tile.key, at: { x: event.clientX, y: event.clientY } })
+          },
+          ...(real &&
+            onEditTile && {
+              onDoubleClick: (event: ReactMouseEvent) => {
+                if (!(event.target as Element).closest('button')) onEditTile(real)
+              },
+            }),
+        })}
       >
         {/* In edit mode the card is looked at, not used: links and iframes take no clicks */}
         <div
@@ -610,41 +767,16 @@ export default function LayoutBoard({
             )}
             {/* On a patch of the card's colour: its own badges are underneath */}
             <div className="bg-card/90 flex items-center gap-1 rounded">
-              {arranging && section.mode === 'free' && (
+              {arranging && section.mode === 'free' && tile.pin && (
                 <button
                   type="button"
-                  aria-pressed={!!tile.pin}
-                  aria-label={t(tile.pin ? 'tile.unpin' : 'tile.pin', { name })}
-                  title={t(tile.pin ? 'tile.unpin' : 'tile.pin', { name })}
-                  className={tile.pin ? 'bg-primary rounded p-1 text-white' : toolClass}
+                  aria-pressed="true"
+                  aria-label={t('tile.unpin', { name })}
+                  title={t('tile.unpin', { name })}
+                  className="bg-primary rounded p-1 text-white"
                   onClick={() => change(togglePin(board.layout, tab, tile.key))}
                 >
                   <LockClosedIcon className="h-4 w-4" />
-                </button>
-              )}
-              {real && onEditTile && (
-                <button
-                  type="button"
-                  aria-label={t('tile.edit', { name })}
-                  title={t('tile.edit', { name })}
-                  className={toolClass}
-                  onClick={() => onEditTile(real)}
-                >
-                  <PencilIcon className="h-4 w-4" />
-                </button>
-              )}
-              {(note || (real?.kind === 'widget' && onDeleteTile)) && (
-                <button
-                  type="button"
-                  aria-label={t('tile.delete', { name })}
-                  title={t('tile.delete', { name })}
-                  className={toolClass}
-                  onClick={() => {
-                    if (note) change(removeNote(board.layout, tab, note.id))
-                    else if (real) onDeleteTile?.(real)
-                  }}
-                >
-                  <TrashIcon className="h-4 w-4" />
                 </button>
               )}
               {arranging && !section.solo && (
@@ -653,16 +785,37 @@ export default function LayoutBoard({
                   aria-label={t('tile.size', { name, size })}
                   title={t('tile.size', { name, size })}
                   className="bg-primary rounded px-1.5 py-0.5 text-xs text-white tabular-nums"
-                  onClick={(event) =>
+                  onClick={(event) => {
+                    setMenu(null)
                     setPicker({
                       key: tile.key,
                       anchor: event.currentTarget.getBoundingClientRect(),
                     })
-                  }
+                  }}
                 >
                   {size}
                 </button>
               )}
+              {/* Everything else that can be done with the tile, in words */}
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menu?.key === tile.key}
+                aria-label={t('tile.menu', { name })}
+                title={t('tile.menu', { name })}
+                className={toolClass}
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  setPicker(null)
+                  setMenu(
+                    menu?.key === tile.key
+                      ? null
+                      : { key: tile.key, at: { x: rect.right - 232, y: rect.bottom + 4 } }
+                  )
+                }}
+              >
+                <EllipsisHorizontalIcon className="h-4 w-4" />
+              </button>
             </div>
           </div>
         )}
@@ -702,6 +855,8 @@ export default function LayoutBoard({
     const name = sectionGroup?.name ?? nameOf(section.id)
     const color = sectionGroup?.color ?? group.color
     const share = shareLabel(section.width, cols)
+    // A dragged tile would join the section, without a cell in mind
+    const joining = drag?.over?.id === section.id || (!!dropOver && dropOver === section.id)
 
     return (
       <section
@@ -714,9 +869,9 @@ export default function LayoutBoard({
         data-layout-section={section.id}
         className={`relative min-w-0 ${
           arranging ? 'rounded-lg border border-dashed p-2' : ''
-        } ${arranging && sectionDrag?.over === section.id ? 'border-primary' : arranging ? 'border-card-border' : ''} ${
-          sectionDrag?.id === section.id ? 'opacity-50' : ''
-        }`}
+        } ${arranging && (sectionDrag?.over === section.id || joining) ? 'border-primary' : arranging ? 'border-card-border' : ''} ${
+          joining ? 'bg-primary/5' : ''
+        } ${sectionDrag?.id === section.id ? 'opacity-50' : ''}`}
         style={{
           ...groupColor(color),
           ...(!narrow && { gridColumn: `span ${section.width}` }),
@@ -857,6 +1012,14 @@ export default function LayoutBoard({
             }
           >
             {section.tiles.map((tile) => renderTile(tile, section))}
+            {arranging && count === 0 && !ghost && (
+              <p
+                className="text-text-muted pointer-events-none flex items-center justify-center text-xs"
+                style={{ gridColumn: '1 / -1', gridRow: '1' }}
+              >
+                {t('section.empty')}
+              </p>
+            )}
             {ghost && (
               <div
                 aria-hidden="true"
@@ -867,6 +1030,160 @@ export default function LayoutBoard({
           </div>
         )}
       </section>
+    )
+  }
+
+  // The menu of a tile: what its buttons did, and where else it can go
+  const renderMenu = (key: string, at: { x: number; y: number }) => {
+    const sectionId = sectionOf(board.layout, tab, key)
+    const section = board.sections.find((placedSection) => placedSection.id === sectionId)
+    const cell = board.layout.tiles[key]
+    if (!section || !cell) return null
+    const real = byKey.get(key)
+    const note = isNoteKey(key)
+    const name = nameOf(key)
+    const close = () => setMenu(null)
+    const here: TileMenuDestinations = {
+      label: t('menu.thisTab'),
+      options: section.solo
+        ? []
+        : [...groups.values()]
+            .filter((g) => g.id !== sectionId && canJoin(key, g.id))
+            .map((g) => ({
+              id: g.id,
+              name: g.id === group.id ? t('menu.ownGroup', { name: g.name }) : g.name,
+            })),
+    }
+    const places = [here, ...(note || section.solo ? [] : (destinations ?? []))].filter(
+      (place) => place.options.length > 0
+    )
+    // The sizes of the standard grid, and the whole row
+    const sizes = [
+      { label: t('menu.small'), ...sizeOfCard('1x1') },
+      { label: t('menu.wide'), ...sizeOfCard('2x1') },
+      { label: t('menu.large'), ...sizeOfCard('2x2') },
+      { label: t('menu.row'), w: section.width, h: cell.h },
+    ].filter(
+      (size, i, all) => all.findIndex((other) => other.w === size.w && other.h === size.h) === i
+    )
+    return (
+      <TileMenu at={at} title={name} label={t('tile.menu', { name })} onClose={close}>
+        {real && onEditTile && (
+          <button
+            type="button"
+            role="menuitem"
+            className={tileMenuItem}
+            onClick={() => {
+              close()
+              onEditTile(real)
+            }}
+          >
+            <PencilIcon className="text-text-muted h-4 w-4" aria-hidden="true" />
+            {t('menu.edit')}
+          </button>
+        )}
+        {arranging && !section.solo && (
+          <div className="px-2 py-1.5">
+            <p className="text-text-muted mb-1 text-xs">{t('menu.size')}</p>
+            <div className="flex flex-wrap gap-1">
+              {sizes.map((size) => (
+                <button
+                  key={size.label}
+                  type="button"
+                  role="menuitem"
+                  aria-pressed={cell.w === size.w && cell.h === size.h}
+                  title={`${size.w}x${size.h}`}
+                  className={`rounded border px-1.5 py-0.5 text-xs ${
+                    cell.w === size.w && cell.h === size.h
+                      ? 'border-primary bg-primary text-white'
+                      : 'border-card-border text-text-primary hover:bg-card-hover'
+                  }`}
+                  onClick={() => {
+                    close()
+                    change(resizeTile(board.layout, tab, key, size.w, size.h))
+                  }}
+                >
+                  {size.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                role="menuitem"
+                className="border-card-border text-text-primary hover:bg-card-hover inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs"
+                onClick={(event) => {
+                  const anchor = event.currentTarget.getBoundingClientRect()
+                  close()
+                  setPicker({ key, anchor })
+                }}
+              >
+                <ArrowsPointingOutIcon className="h-3 w-3" aria-hidden="true" />
+                {t('menu.otherSize')}
+              </button>
+            </div>
+          </div>
+        )}
+        {places.length > 0 && (
+          <label className="block px-2 py-1.5">
+            <span className="text-text-muted mb-1 block text-xs">{t('menu.moveTo')}</span>
+            <select
+              className={`${fieldClass} w-full`}
+              value=""
+              aria-label={t('menu.moveName', { name })}
+              onChange={(event) => {
+                const id = event.target.value
+                close()
+                if (id) send(key, id)
+              }}
+            >
+              <option value="">{t('menu.choose')}</option>
+              {places.map((place) => (
+                <optgroup key={place.label} label={place.label}>
+                  {place.options.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        )}
+        {arranging && section.mode === 'free' && !section.solo && (
+          <button
+            type="button"
+            role="menuitem"
+            title={t('menu.pinHint')}
+            className={tileMenuItem}
+            onClick={() => {
+              close()
+              change(togglePin(board.layout, tab, key))
+            }}
+          >
+            {cell.pin ? (
+              <LockOpenIcon className="text-text-muted h-4 w-4" aria-hidden="true" />
+            ) : (
+              <LockClosedIcon className="text-text-muted h-4 w-4" aria-hidden="true" />
+            )}
+            {t(cell.pin ? 'menu.unpin' : 'menu.pin')}
+          </button>
+        )}
+        {(note || (real?.kind === 'widget' && onDeleteTile)) && (
+          <button
+            type="button"
+            role="menuitem"
+            className={`${tileMenuItem} text-error`}
+            onClick={() => {
+              close()
+              const noteId = board.layout.notes.find((n) => noteKey(n.id) === key)?.id
+              if (noteId) change(removeNote(board.layout, tab, noteId))
+              else if (real) onDeleteTile?.(real)
+            }}
+          >
+            <TrashIcon className="h-4 w-4" aria-hidden="true" />
+            {t('menu.delete')}
+          </button>
+        )}
+      </TileMenu>
     )
   }
 
@@ -1144,6 +1461,16 @@ export default function LayoutBoard({
       >
         {board.sections.map(renderSection)}
       </div>
+      {drag?.over && drag.at && (
+        <div
+          aria-hidden="true"
+          className="bg-primary pointer-events-none fixed z-50 rounded-md px-2 py-1 text-xs font-medium text-white shadow-lg"
+          style={{ top: drag.at.y + 14, left: drag.at.x + 14 }}
+        >
+          {t('tile.dropOn', { name: drag.over.name })}
+        </div>
+      )}
+      {editing && menu && renderMenu(menu.key, menu.at)}
       {arranging && picker && picked && pickedSection && (
         <SizePicker
           columns={board.layout.sections[pickedSection].width}

@@ -1696,18 +1696,18 @@
         "width": "Breedte van {name}: {width} van {cols} kolommen. Klik om te wijzigen",
         "full": "Alles",
         "edge": "Trek om de breedte van {name} te wijzigen",
-        "edit": "Sectie {name} bewerken"
+        "edit": "Sectie {name} bewerken",
+        "empty": "Zet hier een kaart neer"
       },
       "tile": {
         "label": "{name}, {size}",
         "labelPinned": "{name}, {size}, vastgezet",
         "move": "{name} verplaatsen",
-        "pin": "{name} vastzetten",
         "unpin": "{name} losmaken",
-        "edit": "{name} bewerken",
-        "delete": "{name} verwijderen",
         "size": "Grootte van {name}: {size}. Klik om te wijzigen",
-        "resize": "Trek om de grootte te wijzigen"
+        "resize": "Trek om de grootte te wijzigen",
+        "menu": "Acties van {name}",
+        "dropOn": "Verplaatsen naar {name}"
       },
       "picker": {
         "size": "Breedte × hoogte: {size}"
@@ -1715,6 +1715,24 @@
       "note": {
         "name": "Notitie",
         "placeholder": "Schrijf een notitie…"
+      },
+      "menu": {
+        "thisTab": "Dit tabblad",
+        "ownGroup": "{name} (geen sectie)",
+        "edit": "Bewerken…",
+        "size": "Grootte",
+        "small": "Klein",
+        "wide": "Breed",
+        "large": "Groot",
+        "row": "Hele rij",
+        "otherSize": "Anders…",
+        "moveTo": "Verplaatsen naar",
+        "moveName": "{name} verplaatsen naar",
+        "choose": "Kiezen…",
+        "pin": "Hier vastzetten",
+        "unpin": "Losmaken",
+        "pinHint": "De andere kaarten gaan eromheen in plaats van hem weg te duwen",
+        "delete": "Verwijderen"
       }
     },
     "organizer": {
@@ -1785,7 +1803,28 @@
       "structure": "Structuur",
       "organize": "Tabbladen en secties ordenen…",
       "undoHint": "Ongedaan maken werkt in tabbladen met een vrije indeling",
-      "done": "Klaar"
+      "done": "Klaar",
+      "help": {
+        "label": "Zo bewerk je",
+        "toggle": "Hulp",
+        "close": "Begrepen",
+        "layoutMoveTitle": "Verplaatsen.",
+        "layoutMove": "Sleep een kaart aan de greep ≡ naar een andere cel, een andere sectie of een tabblad van de balk.",
+        "layoutSizeTitle": "Grootte.",
+        "layoutSize": "Trek aan de hoek rechtsonder, of klik op het blauwe label.",
+        "layoutMenuTitle": "Meer.",
+        "layoutMenu": "De knop ⋯ of een rechtermuisklik: bewerken, verplaatsen naar…, vastzetten. Dubbelklikken bewerkt.",
+        "layoutUndoTitle": "Ongedaan maken.",
+        "layoutUndo": "Ctrl+Z, ook voor wat naar een ander tabblad is gestuurd.",
+        "gridMoveTitle": "Verplaatsen.",
+        "gridMove": "Sleep een kaart aan de greep ≡ om de volgorde te wijzigen, of zet hem neer op een tabblad of sectie van de balk om de groep te wijzigen.",
+        "gridEditTitle": "Bewerken.",
+        "gridEdit": "Het potlood van de kaart.",
+        "gridLayoutTitle": "Vrij plaatsen.",
+        "gridLayout": "“Dit tabblad” → “Vrije indeling” geeft elke kaart een eigen cel en grootte.",
+        "gridOrganizeTitle": "Alles tegelijk.",
+        "gridOrganize": "“Dashboard” → “Tabbladen en secties ordenen…” verplaatst secties en kaarten tussen tabbladen."
+      }
     }
   }
 }

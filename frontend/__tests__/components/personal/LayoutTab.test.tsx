@@ -7,6 +7,7 @@ import { setBoardOnScreen, setEditMode } from '@/lib/dashboard-store'
 import { newLayout, setSectionWidth, type TabContent } from '@/lib/layout'
 import { flushLayouts, loadPersonalData } from '@/lib/personal'
 import { resetTabBar } from '@/lib/tab-bar'
+import { resetEditHelp } from '@/lib/edit-help'
 import { api } from '@/lib/api'
 import type { Group, Service } from '@/types'
 
@@ -156,6 +157,7 @@ beforeEach(() => {
   resetBoards()
   Object.keys(remembered).forEach((key) => delete remembered[key])
   resetTabBar()
+  resetEditHelp()
   window.history.replaceState(null, '', '/')
   stored = {}
   sent = []
@@ -613,6 +615,62 @@ describe('the edit bar', () => {
     } finally {
       theme.viewMode = 'grid'
     }
+  })
+
+  it('sends a tile of the layout to another tab from its menu, and back with undo', async () => {
+    stored.ocio = newLayout(content)
+    await open()
+    await edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Actions of calibre' }))
+    const places = screen.getByRole('combobox', { name: 'Move calibre to' })
+    // The sections of its tab, then every other tab
+    expect(
+      [...places.querySelectorAll('optgroup')].map(
+        (g) =>
+          `${g.label}: ${[...g.querySelectorAll('option')].map((o) => o.textContent).join(', ')}`
+      )
+    ).toEqual(['This tab: Multimedia', 'Railway: Railway'])
+    fireEvent.change(places, { target: { value: 'rail' } })
+    await act(async () => {})
+    expect(api.updateService).toHaveBeenLastCalledWith('calibre', { group_id: 'rail' })
+    expect(document.querySelector('[data-layout-tile="service:calibre"]')).toBeNull()
+    // It is on the other tab now, and one step back brings it home: the
+    // default group, which is no group
+    fireEvent.click(bar().getByRole('button', { name: 'Undo' }))
+    await act(async () => {})
+    expect(api.updateService).toHaveBeenLastCalledWith('calibre', { group_id: '' })
+    expect(document.querySelector('[data-layout-tile="service:calibre"]')).not.toBeNull()
+  })
+
+  it('explains itself until told it is understood, and again when asked', async () => {
+    await open()
+    await edit()
+    // The first time, the tips are there: those of the grid of always
+    const help = screen.getByRole('note', { name: 'How to edit' })
+    expect(within(help).getByText('Place freely.')).toBeInTheDocument()
+    expect(within(help).queryByText('Size.')).toBeNull()
+    expect(bar().getByRole('button', { name: 'Help' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(help).getByRole('button', { name: 'Got it' }))
+    expect(screen.queryByRole('note')).toBeNull()
+    expect(remembered['nimbus-edit-help']).toBe('closed')
+    // On a section there is no layout to start
+    fireEvent.click(bar().getByRole('button', { name: 'Help' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Multimedia' }))
+    expect(within(screen.getByRole('note')).queryByText('Place freely.')).toBeNull()
+    expect(within(screen.getByRole('note')).getByText('All at once.')).toBeInTheDocument()
+  })
+
+  it('gives the tips of the free layout on a tab that has one, and stays closed once closed', async () => {
+    stored.ocio = newLayout(content)
+    remembered['nimbus-edit-help'] = 'closed'
+    await open()
+    await edit()
+    expect(screen.queryByRole('note')).toBeNull()
+    fireEvent.click(bar().getByRole('button', { name: 'Help' }))
+    const help = within(screen.getByRole('note', { name: 'How to edit' }))
+    expect(help.getByText('Size.')).toBeInTheDocument()
+    expect(help.getByText(/right click/)).toBeInTheDocument()
+    expect(help.queryByText('Place freely.')).toBeNull()
   })
 
   it('says why there is nothing to undo on a tab without a layout', async () => {

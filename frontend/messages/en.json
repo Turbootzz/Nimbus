@@ -1696,18 +1696,18 @@
         "width": "Width of {name}: {width} of {cols} columns. Click to change it",
         "full": "Full",
         "edge": "Pull to change the width of {name}",
-        "edit": "Edit the section {name}"
+        "edit": "Edit the section {name}",
+        "empty": "Drop a card here"
       },
       "tile": {
         "label": "{name}, {size}",
         "labelPinned": "{name}, {size}, pinned",
         "move": "Move {name}",
-        "pin": "Pin {name}",
         "unpin": "Unpin {name}",
-        "edit": "Edit {name}",
-        "delete": "Delete {name}",
         "size": "Size of {name}: {size}. Click to change it",
-        "resize": "Pull to resize"
+        "resize": "Pull to resize",
+        "menu": "Actions of {name}",
+        "dropOn": "Move to {name}"
       },
       "picker": {
         "size": "Width × height: {size}"
@@ -1715,6 +1715,24 @@
       "note": {
         "name": "Note",
         "placeholder": "Write a note…"
+      },
+      "menu": {
+        "thisTab": "This tab",
+        "ownGroup": "{name} (no section)",
+        "edit": "Edit…",
+        "size": "Size",
+        "small": "Small",
+        "wide": "Wide",
+        "large": "Large",
+        "row": "Whole row",
+        "otherSize": "Other…",
+        "moveTo": "Move to",
+        "moveName": "Move {name} to",
+        "choose": "Choose…",
+        "pin": "Pin here",
+        "unpin": "Unpin",
+        "pinHint": "The other cards go around it instead of pushing it",
+        "delete": "Delete"
       }
     },
     "organizer": {
@@ -1785,7 +1803,28 @@
       "structure": "Structure",
       "organize": "Organize tabs and sections…",
       "undoHint": "Undo works on tabs with a free layout",
-      "done": "Done"
+      "done": "Done",
+      "help": {
+        "label": "How to edit",
+        "toggle": "Help",
+        "close": "Got it",
+        "layoutMoveTitle": "Move.",
+        "layoutMove": "Drag a card by its ≡ handle to another cell, another section or a tab of the bar.",
+        "layoutSizeTitle": "Size.",
+        "layoutSize": "Pull its bottom right corner, or click the blue label.",
+        "layoutMenuTitle": "More.",
+        "layoutMenu": "The ⋯ button or a right click: edit, move to…, pin. A double click edits.",
+        "layoutUndoTitle": "Undo.",
+        "layoutUndo": "Ctrl+Z, also for what was sent to another tab.",
+        "gridMoveTitle": "Move.",
+        "gridMove": "Drag a card by its ≡ handle to reorder it, or drop it on a tab or section of the bar to change its group.",
+        "gridEditTitle": "Edit.",
+        "gridEdit": "The pencil of the card.",
+        "gridLayoutTitle": "Place freely.",
+        "gridLayout": "“This tab” → “Free layout” gives every card its own cell and size.",
+        "gridOrganizeTitle": "All at once.",
+        "gridOrganize": "“Dashboard” → “Organize tabs and sections…” moves sections and cards between tabs."
+      }
     }
   }
 }

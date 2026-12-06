@@ -1696,18 +1696,18 @@
         "width": "Breite von {name}: {width} von {cols} Spalten. Klicken zum Ändern",
         "full": "Ganz",
         "edge": "Ziehen, um die Breite von {name} zu ändern",
-        "edit": "Abschnitt {name} bearbeiten"
+        "edit": "Abschnitt {name} bearbeiten",
+        "empty": "Karte hier ablegen"
       },
       "tile": {
         "label": "{name}, {size}",
         "labelPinned": "{name}, {size}, fixiert",
         "move": "{name} verschieben",
-        "pin": "{name} fixieren",
         "unpin": "{name} lösen",
-        "edit": "{name} bearbeiten",
-        "delete": "{name} löschen",
         "size": "Größe von {name}: {size}. Klicken zum Ändern",
-        "resize": "Ziehen, um die Größe zu ändern"
+        "resize": "Ziehen, um die Größe zu ändern",
+        "menu": "Aktionen für {name}",
+        "dropOn": "Nach {name} verschieben"
       },
       "picker": {
         "size": "Breite × Höhe: {size}"
@@ -1715,6 +1715,24 @@
       "note": {
         "name": "Notiz",
         "placeholder": "Notiz schreiben…"
+      },
+      "menu": {
+        "thisTab": "Dieser Tab",
+        "ownGroup": "{name} (ohne Abschnitt)",
+        "edit": "Bearbeiten…",
+        "size": "Größe",
+        "small": "Klein",
+        "wide": "Breit",
+        "large": "Groß",
+        "row": "Ganze Zeile",
+        "otherSize": "Andere…",
+        "moveTo": "Verschieben nach",
+        "moveName": "{name} verschieben nach",
+        "choose": "Auswählen…",
+        "pin": "Hier fixieren",
+        "unpin": "Lösen",
+        "pinHint": "Die anderen Karten weichen ihr aus, statt sie zu verschieben",
+        "delete": "Löschen"
       }
     },
     "organizer": {
@@ -1785,7 +1803,28 @@
       "structure": "Struktur",
       "organize": "Tabs und Abschnitte ordnen…",
       "undoHint": "Rückgängig funktioniert in Tabs mit freiem Layout",
-      "done": "Fertig"
+      "done": "Fertig",
+      "help": {
+        "label": "So wird bearbeitet",
+        "toggle": "Hilfe",
+        "close": "Verstanden",
+        "layoutMoveTitle": "Verschieben.",
+        "layoutMove": "Ziehe eine Karte am Griff ≡ in eine andere Zelle, einen anderen Abschnitt oder auf einen Tab der Leiste.",
+        "layoutSizeTitle": "Größe.",
+        "layoutSize": "Ziehe an der Ecke unten rechts oder klicke auf das blaue Etikett.",
+        "layoutMenuTitle": "Mehr.",
+        "layoutMenu": "Die Schaltfläche ⋯ oder ein Rechtsklick: bearbeiten, verschieben nach…, fixieren. Ein Doppelklick bearbeitet.",
+        "layoutUndoTitle": "Rückgängig.",
+        "layoutUndo": "Strg+Z, auch für das, was in einen anderen Tab verschoben wurde.",
+        "gridMoveTitle": "Verschieben.",
+        "gridMove": "Ziehe eine Karte am Griff ≡, um sie umzusortieren, oder lege sie auf einem Tab oder Abschnitt der Leiste ab, um ihre Gruppe zu ändern.",
+        "gridEditTitle": "Bearbeiten.",
+        "gridEdit": "Der Stift der Karte.",
+        "gridLayoutTitle": "Frei platzieren.",
+        "gridLayout": "„Dieser Tab“ → „Freies Layout“ gibt jeder Karte ihre eigene Zelle und Größe.",
+        "gridOrganizeTitle": "Alles auf einmal.",
+        "gridOrganize": "„Dashboard“ → „Tabs und Abschnitte ordnen…“ verschiebt Abschnitte und Karten zwischen Tabs."
+      }
     }
   }
 }

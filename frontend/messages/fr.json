@@ -1696,18 +1696,18 @@
         "width": "Largeur de {name} : {width} colonnes sur {cols}. Cliquez pour la changer",
         "full": "Tout",
         "edge": "Tirez pour changer la largeur de {name}",
-        "edit": "Modifier la section {name}"
+        "edit": "Modifier la section {name}",
+        "empty": "Déposez une carte ici"
       },
       "tile": {
         "label": "{name}, {size}",
         "labelPinned": "{name}, {size}, épinglée",
         "move": "Déplacer {name}",
-        "pin": "Épingler {name}",
         "unpin": "Détacher {name}",
-        "edit": "Modifier {name}",
-        "delete": "Supprimer {name}",
         "size": "Taille de {name} : {size}. Cliquez pour la changer",
-        "resize": "Tirez pour changer la taille"
+        "resize": "Tirez pour changer la taille",
+        "menu": "Actions de {name}",
+        "dropOn": "Déplacer vers {name}"
       },
       "picker": {
         "size": "Largeur × hauteur : {size}"
@@ -1715,6 +1715,24 @@
       "note": {
         "name": "Note",
         "placeholder": "Écrivez une note…"
+      },
+      "menu": {
+        "thisTab": "Cet onglet",
+        "ownGroup": "{name} (sans section)",
+        "edit": "Modifier…",
+        "size": "Taille",
+        "small": "Petite",
+        "wide": "Large",
+        "large": "Grande",
+        "row": "Toute la ligne",
+        "otherSize": "Autre…",
+        "moveTo": "Déplacer vers",
+        "moveName": "Déplacer {name} vers",
+        "choose": "Choisir…",
+        "pin": "Épingler ici",
+        "unpin": "Libérer",
+        "pinHint": "Les autres cartes la contournent au lieu de la pousser",
+        "delete": "Supprimer"
       }
     },
     "organizer": {
@@ -1785,7 +1803,28 @@
       "structure": "Structure",
       "organize": "Organiser les onglets et les sections…",
       "undoHint": "Annuler fonctionne dans les onglets à disposition libre",
-      "done": "Terminé"
+      "done": "Terminé",
+      "help": {
+        "label": "Comment modifier",
+        "toggle": "Aide",
+        "close": "Compris",
+        "layoutMoveTitle": "Déplacer.",
+        "layoutMove": "Faites glisser une carte par sa poignée ≡ vers une autre cellule, une autre section ou un onglet de la barre.",
+        "layoutSizeTitle": "Taille.",
+        "layoutSize": "Tirez son coin inférieur droit, ou cliquez sur l’étiquette bleue.",
+        "layoutMenuTitle": "Plus.",
+        "layoutMenu": "Le bouton ⋯ ou un clic droit : modifier, déplacer vers…, épingler. Un double clic modifie.",
+        "layoutUndoTitle": "Annuler.",
+        "layoutUndo": "Ctrl+Z, y compris ce qui a été envoyé vers un autre onglet.",
+        "gridMoveTitle": "Déplacer.",
+        "gridMove": "Faites glisser une carte par sa poignée ≡ pour la réordonner, ou déposez-la sur un onglet ou une section de la barre pour changer son groupe.",
+        "gridEditTitle": "Modifier.",
+        "gridEdit": "Le crayon de la carte.",
+        "gridLayoutTitle": "Placer librement.",
+        "gridLayout": "« Cet onglet » → « Disposition libre » donne à chaque carte sa cellule et sa taille.",
+        "gridOrganizeTitle": "Tout à la fois.",
+        "gridOrganize": "« Tableau de bord » → « Organiser les onglets et les sections… » déplace sections et cartes entre onglets."
+      }
     }
   }
 }

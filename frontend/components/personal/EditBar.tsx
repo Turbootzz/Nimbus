@@ -8,9 +8,11 @@ import {
   ArrowUturnRightIcon,
   CheckIcon,
   ChevronDownIcon,
+  QuestionMarkCircleIcon,
 } from '@heroicons/react/24/solid'
 import type { Group } from '@/types'
 import { TAB_BARS, type TabBar } from '@/lib/tab-bar'
+import { setEditHelp, useEditHelp } from '@/lib/edit-help'
 
 interface EditBarProps {
   // The group on screen, and the tab it is or is inside of
@@ -153,197 +155,241 @@ export default function EditBar({
   const tLayout = useTranslations('personal.layout')
   const [naming, setNaming] = useState(false)
   const isSection = !!group && !!tab && group.id !== tab.id
+  const help = useEditHelp()
+  // What can be done with the tiles on screen: on a free layout, or on the
+  // grid of always. Starting a layout is only offered where there can be one.
+  const tips = (
+    layout?.on
+      ? (['layoutMove', 'layoutSize', 'layoutMenu', 'layoutUndo'] as const)
+      : layout
+        ? (['gridMove', 'gridEdit', 'gridLayout', 'gridOrganize'] as const)
+        : (['gridMove', 'gridEdit', 'gridOrganize'] as const)
+  ).map((tip) => ({ tip, title: t(`help.${tip}Title`), text: t(`help.${tip}`) }))
 
   return (
-    <div
-      role="toolbar"
-      aria-label={t('label')}
-      className="glass-card border-card-border mb-4 flex flex-wrap items-center gap-2 rounded-lg border p-2"
-    >
-      <Menu label={t('add')}>
-        {(close) => (
-          <>
-            <Link href={addServiceHref} className={itemClass} onClick={close}>
-              {t('service')}
-            </Link>
-            <button
-              type="button"
-              className={itemClass}
-              onClick={() => {
-                close()
-                onAddWidget()
-              }}
-            >
-              {t('widget')}
-            </button>
-            {/* The note of a tab with a free layout */}
-            <Slot place={addSlot} onPick={close} />
-            {tab &&
-              (naming ? (
-                <form
-                  className="flex items-center gap-1 px-2 py-1"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    const name = new FormData(event.currentTarget).get('name')?.toString().trim()
-                    if (name) onAddSection(name)
-                    setNaming(false)
-                    close()
-                  }}
-                >
-                  <input
-                    ref={(el) => el?.focus()}
-                    name="name"
-                    maxLength={50}
-                    aria-label={t('sectionName')}
-                    placeholder={t('sectionName')}
-                    className="border-card-border bg-card text-text-primary min-w-0 flex-1 rounded border px-1.5 py-1 text-sm"
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') {
-                        event.stopPropagation()
-                        setNaming(false)
-                      }
-                    }}
-                  />
-                  <button type="submit" className={`${barButton} px-2 py-1`}>
-                    {t('create')}
-                  </button>
-                </form>
-              ) : (
-                <button type="button" className={itemClass} onClick={() => setNaming(true)}>
-                  {t('section', { name: tab.name })}
-                </button>
-              ))}
-            <button
-              type="button"
-              className={itemClass}
-              onClick={() => {
-                close()
-                onAddTab()
-              }}
-            >
-              {t('tab')}
-            </button>
-          </>
-        )}
-      </Menu>
-
-      {/* Without a group on screen (a dashboard with none) there is nothing to offer */}
-      {group && (
-        <Menu label={t(isSection ? 'thisSection' : 'thisTab')}>
+    <>
+      <div
+        role="toolbar"
+        aria-label={t('label')}
+        className="glass-card border-card-border mb-4 flex flex-wrap items-center gap-2 rounded-lg border p-2"
+      >
+        <Menu label={t('add')}>
           {(close) => (
             <>
-              {/* Nothing about the layout where there is none to have (the list view) */}
-              {(layout || isSection) && <p className={headingClass}>{t('layout')}</p>}
-              {!layout && isSection && (
-                <p className="text-text-muted px-2 pb-1 text-xs">{t('layoutOfTab')}</p>
-              )}
-              {layout && !layout.on && (
-                <button
-                  type="button"
-                  title={tLayout('startHint')}
-                  className={itemClass}
-                  onClick={() => {
-                    close()
-                    layout.start()
-                  }}
-                >
-                  {tLayout('start')}
-                </button>
-              )}
-              {/* Columns, row height, template, widgets as sections, and removing it */}
-              <Slot place={layoutSlot} />
-              <p className={headingClass}>{isSection ? t('sectionGroup') : t('tabGroup')}</p>
+              <Link href={addServiceHref} className={itemClass} onClick={close}>
+                {t('service')}
+              </Link>
               <button
                 type="button"
                 className={itemClass}
                 onClick={() => {
                   close()
-                  onEditGroup(group)
+                  onAddWidget()
                 }}
               >
-                {t('editGroup')}
+                {t('widget')}
               </button>
-              {!group.is_default && (
-                <button
-                  type="button"
-                  className={`${itemClass} text-error`}
-                  onClick={() => {
-                    close()
-                    onDeleteGroup(group)
-                  }}
-                >
-                  {t('deleteGroup', { name: group.name })}
-                </button>
-              )}
+              {/* The note of a tab with a free layout */}
+              <Slot place={addSlot} onPick={close} />
+              {tab &&
+                (naming ? (
+                  <form
+                    className="flex items-center gap-1 px-2 py-1"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      const name = new FormData(event.currentTarget).get('name')?.toString().trim()
+                      if (name) onAddSection(name)
+                      setNaming(false)
+                      close()
+                    }}
+                  >
+                    <input
+                      ref={(el) => el?.focus()}
+                      name="name"
+                      maxLength={50}
+                      aria-label={t('sectionName')}
+                      placeholder={t('sectionName')}
+                      className="border-card-border bg-card text-text-primary min-w-0 flex-1 rounded border px-1.5 py-1 text-sm"
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          event.stopPropagation()
+                          setNaming(false)
+                        }
+                      }}
+                    />
+                    <button type="submit" className={`${barButton} px-2 py-1`}>
+                      {t('create')}
+                    </button>
+                  </form>
+                ) : (
+                  <button type="button" className={itemClass} onClick={() => setNaming(true)}>
+                    {t('section', { name: tab.name })}
+                  </button>
+                ))}
+              <button
+                type="button"
+                className={itemClass}
+                onClick={() => {
+                  close()
+                  onAddTab()
+                }}
+              >
+                {t('tab')}
+              </button>
             </>
           )}
         </Menu>
-      )}
 
-      <Menu label={t('dashboard')}>
-        {(close) => (
-          <>
-            <p className={headingClass}>{t('structure')}</p>
-            <button
-              type="button"
-              className={itemClass}
-              onClick={() => {
-                close()
-                onOrganize()
-              }}
-            >
-              {t('organize')}
-            </button>
-            <p className={headingClass} id="edit-bar-tabs">
-              {tBar('label')}
-            </p>
-            <div role="radiogroup" aria-labelledby="edit-bar-tabs">
-              {TAB_BARS.map((name) => (
+        {/* Without a group on screen (a dashboard with none) there is nothing to offer */}
+        {group && (
+          <Menu label={t(isSection ? 'thisSection' : 'thisTab')}>
+            {(close) => (
+              <>
+                {/* Nothing about the layout where there is none to have (the list view) */}
+                {(layout || isSection) && <p className={headingClass}>{t('layout')}</p>}
+                {!layout && isSection && (
+                  <p className="text-text-muted px-2 pb-1 text-xs">{t('layoutOfTab')}</p>
+                )}
+                {layout && !layout.on && (
+                  <button
+                    type="button"
+                    title={tLayout('startHint')}
+                    className={itemClass}
+                    onClick={() => {
+                      close()
+                      layout.start()
+                    }}
+                  >
+                    {tLayout('start')}
+                  </button>
+                )}
+                {/* Columns, row height, template, widgets as sections, and removing it */}
+                <Slot place={layoutSlot} />
+                <p className={headingClass}>{isSection ? t('sectionGroup') : t('tabGroup')}</p>
                 <button
-                  key={name}
                   type="button"
-                  role="radio"
-                  aria-checked={tabBar === name}
-                  className={`${itemClass} flex items-center gap-2`}
-                  onClick={() => onTabBar(name)}
+                  className={itemClass}
+                  onClick={() => {
+                    close()
+                    onEditGroup(group)
+                  }}
                 >
-                  <span
-                    className={`h-2.5 w-2.5 rounded-full border ${
-                      tabBar === name ? 'border-primary bg-primary' : 'border-card-border'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  {tBar(name)}
+                  {t('editGroup')}
                 </button>
-              ))}
-            </div>
+                {!group.is_default && (
+                  <button
+                    type="button"
+                    className={`${itemClass} text-error`}
+                    onClick={() => {
+                      close()
+                      onDeleteGroup(group)
+                    }}
+                  >
+                    {t('deleteGroup', { name: group.name })}
+                  </button>
+                )}
+              </>
+            )}
+          </Menu>
+        )}
+
+        <Menu label={t('dashboard')}>
+          {(close) => (
+            <>
+              <p className={headingClass}>{t('structure')}</p>
+              <button
+                type="button"
+                className={itemClass}
+                onClick={() => {
+                  close()
+                  onOrganize()
+                }}
+              >
+                {t('organize')}
+              </button>
+              <p className={headingClass} id="edit-bar-tabs">
+                {tBar('label')}
+              </p>
+              <div role="radiogroup" aria-labelledby="edit-bar-tabs">
+                {TAB_BARS.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    role="radio"
+                    aria-checked={tabBar === name}
+                    className={`${itemClass} flex items-center gap-2`}
+                    onClick={() => onTabBar(name)}
+                  >
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full border ${
+                        tabBar === name ? 'border-primary bg-primary' : 'border-card-border'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {tBar(name)}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </Menu>
+
+        {/* Undo and redo are the layout's own; without one there is nothing to undo */}
+        <div ref={historySlot} className="layout-history-slot flex items-center gap-2" />
+        {!layout?.on && (
+          <>
+            <button type="button" className={barButton} disabled title={t('undoHint')}>
+              <ArrowUturnLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              {tLayout('toolbar.undo')}
+            </button>
+            <button type="button" className={barButton} disabled title={t('undoHint')}>
+              <ArrowUturnRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              {tLayout('toolbar.redo')}
+            </button>
           </>
         )}
-      </Menu>
 
-      {/* Undo and redo are the layout's own; without one there is nothing to undo */}
-      <div ref={historySlot} className="layout-history-slot flex items-center gap-2" />
-      {!layout?.on && (
-        <>
-          <button type="button" className={barButton} disabled title={t('undoHint')}>
-            <ArrowUturnLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            {tLayout('toolbar.undo')}
+        <button
+          type="button"
+          aria-pressed={help}
+          aria-label={t('help.toggle')}
+          title={t('help.toggle')}
+          className={`${barButton} ml-auto px-2 ${help ? 'border-primary' : ''}`}
+          onClick={() => setEditHelp(!help)}
+        >
+          <QuestionMarkCircleIcon className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={onDone}
+          className="bg-success hover:bg-success/80 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-white transition-colors"
+        >
+          <CheckIcon className="h-4 w-4" aria-hidden="true" />
+          {t('done')}
+        </button>
+      </div>
+      {help && (
+        <div
+          role="note"
+          aria-label={t('help.label')}
+          className="glass-card border-card-border mb-4 flex items-start gap-3 rounded-lg border px-4 py-3"
+        >
+          <ul className="text-text-secondary grid flex-1 gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2">
+            {tips.map(({ tip, title, text }) => (
+              <li key={tip}>
+                <span className="text-text-primary font-semibold">{title}</span> {text}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className={`${barButton} shrink-0`}
+            onClick={() => setEditHelp(false)}
+          >
+            {t('help.close')}
           </button>
-          <button type="button" className={barButton} disabled title={t('undoHint')}>
-            <ArrowUturnRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            {tLayout('toolbar.redo')}
-          </button>
-        </>
+        </div>
       )}
-
-      <button
-        type="button"
-        onClick={onDone}
-        className="bg-success hover:bg-success/80 ml-auto inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-white transition-colors"
-      >
-        <CheckIcon className="h-4 w-4" aria-hidden="true" />
-        {t('done')}
-      </button>
-    </div>
+    </>
   )
 }

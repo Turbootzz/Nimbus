@@ -1696,18 +1696,18 @@
         "width": "Ancho de {name}: {width} de {cols} columnas. Pulsa para cambiarlo",
         "full": "Todo",
         "edge": "Tira para cambiar el ancho de {name}",
-        "edit": "Editar la sección {name}"
+        "edit": "Editar la sección {name}",
+        "empty": "Suelta aquí una tarjeta"
       },
       "tile": {
         "label": "{name}, {size}",
         "labelPinned": "{name}, {size}, fijada",
         "move": "Mover {name}",
-        "pin": "Fijar {name}",
         "unpin": "Soltar {name}",
-        "edit": "Editar {name}",
-        "delete": "Eliminar {name}",
         "size": "Tamaño de {name}: {size}. Pulsa para cambiarlo",
-        "resize": "Tira para cambiar el tamaño"
+        "resize": "Tira para cambiar el tamaño",
+        "menu": "Acciones de {name}",
+        "dropOn": "Mover a {name}"
       },
       "picker": {
         "size": "Ancho × alto: {size}"
@@ -1715,6 +1715,24 @@
       "note": {
         "name": "Nota",
         "placeholder": "Escribe una nota…"
+      },
+      "menu": {
+        "thisTab": "Esta pestaña",
+        "ownGroup": "{name} (sin sección)",
+        "edit": "Editar…",
+        "size": "Tamaño",
+        "small": "Pequeña",
+        "wide": "Ancha",
+        "large": "Grande",
+        "row": "Toda la fila",
+        "otherSize": "Otro…",
+        "moveTo": "Mover a",
+        "moveName": "Mover {name} a",
+        "choose": "Elegir…",
+        "pin": "Fijar aquí",
+        "unpin": "Soltar",
+        "pinHint": "Las demás tarjetas la rodean en vez de empujarla",
+        "delete": "Eliminar"
       }
     },
     "organizer": {
@@ -1785,7 +1803,28 @@
       "structure": "Estructura",
       "organize": "Organizar pestañas y secciones…",
       "undoHint": "Deshacer funciona en las pestañas con diseño libre",
-      "done": "Listo"
+      "done": "Listo",
+      "help": {
+        "label": "Cómo se edita",
+        "toggle": "Ayuda",
+        "close": "Entendido",
+        "layoutMoveTitle": "Mover.",
+        "layoutMove": "Arrastra una tarjeta por su asa ≡ a otra celda, a otra sección o a una pestaña de la barra.",
+        "layoutSizeTitle": "Tamaño.",
+        "layoutSize": "Tira de su esquina inferior derecha, o pulsa la etiqueta azul.",
+        "layoutMenuTitle": "Más.",
+        "layoutMenu": "El botón ⋯ o el botón derecho del ratón: editar, mover a…, fijar. El doble clic edita.",
+        "layoutUndoTitle": "Deshacer.",
+        "layoutUndo": "Ctrl+Z, también lo que se envió a otra pestaña.",
+        "gridMoveTitle": "Mover.",
+        "gridMove": "Arrastra una tarjeta por su asa ≡ para reordenarla, o suéltala sobre una pestaña o sección de la barra para cambiarla de grupo.",
+        "gridEditTitle": "Editar.",
+        "gridEdit": "El lápiz de la tarjeta.",
+        "gridLayoutTitle": "Colocar con libertad.",
+        "gridLayout": "«Esta pestaña» → «Diseño libre» da a cada tarjeta su celda y su tamaño.",
+        "gridOrganizeTitle": "Todo a la vez.",
+        "gridOrganize": "«Panel» → «Organizar pestañas y secciones…» mueve secciones y tarjetas entre pestañas."
+      }
     }
   }
 }

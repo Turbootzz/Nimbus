@@ -63,7 +63,7 @@ import GroupOrganizer, {
   type WidgetSection,
 } from '@/components/personal/GroupOrganizer'
 import EditBar from '@/components/personal/EditBar'
-import LayoutBoard from '@/components/personal/LayoutBoard'
+import LayoutBoard, { boardSectionAt } from '@/components/personal/LayoutBoard'
 import LayoutCard from '@/components/personal/LayoutCard'
 import SubgroupSections from '@/components/personal/SubgroupSections'
 import { newLayout } from '@/lib/layout'
@@ -256,6 +256,28 @@ export default function DashboardView({ board }: DashboardViewProps) {
     const inside = new Set(layoutSubgroups.map((g) => g.id))
     return tiles.filter((tile) => own.has(tile) || inside.has(tileGroupId(tile) ?? ''))
   }, [tiles, groups, layoutGroup, tabLayout, layoutSubgroups])
+
+  // Where a tile of the layout can be sent outside its tab: every other tab,
+  // with the groups inside it
+  const layoutDestinations = useMemo(
+    () =>
+      layoutGroup && tabLayout
+        ? nestedTree.tabs
+            .filter((tab) => tab.id !== layoutGroup.id)
+            .map((tab) => ({
+              label: tab.name,
+              options: [tab, ...(nestedTree.inside[tab.id] ?? [])].map((g) => ({
+                id: g.id,
+                name: g.id === tab.id ? g.name : `${tab.name} › ${g.name}`,
+              })),
+            }))
+        : [],
+    [nestedTree, layoutGroup, tabLayout]
+  )
+  // The section of the layout a tile dragged by the dashboard is over (the
+  // tiles of sections with a style of their own), and where the pointer is
+  const [boardDropOver, setBoardDropOver] = useState<string | null>(null)
+  const dragPointer = useRef<{ x: number; y: number } | null>(null)
 
   // Personal fork: every tab on screen, on several lines or in a column
   // beside the tiles, with the tiles each one holds
@@ -630,6 +652,41 @@ export default function DashboardView({ board }: DashboardViewProps) {
     setIsDraggingTab(false)
   }
 
+  // Personal fork: on a tab with a free layout, the sections of the board
+  // also take the tiles the dashboard drags. Which one is under the pointer
+  // is asked of the page, so the pointer is followed here.
+  // The section of the layout a tile is in: its group if it is one inside
+  // the tab, or the group of the tab
+  const boardSectionOf = (tile: Tile) => {
+    const current = tileGroupId(tile)
+    return current && layoutSubgroups.some((g) => g.id === current) ? current : layoutGroup?.id
+  }
+  const boardDropTarget = (key: string, point: { x: number; y: number } | null) => {
+    if (!point || !layoutGroup || !tabLayout) return null
+    const sectionId = boardSectionAt(point.x, point.y)
+    const target = sectionId ? groups.find((g) => g.id === sectionId) : undefined
+    const tile = tiles.find((t) => tileKey(t) === key)
+    if (!target || !tile) return null
+    // Its own section: nothing to change, the tiles are reordered as always
+    return boardSectionOf(tile) === target.id ? null : { tile, target }
+  }
+  const boardDrag = !!activeId && !!layoutGroup && !!tabLayout
+  useEffect(() => {
+    if (!boardDrag || !activeId) return
+    const onMove = (event: PointerEvent) => {
+      dragPointer.current = { x: event.clientX, y: event.clientY }
+      const over = boardDropTarget(activeId, dragPointer.current)?.target.id ?? null
+      setBoardDropOver((now) => (now === over ? now : over))
+    }
+    window.addEventListener('pointermove', onMove)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      dragPointer.current = null
+      setBoardDropOver(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardDrag, activeId])
+
   // Handle tab reorder
   const handleTabReorder = async (activeId: string, overId: string) => {
     const oldIndex = groups.findIndex((g) => g.id === activeId)
@@ -658,11 +715,25 @@ export default function DashboardView({ board }: DashboardViewProps) {
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event
+    const point = dragPointer.current
     setActiveId(null)
     setIsDraggingTab(false)
-    if (!over) return
 
     const activeId = toStringId(active.id)
+    // Personal fork: dropped on a section of the free layout that is not its
+    // own. A tab of the bar under the pointer comes first, as always.
+    if (
+      !groupIds.includes(activeId) &&
+      !(over && toStringId(over.id).startsWith(GROUP_DROP_PREFIX))
+    ) {
+      const drop = boardDropTarget(activeId, point)
+      if (drop) {
+        moveTileToGroup(drop.tile, drop.target.id)
+        return
+      }
+    }
+    if (!over) return
+
     const overId = toStringId(over.id)
 
     // Check if this is a tab reorder (both active and over are group IDs)
@@ -693,7 +764,14 @@ export default function DashboardView({ board }: DashboardViewProps) {
 
     // Normal reorder within the visible tiles; hidden tiles keep their slots
     if (activeId === overId || !widgetsLoaded) return
-    const reordered = reorderTiles(tiles, sortableTiles, activeId, overId)
+    // Personal fork: on a free layout the tiles dragged here are those of a
+    // section with a style of its own, reordered among themselves
+    const dragged = tiles.find((t) => tileKey(t) === activeId)
+    const visible =
+      layoutGroup && tabLayout && dragged
+        ? layoutTiles.filter((t) => boardSectionOf(t) === boardSectionOf(dragged))
+        : sortableTiles
+    const reordered = reorderTiles(tiles, visible, activeId, overId)
     if (reordered) saveTileMove(activeId, reordered)
   }
 
@@ -766,7 +844,9 @@ export default function DashboardView({ board }: DashboardViewProps) {
   }
 
   // Moves a service or widget to another group (dropped on a group tab)
-  const moveTileToGroup = (tile: Tile, targetGroupId: string) => {
+  const moveTileToGroup = (asked: Tile, targetGroupId: string) => {
+    // As it is now: the layout hands back tiles it saw before they left the tab
+    const tile = tilesRef.current.find((t) => tileKey(t) === tileKey(asked)) ?? asked
     const group = groups.find((g) => g.id === targetGroupId)
     // The default group holds the ungrouped tiles
     const currentGroupId = tileGroupId(tile)
@@ -1192,6 +1272,8 @@ export default function DashboardView({ board }: DashboardViewProps) {
       renderGrid={renderTiles}
       onChange={(next) => saveLayout(layoutGroup.id, next)}
       onMoveTile={moveTileToGroup}
+      destinations={layoutDestinations}
+      dropOver={boardDropOver}
       slots={usesEditBar ? layoutSlots : undefined}
       {...(isEditMode && {
         onEditTile: (tile: Tile) =>
