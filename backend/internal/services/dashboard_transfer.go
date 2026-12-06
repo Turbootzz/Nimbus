@@ -354,10 +354,10 @@ func fitImages(doc *dashdoc.Document) error {
 	return nil
 }
 
-// removeIcons deletes the uploaded icon files of services an import or sync
-// removed or changed, unless a service uses one now. Files that could not be
-// checked stay.
-func (s *DashboardTransferService) removeIcons(ctx context.Context, icons []string) {
+// RemoveIcons deletes the uploaded icon files of services that were removed
+// or changed, unless a service uses one now: services can share a file, also
+// with other users. Files that could not be checked stay.
+func (s *DashboardTransferService) RemoveIcons(ctx context.Context, icons []string) {
 	if len(icons) == 0 {
 		return
 	}
@@ -624,7 +624,7 @@ func (s *DashboardTransferService) run(ctx context.Context, userID string, doc *
 	}
 
 	// Committed. The rest mirrors what the normal delete and save paths do.
-	s.removeIcons(ctx, applied.RemovedIcons)
+	s.RemoveIcons(ctx, applied.RemovedIcons)
 	forgetIntegrations()
 	releaseWallpaper()
 	if p.rows.Preferences != nil && p.rows.Preferences.ThemeBackground.IsSet() {

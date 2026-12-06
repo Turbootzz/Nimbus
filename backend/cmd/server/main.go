@@ -214,6 +214,7 @@ func main() {
 	transferService.SetPoller(widgetPoller)
 	transferService.SetStatusPage(statusPageService)
 	transferHandler := handlers.NewDashboardTransferHandler(transferService)
+	serviceHandler.SetIcons(transferService)
 
 	// Config-file mode: one admin's dashboard follows NIMBUS_CONFIG_FILE.
 	// Created after the auto-setup above, so its admin can be the owner.

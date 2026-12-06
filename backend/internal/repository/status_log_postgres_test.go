@@ -56,19 +56,27 @@ func TestStatusLogURLScrubOnPostgres(t *testing.T) {
 		require.NoError(t, logs.Create(ctx, entry))
 		want[entry.ID] = expected
 	}
-	for _, err := range scrubbed {
-		add(new(err.Error()), new(utils.WithoutURL(err).Error()))
-	}
-	for _, message := range kept {
-		add(new(message), new(message))
-	}
-	add(nil, nil)
-
-	// The rows were stored after the runner applied it: run the file again
 	up, err := os.ReadFile(filepath.Join("internal", "db", "migrations", "000043_scrub_status_log_urls.up.sql"))
 	require.NoError(t, err)
-	_, err = database.Exec(string(up))
+	conn, err := database.Conn(ctx)
 	require.NoError(t, err)
+	defer conn.Close()
+	// A server can still read backslashes in strings the old way
+	for _, setting := range []string{"on", "off"} {
+		for _, err := range scrubbed {
+			add(new(err.Error()), new(utils.WithoutURL(err).Error()))
+		}
+		for _, message := range kept {
+			add(new(message), new(message))
+		}
+		add(nil, nil)
+
+		// The rows were stored after the runner applied it: run the file again
+		_, err = conn.ExecContext(ctx, "SET standard_conforming_strings = "+setting)
+		require.NoError(t, err)
+		_, err = conn.ExecContext(ctx, string(up))
+		require.NoError(t, err, "standard_conforming_strings = %s", setting)
+	}
 
 	// What REST (metrics, status logs) and MCP read
 	stored, err := logs.GetLatestByServiceID(ctx, service.ID, 100)
