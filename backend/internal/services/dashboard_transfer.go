@@ -320,12 +320,12 @@ func (s *DashboardTransferService) Export(ctx context.Context, userID string) (*
 // saves it: indented (DashboardExport.tsx). Text alone that is too large is
 // ErrExportTooLarge.
 func fitImages(doc *dashdoc.Document) error {
-	raw, err := json.MarshalIndent(doc, "", "  ")
+	size, err := savedSize(doc)
 	if err != nil {
-		return fmt.Errorf("failed to measure the export: %w", err)
+		return err
 	}
 	// The margin covers omitted_images growing
-	size := len(raw) + 64
+	size += 64
 	omit := func(data *string) {
 		size -= len(*data)
 		*data = ""
@@ -345,13 +345,28 @@ func fitImages(doc *dashdoc.Document) error {
 		return nil
 	}
 	// The estimate runs high: the document decides
-	if raw, err = json.MarshalIndent(doc, "", "  "); err != nil {
-		return fmt.Errorf("failed to measure the export: %w", err)
+	if size, err = savedSize(doc); err != nil {
+		return err
 	}
-	if len(raw) > MaxDocumentSize {
+	if size > MaxDocumentSize {
 		return ErrExportTooLarge
 	}
 	return nil
+}
+
+// savedSize is the size of doc as the browser saves it, with
+// JSON.stringify(doc, null, 2): unlike json.Marshal that leaves <, > and &
+// as they are and ends without a newline. U+2028 and U+2029 still count as
+// escaped here, three bytes over each, which errs on the safe side.
+func savedSize(doc *dashdoc.Document) (int, error) {
+	var saved bytes.Buffer
+	encoder := json.NewEncoder(&saved)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(doc); err != nil {
+		return 0, fmt.Errorf("failed to measure the export: %w", err)
+	}
+	return saved.Len() - 1, nil
 }
 
 // RemoveIcons deletes the uploaded icon files of services that were removed
