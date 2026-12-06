@@ -958,6 +958,22 @@ func TestServiceHandler_UpdateService_PartialBody(t *testing.T) {
 			t.Errorf("name %q, description %q", svc.Name, svc.Description)
 		}
 	})
+
+	// Writing back what was read would undo an edit saved meanwhile
+	t.Run("a resize or a group move writes only its own column", func(t *testing.T) {
+		if _, err := db.Exec(`CREATE TRIGGER keep_edits BEFORE UPDATE OF name, url, icon, icon_type, icon_image_path, description, integration_id, monitoring_enabled ON services
+			BEGIN SELECT RAISE(ABORT, 'an edit was overwritten'); END`); err != nil {
+			t.Fatalf("Failed to create trigger: %v", err)
+		}
+		for _, body := range []string{`{"card_size":"1x1"}`, `{"group_id":"` + groupID + `"}`} {
+			if status := put(t, body); status != http.StatusOK {
+				t.Errorf("%s: expected 200, got %d", body, status)
+			}
+		}
+		if svc := stored(t); svc.CardSize != models.CardSize1x1 || svc.GroupID == nil || *svc.GroupID != groupID {
+			t.Errorf("card_size %q, group_id %v", svc.CardSize, svc.GroupID)
+		}
+	})
 }
 
 func TestServiceHandler_UpdateService_NoAuth(t *testing.T) {

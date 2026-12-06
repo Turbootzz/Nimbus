@@ -11,7 +11,7 @@ import NewServicePage from '@/app/(dashboard)/services/new/page'
 import { getBoardsSnapshot, refreshBoards, resetBoards } from '@/hooks/useBoards'
 import { setBoardOnScreen, useBoardReadOnly } from '@/lib/dashboard-store'
 import { api } from '@/lib/api'
-import type { Board, Group, Service, Widget } from '@/types'
+import type { Board, CardSize, Group, Service, Tile, Widget } from '@/types'
 
 const replace = vi.fn()
 const push = vi.fn()
@@ -70,20 +70,47 @@ vi.mock('@dnd-kit/core', async (importOriginal) => {
   }
 })
 vi.mock('@/components/DiscoveredTray', () => ({ default: () => <div data-testid="tray" /> }))
+// Each tile shows its name and size; in edit mode it can be edited or made 1x1
 vi.mock('@/components/ServicesGrid', () => ({
   default: ({
     tiles,
     onEditService,
+    onSizeChange,
+    onEditWidget,
+    onWidgetSizeChange,
   }: {
-    tiles: { id: string; kind: string; service?: unknown }[]
-    onEditService?: (service: unknown) => void
+    tiles: Tile[]
+    onEditService?: (service: Service) => void
+    onSizeChange?: (id: string, size: CardSize) => void
+    onEditWidget?: (widget: Widget) => void
+    onWidgetSizeChange?: (widget: Widget, size: CardSize) => void
   }) => (
     <ul>
       {tiles.map((tile) => (
         <li key={tile.id}>
           {tile.id}
-          {onEditService && tile.service !== undefined && (
-            <button onClick={() => onEditService(tile.service)}>Edit {tile.id}</button>
+          {tile.kind === 'service' ? (
+            <>
+              <span>{`${tile.service.name} ${tile.service.card_size}`}</span>
+              {onEditService && (
+                <button onClick={() => onEditService(tile.service)}>Edit {tile.id}</button>
+              )}
+              {onSizeChange && (
+                <button onClick={() => onSizeChange(tile.id, '1x1')}>Resize {tile.id}</button>
+              )}
+            </>
+          ) : (
+            <>
+              <span>{`${tile.widget.title} ${tile.widget.card_size}`}</span>
+              {onEditWidget && (
+                <button onClick={() => onEditWidget(tile.widget)}>Edit {tile.id}</button>
+              )}
+              {onWidgetSizeChange && (
+                <button onClick={() => onWidgetSizeChange(tile.widget, '1x1')}>
+                  Resize {tile.id}
+                </button>
+              )}
+            </>
           )}
         </li>
       ))}
@@ -418,6 +445,53 @@ describe('DashboardView', () => {
     await waitFor(() => expect(api.getServices).toHaveBeenCalledTimes(2))
     expect(api.reorderTiles).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Loading dashboard...')).not.toBeInTheDocument()
+  })
+
+  it('undoes only the size of a resize that failed after an edit was saved', async () => {
+    let failResize!: (response: { error: { message: string } }) => void
+    vi.mocked(api.updateService)
+      .mockReturnValueOnce(new Promise((resolve) => (failResize = resolve)))
+      .mockResolvedValueOnce({ data: { ...service, name: 'Jellyfin' } })
+    render(<DashboardView />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Resize s1' }))
+    expect(screen.getByText('Plex 1x1')).toBeInTheDocument()
+    // Saved while the resize is out
+    fireEvent.click(screen.getByRole('button', { name: 'Edit s1' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save Changes' }))
+    expect(await screen.findByText(/^Jellyfin/)).toBeInTheDocument()
+    await act(async () => failResize({ error: { message: 'Server error' } }))
+    expect(screen.getByText('Jellyfin 2x1')).toBeInTheDocument()
+  })
+
+  it('undoes only the size of a widget resize that failed after an edit was saved', async () => {
+    const clock = {
+      id: 'w1',
+      board_id: 'b-home',
+      type: 'clock',
+      title: 'Clock',
+      group_id: null,
+      integration_id: null,
+      config: {},
+      card_size: '2x1',
+      position: 1,
+      refresh_seconds: 300,
+      enabled: true,
+    } as unknown as Widget
+    vi.mocked(api.getWidgets).mockResolvedValue({ data: [clock] })
+    let failResize!: (response: { error: { message: string } }) => void
+    vi.mocked(api.updateWidget)
+      .mockReturnValueOnce(new Promise((resolve) => (failResize = resolve)))
+      .mockResolvedValueOnce({ data: { ...clock, title: 'Kitchen' } })
+    render(<DashboardView />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Resize w1' }))
+    expect(screen.getByText('Clock 1x1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit w1' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save Changes' }))
+    expect(await screen.findByText(/^Kitchen/)).toBeInTheDocument()
+    await act(async () => failResize({ error: { message: 'Server error' } }))
+    expect(screen.getByText('Kitchen 2x1')).toBeInTheDocument()
   })
 
   it('leaves a board that is no longer shared', async () => {

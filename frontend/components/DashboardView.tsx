@@ -653,12 +653,14 @@ export default function DashboardView({ board }: DashboardViewProps) {
     // Prevent rapid clicks while already resizing
     if (resizingId) return
 
-    // Capture current state for rollback
-    const previousServices = services
+    // A failed resize undoes only the size: an edit saved meanwhile stays
+    const previousSize = services.find((s) => s.id === id)?.card_size
+    const showSize = (size: CardSize) =>
+      setServices((prev) => prev.map((s) => (s.id === id ? { ...s, card_size: size } : s)))
 
     // Optimistic update with loading state
     setResizingId(id)
-    setServices(services.map((s) => (s.id === id ? { ...s, card_size: newSize } : s)))
+    showSize(newSize)
 
     // Only the size: an edit saved meanwhile keeps its other fields
     try {
@@ -666,7 +668,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
       if (updated.error) throw new Error(updated.error.message)
     } catch (error) {
       console.error('Failed to update card size:', error)
-      setServices(previousServices)
+      if (previousSize) showSize(previousSize)
     } finally {
       setResizingId(null)
     }
@@ -733,15 +735,19 @@ export default function DashboardView({ board }: DashboardViewProps) {
 
   const handleWidgetSizeChange = async (widget: Widget, size: CardSize) => {
     if (resizingId) return
-    const previousWidgets = widgets
+    // As for services: a failed resize undoes only the size
+    const showSize = (cardSize: CardSize) =>
+      setWidgets((prev) =>
+        prev.map((w) => (w.id === widget.id ? { ...w, card_size: cardSize } : w))
+      )
     setResizingId(widget.id)
-    setWidgets(widgets.map((w) => (w.id === widget.id ? { ...w, card_size: size } : w)))
+    showSize(size)
     try {
       const response = await api.updateWidget(widget.id, { card_size: size })
       if (response.error) throw new Error(response.error.message)
     } catch (error) {
       console.error('Failed to update widget size:', error)
-      setWidgets(previousWidgets)
+      showSize(widget.card_size)
     } finally {
       setResizingId(null)
     }

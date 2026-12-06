@@ -694,7 +694,7 @@ func TestServiceRepository_Update(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := repo.Update(ctx, tt.service)
+			err := repo.Update(ctx, stored, tt.service)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Update() error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -711,6 +711,45 @@ func TestServiceRepository_Update(t *testing.T) {
 	}
 	if updated.URL != "https://updated.com" {
 		t.Errorf("Update() URL = %v, want %v", updated.URL, "https://updated.com")
+	}
+}
+
+// An edit saved after a resize read the service keeps its fields
+func TestServiceRepository_UpdateKeepsWhatChangedMeanwhile(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	repo := NewServiceRepository(db)
+	ctx := context.Background()
+	createServiceDirectly(t, db, &models.Service{
+		ID: "service-1", UserID: "user-1", Name: "Plex", URL: "https://plex.lan", Icon: "🎬",
+		Description: "Movies", Status: models.StatusUnknown, CardSize: models.CardSize2x1,
+		MonitoringEnabled: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	})
+	read, err := repo.GetByID(ctx, "service-1")
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
+
+	edit := *read
+	edit.Name, edit.URL, edit.Description = "Jellyfin", "https://jellyfin.lan", "Shows"
+	if err := repo.Update(ctx, read, &edit); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	resize := *read
+	resize.CardSize = models.CardSize1x1
+	if err := repo.Update(ctx, read, &resize); err != nil {
+		t.Fatalf("resize: %v", err)
+	}
+
+	stored, err := repo.GetByID(ctx, "service-1")
+	if err != nil {
+		t.Fatalf("Failed to retrieve service: %v", err)
+	}
+	if stored.Name != "Jellyfin" || stored.URL != "https://jellyfin.lan" || stored.Description != "Shows" || stored.CardSize != models.CardSize1x1 {
+		t.Errorf("stored %q %q %q %q, want the edit and the new size", stored.Name, stored.URL, stored.Description, stored.CardSize)
+	}
+	if resize.Name != "Jellyfin" || resize.CardSize != models.CardSize1x1 {
+		t.Errorf("the resize returned %q %q, not the stored service", resize.Name, resize.CardSize)
 	}
 }
 
