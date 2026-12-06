@@ -463,13 +463,20 @@ func wipeDashboard(ctx context.Context, tx *sql.Tx, userID string, boards []stri
 	return unusedIcons(ctx, tx, icons)
 }
 
+// UnusedIcons leaves out the icon files a service uses now. Checked again
+// right before files found unused earlier are deleted: another service may
+// have taken one since.
+func (r *DashboardRepository) UnusedIcons(ctx context.Context, icons []string) ([]string, error) {
+	return unusedIcons(ctx, r.db, icons)
+}
+
 // unusedIcons leaves out the icon files a service still uses: services can
 // share a file, also with other users
-func unusedIcons(ctx context.Context, tx *sql.Tx, icons []string) ([]string, error) {
+func unusedIcons(ctx context.Context, q rowQuerier, icons []string) ([]string, error) {
 	var unused []string
 	for _, icon := range icons {
 		var inUse bool
-		err := tx.QueryRowContext(ctx,
+		err := q.QueryRowContext(ctx,
 			`SELECT EXISTS (SELECT 1 FROM services WHERE icon_type = $1 AND icon_image_path = $2)`,
 			models.IconTypeImageUpload, icon).Scan(&inUse)
 		if err != nil {

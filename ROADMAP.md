@@ -51,6 +51,7 @@ In review for the next release:
 - Docker through Portainer with an API key ([#267](https://github.com/Turbootzz/Nimbus/issues/267), [PR #281](https://github.com/Turbootzz/Nimbus/pull/281))
 - Per-app options, finishing Proxmox VE, Uptime Kuma and Home Assistant ([#216](https://github.com/Turbootzz/Nimbus/issues/216), [#218](https://github.com/Turbootzz/Nimbus/issues/218), [#219](https://github.com/Turbootzz/Nimbus/issues/219), [PR #284](https://github.com/Turbootzz/Nimbus/pull/284))
 - Finishing the canvas layout with sections ([#221](https://github.com/Turbootzz/Nimbus/issues/221), [PR #287](https://github.com/Turbootzz/Nimbus/pull/287))
+- SiteWatcher integration ([#299](https://github.com/Turbootzz/Nimbus/issues/299), [PR #302](https://github.com/Turbootzz/Nimbus/pull/302))
 
 ## v2.1 Discovery & MCP
 

@@ -473,9 +473,7 @@ func (r *syncRun) apply(stored *storedDashboard) (*dashdoc.Summary, error) {
 	}
 
 	// Committed. The rest mirrors what the normal update and delete paths do.
-	for _, icon := range r.staleIcons {
-		s.Images.Remove(ImageIcon, icon)
-	}
+	s.RemoveIcons(r.ctx, r.staleIcons)
 	for _, integration := range r.reconnect {
 		s.IntegrationService.states.Delete(integration.ID)
 	}
