@@ -189,8 +189,10 @@ func (t *tools) register(server *mcp.Server) {
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &notDestructive, IdempotentHint: true},
 	}, t.recheckService)
 
-	// Personal fork: add_service and move_service (tools_personal.go)
+	// Personal fork: add_service and move_service (tools_personal.go), and
+	// the tools that organize the dashboard (tools_manage.go)
 	t.registerPersonal(server)
+	t.registerManage(server)
 
 	server.AddResource(&mcp.Resource{
 		URI:         DashboardURI,

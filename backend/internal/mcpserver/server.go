@@ -87,6 +87,12 @@ type Deps struct {
 	// Writer turns on the tools that change services (personal fork,
 	// tools_personal.go); nil leaves them out
 	Writer ServiceWriter
+	// API turns on the tools that show and change how the dashboard is
+	// organized (personal fork, tools_manage.go): it runs a request against
+	// the REST API of this server. nil leaves them out. AllowDelete adds the
+	// two that delete.
+	API         APIFunc
+	AllowDelete bool
 
 	// For token authentication on the HTTP endpoint
 	Users  *repository.UserRepository
@@ -98,7 +104,7 @@ func NewServer(deps Deps) *mcp.Server {
 	server := mcp.NewServer(
 		&mcp.Implementation{Name: "nimbus", Title: "Nimbus", Version: "1.0.0"},
 		&mcp.ServerOptions{
-			Instructions: instructions,
+			Instructions: instructions + personalInstructions(deps),
 			// Requests are stateless, so no logging and no list-changed notifications
 			Capabilities: &mcp.ServerCapabilities{
 				Tools:     &mcp.ToolCapabilities{},
@@ -109,6 +115,18 @@ func NewServer(deps Deps) *mcp.Server {
 	t := &tools{deps}
 	t.register(server)
 	return server
+}
+
+// personalInstructions is what the tools of the personal fork add to the
+// instructions, when they are on
+func personalInstructions(deps Deps) string {
+	switch {
+	case deps.API == nil:
+		return ""
+	case deps.AllowDelete:
+		return manageInstructions + deleteInstructions
+	}
+	return manageInstructions
 }
 
 // NewHandler serves the MCP server over Streamable HTTP. Requests need an API
@@ -152,6 +170,10 @@ const maxBodyBytes = 1 << 20
 
 const tokenIDKey = "token_id"
 
+// tokenKey holds the token itself: the tools of the personal fork that go
+// through the REST API (tools_manage.go) make their requests with it
+const tokenKey = "token"
+
 // verifyToken resolves the bearer token to its owner and scopes
 func verifyToken(deps Deps) auth.TokenVerifier {
 	return func(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
@@ -171,7 +193,7 @@ func verifyToken(deps Deps) auth.TokenVerifier {
 		info := &auth.TokenInfo{
 			Scopes: apiToken.Scopes,
 			UserID: user.ID,
-			Extra:  map[string]any{tokenIDKey: apiToken.ID},
+			Extra:  map[string]any{tokenIDKey: apiToken.ID, tokenKey: token},
 		}
 		if apiToken.ExpiresAt != nil {
 			info.Expiration = *apiToken.ExpiresAt
@@ -197,6 +219,8 @@ func rateLimit(next http.Handler) http.Handler {
 type caller struct {
 	userID string
 	scopes []string
+	// The API token of the request, for tools_manage.go
+	token string
 }
 
 // callerOf reads who makes a request from the verified token
@@ -204,5 +228,6 @@ func callerOf(extra *mcp.RequestExtra) (caller, error) {
 	if extra == nil || extra.TokenInfo == nil || extra.TokenInfo.UserID == "" {
 		return caller{}, fmt.Errorf("not authenticated")
 	}
-	return caller{userID: extra.TokenInfo.UserID, scopes: extra.TokenInfo.Scopes}, nil
+	token, _ := extra.TokenInfo.Extra[tokenKey].(string)
+	return caller{userID: extra.TokenInfo.UserID, scopes: extra.TokenInfo.Scopes, token: token}, nil
 }
