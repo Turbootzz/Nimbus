@@ -1761,7 +1761,8 @@
       "label": "Onglets",
       "wrap": "Sur plusieurs lignes",
       "side": "Barre latérale",
-      "row": "Une ligne"
+      "row": "Une ligne",
+      "sectionsOf": "Sections de {name}"
     }
   }
 }

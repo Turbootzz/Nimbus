@@ -273,6 +273,16 @@ export default function DashboardView({ board }: DashboardViewProps) {
     return counts
   }, [tiles, groups, tabTree])
 
+  // Personal fork: in edit mode every group has a tab, and with many groups
+  // inside groups they are too many to tell apart. Off the one line of
+  // upstream, the bar shows the groups that are tabs of their own and, apart,
+  // the groups inside the open one.
+  const twoLevels = isEditMode && tabBar !== 'row'
+  const barTabs = twoLevels ? nestedTree.tabs : tabTree.tabs
+  const openTabId =
+    twoLevels && shownGroupId ? (nestedTree.tabOf[shownGroupId] ?? shownGroupId) : null
+  const barSections = openTabId ? nestedTree.inside[openTabId] : undefined
+
   // Personal fork: the organizer lists every tab with its sections
   const [organizing, setOrganizing] = useState(false)
   const closeOrganizer = useCallback(() => setOrganizing(false), [])
@@ -1074,7 +1084,9 @@ export default function DashboardView({ board }: DashboardViewProps) {
       readOnlyNote={
         kiosk ? null : viewer ? t('readOnlyShared') : configFile === undefined ? null : undefined
       }
-      groups={tabTree.tabs}
+      groups={barTabs}
+      tabSections={barSections}
+      openTabId={openTabId}
       selectedGroupId={shownGroupId}
       onSelectGroup={handleSelectGroup}
       onCreateGroup={handleCreateGroup}
@@ -1195,7 +1207,9 @@ export default function DashboardView({ board }: DashboardViewProps) {
   const tabColumn = tabbed && tabBar === 'side' && tabTree.tabs.length > 0 && (
     <aside className="mb-4 lg:mb-0 lg:w-56 lg:shrink-0">
       <GroupTabs
-        groups={tabTree.tabs}
+        groups={barTabs}
+        subgroups={barSections}
+        openGroupId={openTabId}
         selectedGroupId={shownGroupId}
         onSelectGroup={handleSelectGroup}
         onCreateGroup={handleCreateGroup}

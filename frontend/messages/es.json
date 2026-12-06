@@ -1761,7 +1761,8 @@
       "label": "Pestañas",
       "wrap": "En varias filas",
       "side": "Barra lateral",
-      "row": "Una fila"
+      "row": "Una fila",
+      "sectionsOf": "Secciones de {name}"
     }
   }
 }

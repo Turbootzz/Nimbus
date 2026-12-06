@@ -35,6 +35,9 @@ interface DashboardHeaderProps {
   // Personal fork: how the tabs are laid out, and the tiles of each
   tabBar?: TabBar
   tabCounts?: Record<string, number>
+  // Edit mode: the groups inside the open tab, and that tab
+  tabSections?: Group[]
+  openTabId?: string | null
 }
 
 export default function DashboardHeader({
@@ -55,6 +58,8 @@ export default function DashboardHeader({
   readOnlyNote,
   tabBar,
   tabCounts,
+  tabSections,
+  openTabId,
 }: DashboardHeaderProps) {
   const t = useTranslations('dashboard.header')
   const note = readOnlyNote === undefined ? t('readOnlyConfig') : readOnlyNote
@@ -74,6 +79,8 @@ export default function DashboardHeader({
             isDraggingTab={isDraggingTab}
             variant={tabBar}
             counts={tabCounts}
+            subgroups={tabSections}
+            openGroupId={openTabId}
           />
         )}
       </div>
