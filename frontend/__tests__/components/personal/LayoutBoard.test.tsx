@@ -92,6 +92,10 @@ interface HarnessProps {
   onEditSection?: (group: Group) => void
   onAddSection?: (name: string) => void
   onRemove?: () => void
+  destinations?: { label: string; options: { id: string; name: string }[] }[]
+  // The tiles change group when the board says so, as on the dashboard: one
+  // sent to a group outside the tab is no longer among them
+  live?: boolean
 }
 
 // The board with the layout kept the way the dashboard keeps it
@@ -101,14 +105,26 @@ function Harness({
   onMoveTile = () => {},
   editing = false,
   canSave = true,
+  live = false,
   ...rest
 }: HarnessProps) {
   const [layout, setLayout] = useState(start ?? newLayout(content))
+  const [homes, setHomes] = useState<Record<string, string>>({})
+  const inTab = new Set([tab.id, ...subgroups.map((g) => g.id)])
+  const shown = tiles
+    .filter((tile) => !homes[tile.id] || inTab.has(homes[tile.id]))
+    .map((tile) =>
+      !homes[tile.id]
+        ? tile
+        : tile.kind === 'service'
+          ? ({ ...tile, service: { ...tile.service, group_id: homes[tile.id] } } as Tile)
+          : ({ ...tile, widget: { ...tile.widget, group_id: homes[tile.id] } } as Tile)
+    )
   return (
     <LayoutBoard
       group={tab}
       subgroups={subgroups}
-      tiles={tiles}
+      tiles={shown}
       layout={layout}
       editing={editing}
       canSave={canSave}
@@ -129,7 +145,10 @@ function Harness({
         setLayout(next)
         onChange?.(next)
       }}
-      onMoveTile={onMoveTile}
+      onMoveTile={(tile, groupId) => {
+        if (live) setHomes((now) => ({ ...now, [tile.id]: groupId }))
+        onMoveTile(tile, groupId)
+      }}
       {...rest}
     />
   )
@@ -141,6 +160,13 @@ const section = (id: string) =>
   document.querySelector<HTMLElement>(`[data-layout-section="${id}"]`)!
 const press = (key: string, name: string, shiftKey = false) =>
   fireEvent.keyDown(tileOf(key), { key: name, shiftKey })
+// The menu of a tile, opened with its button, and one of its items
+const openMenu = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `Actions of ${name}` }))
+  return within(screen.getByRole('menu', { name: `Actions of ${name}` }))
+}
+const choose = (name: string, item: string) =>
+  fireEvent.click(openMenu(name).getByRole('menuitem', { name: item }))
 
 describe('LayoutBoard, looked at', () => {
   it('gives each section its share of the page and each tile its cell', () => {
@@ -262,7 +288,8 @@ describe('LayoutBoard, in edit mode', () => {
     expect(cell('service:calibre')).toBe('3 / span 2 | 1 / span 1')
     press('service:calibre', 'f')
     expect(tileOf('service:calibre')).toHaveAccessibleName('calibre, 2x1')
-    expect(screen.queryByRole('button', { name: 'Pin calibre' })).toBeNull()
+    // Nothing to pin in its menu either
+    expect(openMenu('calibre').queryByRole('menuitem', { name: 'Pin here' })).toBeNull()
   })
 
   it('undoes and redoes, with the buttons and the keyboard', () => {
@@ -299,11 +326,14 @@ describe('LayoutBoard, in edit mode', () => {
     expect(cell('service:plex')).toBe('1 / span 2 | 3 / span 1')
     fireEvent.click(media.getByRole('button', { name: 'Compact' }))
     expect(cell('service:plex')).toBe('1 / span 2 | 1 / span 1')
-    fireEvent.click(media.getByRole('button', { name: 'Pin plex' }))
+    // Pinned from its menu; the lock that shows it is pinned also frees it
+    choose('plex', 'Pin here')
     expect(media.getByRole('button', { name: 'Unpin plex' })).toHaveAttribute(
       'aria-pressed',
       'true'
     )
+    expect(openMenu('plex').getByRole('menuitem', { name: 'Unpin' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
 
     const width = media.getByRole('button', { name: /^Width of Multimedia: 6 of 6 columns/ })
     expect(width).toHaveTextContent('Full')
@@ -400,7 +430,7 @@ describe('LayoutBoard, in edit mode', () => {
       { id: saved.notes[0].id, section: 'ocio', text: 'Comprar discos' },
     ])
     expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('Comprar discos')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Note' }))
+    choose('Note', 'Delete')
     expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull()
     expect(onChange.mock.calls[2][0].notes).toEqual([])
   })
@@ -409,12 +439,233 @@ describe('LayoutBoard, in edit mode', () => {
     const onEditTile = vi.fn()
     const onDeleteTile = vi.fn()
     render(<Harness editing onEditTile={onEditTile} onDeleteTile={onDeleteTile} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Edit plex' }))
+    choose('plex', 'Edit…')
     expect(onEditTile.mock.calls[0][0].id).toBe('plex')
+    // The menu closes with what it was opened for
+    expect(screen.queryByRole('menu')).toBeNull()
     // Services are deleted from their form; widgets here
-    expect(screen.queryByRole('button', { name: 'Delete plex' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Delete web' }))
+    expect(openMenu('plex').queryByRole('menuitem', { name: 'Delete' })).toBeNull()
+    choose('web', 'Delete')
     expect(onDeleteTile.mock.calls[0][0].id).toBe('web')
+    // A double click on the tile edits it, too
+    fireEvent.doubleClick(tileOf('service:kavita'))
+    expect(onEditTile.mock.calls[1][0].id).toBe('kavita')
+  })
+
+  it('opens the menu of a tile with its button, the right button or Enter', () => {
+    render(<Harness editing onEditTile={() => {}} />)
+    const toggle = screen.getByRole('button', { name: 'Actions of plex' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const menu = screen.getByRole('menu', { name: 'Actions of plex' })
+    // The first item has the focus, and the arrows walk them
+    expect(within(menu).getByRole('menuitem', { name: 'Edit…' })).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(within(menu).getByRole('menuitem', { name: 'Small' })).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    expect(within(menu).getByRole('combobox', { name: 'Move plex to' })).toHaveFocus()
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    fireEvent.contextMenu(tileOf('service:kavita'))
+    expect(screen.getByRole('menu', { name: 'Actions of kavita' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    press('service:calibre', 'Enter')
+    expect(screen.getByRole('menu', { name: 'Actions of calibre' })).toBeInTheDocument()
+  })
+
+  it('sizes a tile from its menu: the sizes of always, the whole row, or any other', () => {
+    render(<Harness editing />)
+    expect(openMenu('plex').getByRole('menuitem', { name: 'Wide' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Large' }))
+    expect(cell('service:plex')).toBe('1 / span 2 | 1 / span 2')
+    choose('plex', 'Whole row')
+    expect(cell('service:plex')).toBe('1 / span 6 | 1 / span 2')
+    choose('plex', 'Small')
+    expect(cell('service:plex')).toBe('1 / span 1 | 1 / span 1')
+    choose('plex', 'Other…')
+    expect(screen.getByRole('dialog', { name: /plex$/ })).toBeInTheDocument()
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  const rail = [{ label: 'Railway', options: [{ id: 'rail', name: 'Railway' }] }]
+  const moveTo = (name: string, id: string) =>
+    fireEvent.change(openMenu(name).getByRole('combobox', { name: `Move ${name} to` }), {
+      target: { value: id },
+    })
+
+  // Who was sent where, by name
+  const sent = () => {
+    const calls: string[] = []
+    return {
+      calls,
+      onMoveTile: (tile: Tile, groupId: string) => calls.push(`${tile.id} > ${groupId}`),
+    }
+  }
+
+  it('sends a tile to another section, with cells or without, from its menu', () => {
+    const { calls, onMoveTile } = sent()
+    const onChange = vi.fn()
+    render(<Harness live editing onMoveTile={onMoveTile} onChange={onChange} destinations={rail} />)
+    // Every other section of the tab, then the other tabs
+    const places = openMenu('calibre').getByRole('combobox', { name: 'Move calibre to' })
+    expect(
+      [...places.querySelectorAll('optgroup')].map(
+        (g) =>
+          `${g.label}: ${[...g.querySelectorAll('option')].map((o) => o.textContent).join(', ')}`
+      )
+    ).toEqual(['This tab: Multimedia, Noticias, Enlaces, Vacía', 'Railway: Railway'])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    // From a section, the group of the tab is a place too
+    expect(openMenu('plex').getByRole('option', { name: 'Ocio (no section)' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+
+    // To a section with cells: after its last tile
+    moveTo('calibre', 'media')
+    expect(calls).toEqual(['calibre > media'])
+    expect(within(section('media')).getByText('calibre')).toBeInTheDocument()
+    expect(cell('service:calibre')).toBe('4 / span 2 | 1 / span 1')
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    // To a section with a style of its own: it has no cells to give, so the
+    // layout is left as it is and the tile only changes group
+    moveTo('kavita', 'links')
+    expect(calls).toEqual(['calibre > media', 'kavita > links'])
+    expect(within(screen.getByTestId('styled')).getByText('kavita')).toBeInTheDocument()
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    // One step back each
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(calls[2]).toBe('kavita > ocio')
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(calls[3]).toBe('calibre > ocio')
+    expect(within(section('ocio')).getByText('calibre')).toBeInTheDocument()
+    expect(within(section('ocio')).getByText('kavita')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+    expect(calls[4]).toBe('calibre > media')
+  })
+
+  it('sends a tile to another tab, and undo brings it back though it is gone', () => {
+    const { calls, onMoveTile } = sent()
+    render(<Harness live editing onMoveTile={onMoveTile} destinations={rail} />)
+    moveTo('plex', 'rail')
+    expect(calls).toEqual(['plex > rail'])
+    expect(tileOf('service:plex')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(calls[1]).toBe('plex > media')
+    expect(tileOf('service:plex')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+    expect(calls[2]).toBe('plex > rail')
+    expect(tileOf('service:plex')).toBeNull()
+  })
+
+  it('keeps a note among the cells: no tabs, no sections with their own style', () => {
+    render(
+      <Harness
+        start={addNote(newLayout(content), content, 'ocio', 'n1')}
+        editing
+        destinations={rail}
+      />
+    )
+    const places = openMenu('Note').getByRole('combobox', { name: 'Move Note to' })
+    expect([...places.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'Choose…',
+      'Multimedia',
+      'Noticias',
+      'Vacía',
+    ])
+    fireEvent.change(places, { target: { value: 'media' } })
+    expect(within(section('media')).getByRole('textbox', { name: 'Note' })).toBeInTheDocument()
+  })
+
+  // The pointer: happy-dom measures nothing, so every rectangle is empty and
+  // no cell is ever under it. What is left is what this is about: the
+  // section, or the tab of the bar, the pointer is over.
+  const dragTo = (name: string, x: number, y: number) => {
+    fireEvent.pointerDown(screen.getByRole('button', { name: `Move ${name}` }), { button: 0 })
+    fireEvent.pointerMove(window, { clientX: x, clientY: y })
+  }
+  const drop = (x: number, y: number) => fireEvent.pointerUp(window, { clientX: x, clientY: y })
+  const boxed = (el: HTMLElement) =>
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      right: 300,
+      top: 100,
+      bottom: 200,
+      width: 200,
+      height: 100,
+      x: 100,
+      y: 100,
+      toJSON: () => ({}),
+    })
+
+  it('drops a tile on a section that has no cells for it', () => {
+    const onMoveTile = vi.fn()
+    render(<Harness editing onMoveTile={onMoveTile} />)
+    boxed(section('links'))
+    dragTo('calibre', 150, 150)
+    // Said while it is dragged, and shown on the section
+    expect(screen.getByText('Move to Enlaces')).toBeInTheDocument()
+    expect(section('links').className).toContain('border-primary')
+    drop(150, 150)
+    expect(onMoveTile).toHaveBeenCalledWith(tiles[0], 'links')
+    expect(screen.queryByText('Move to Enlaces')).toBeNull()
+    // Its own section is not a place to go
+    onMoveTile.mockClear()
+    boxed(section('ocio'))
+    dragTo('kavita', 150, 150)
+    drop(150, 150)
+    expect(onMoveTile).not.toHaveBeenCalled()
+  })
+
+  it('drops a tile on a tab of the bar, of its tab or of another', () => {
+    const onMoveTile = vi.fn()
+    render(
+      <>
+        <div data-group-id="rail">Railway</div>
+        <div data-group-id="media">Multimedia</div>
+        <div data-group-id="other">Unknown</div>
+        <Harness editing onMoveTile={onMoveTile} destinations={rail} />
+      </>
+    )
+    const bar = (id: string) => document.querySelector<HTMLElement>(`[data-group-id="${id}"]`)!
+    const under = vi.fn()
+    document.elementFromPoint = under
+    under.mockReturnValue(bar('rail'))
+    dragTo('calibre', 10, 10)
+    expect(screen.getByText('Move to Railway')).toBeInTheDocument()
+    expect(bar('rail')).toHaveAttribute('data-drop-over')
+    drop(10, 10)
+    expect(onMoveTile).toHaveBeenLastCalledWith(tiles[0], 'rail')
+    expect(bar('rail')).not.toHaveAttribute('data-drop-over')
+
+    // A section of its own tab, by its tab in the bar
+    under.mockReturnValue(bar('media'))
+    dragTo('kavita', 10, 10)
+    expect(section('media').className).toContain('border-primary')
+    drop(10, 10)
+    expect(onMoveTile).toHaveBeenLastCalledWith(tiles[1], 'media')
+
+    // A group nobody named as a place is not one
+    onMoveTile.mockClear()
+    under.mockReturnValue(bar('other'))
+    dragTo('stremio', 10, 10)
+    expect(screen.queryByText(/^Move to/)).toBeNull()
+    drop(10, 10)
+    expect(onMoveTile).not.toHaveBeenCalled()
+  })
+
+  it('says where a card can be dropped in a section with none', () => {
+    render(<Harness editing />)
+    expect(within(section('vacia')).getByText('Drop a card here')).toBeInTheDocument()
+    expect(within(section('media')).queryByText('Drop a card here')).toBeNull()
   })
 
   it('adds a section and removes the layout, asking first', () => {
@@ -478,11 +729,16 @@ describe('LayoutBoard, widgets as sections', () => {
     fireEvent.click(own.getByRole('button', { name: /^Width of web: 2 of 6/ }))
     expect(section('widget:web').style.gridColumn).toBe('span 3')
     expect(cell('widget:web')).toBe('1 / span 3 | 1 / span 2')
-    // The tile keeps the pencil and the bin, without handle, lock or size
-    expect(own.getByRole('button', { name: 'Edit web' })).toBeInTheDocument()
-    expect(own.getByRole('button', { name: 'Delete web' })).toBeInTheDocument()
+    // The tile keeps its menu, to edit or delete it: no handle, size or place to go
     expect(own.queryByRole('button', { name: 'Move web' })).toBeNull()
     expect(own.queryByRole('button', { name: /^Size of web/ })).toBeNull()
+    expect(
+      openMenu('web')
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+    ).toEqual(['Edit…', 'Delete'])
+    expect(screen.queryByRole('combobox', { name: 'Move web to' })).toBeNull()
+    fireEvent.keyDown(window, { key: 'Escape' })
     // Only its height changes with the keyboard
     press('widget:web', 'ArrowDown', true)
     expect(cell('widget:web')).toBe('1 / span 3 | 1 / span 3')

@@ -183,12 +183,13 @@ Con diseño, la página de la pestaña es una rejilla de 6, 8 o 12 columnas. Sus
 | Orden de las secciones | Arrastrar el asa del rótulo sobre otra sección, o las flechas del teclado con el asa enfocada |
 | Sección libre u ordenada | Botón «Libre»/«Ordenada». Ordenada: las tarjetas se recolocan solas, sin huecos. Libre: cada una se queda donde se suelta y empuja hacia abajo a las que pisa |
 | Compactar | En una sección libre, sube las tarjetas hasta que chocan con otra |
-| Mover una tarjeta | Arrastrar su asa a cualquier celda, de su sección o de otra. Soltarla en otra sección la cambia de grupo |
+| Mover una tarjeta | Arrastrar su asa a cualquier celda, de su sección o de otra. Soltarla en otra sección la cambia de grupo: vale cualquier punto de la sección (también su rótulo, una sección plegada o una con otro estilo de mosaico), su píldora en la barra de pestañas, u otra pestaña. Mientras se arrastra, una etiqueta junto al puntero dice a dónde va |
+| Menú de la tarjeta | El botón ⋯, el botón derecho del ratón o `Intro` con la tarjeta enfocada: «Editar…», tamaños (pequeña, ancha, grande, toda la fila, u «Otro…» para la cuadrícula), «Mover a» (las secciones de la pestaña y, debajo, las demás pestañas con las suyas), «Fijar aquí» y «Eliminar». El doble clic sobre la tarjeta la edita |
 | Tamaño de una tarjeta | Tirar de su esquina inferior derecha, o la etiqueta azul, que abre una cuadrícula para elegirlo. Cualquier ancho hasta el de su sección y hasta 12 filas |
-| Fijar | El candado (secciones libres): las demás tarjetas la rodean en vez de empujarla |
+| Fijar | «Fijar aquí» en el menú de la tarjeta, o `F` (secciones libres): las demás tarjetas la rodean en vez de empujarla. La fijada lleva un candado, que al pulsarlo la suelta |
 | Plegar una sección | La flecha del rótulo, también fuera del modo edición. En un tablero propio se recuerda |
-| Deshacer y rehacer | Botones de la barra de edición, `Ctrl+Z` y `Ctrl+Mayús+Z`. Hasta 50 pasos, mientras la pestaña siga abierta |
-| Teclado | Con una tarjeta enfocada: flechas la mueven, `Mayús`+flechas cambian su tamaño, `F` la fija |
+| Deshacer y rehacer | Botones de la barra de edición, `Ctrl+Z` y `Ctrl+Mayús+Z`. Hasta 50 pasos, mientras la pestaña siga abierta. Incluye los cambios de grupo: una tarjeta enviada a otra pestaña vuelve a su celda |
+| Teclado | Con una tarjeta enfocada: flechas la mueven, `Mayús`+flechas cambian su tamaño, `F` la fija, `Intro` abre su menú |
 | Plantillas | Menú «Esta pestaña». Reparten los anchos de todas las secciones: principal y lateral, dos mitades, tres columnas, todo apilado |
 | Altura de fila | Menú «Esta pestaña». Compacta (¾), normal o amplia (1¼) respecto a la fila de la rejilla estándar |
 | Columnas | Menú «Esta pestaña». 6, 8 o 12. Al cambiarlas todo conserva su proporción; con 12, una tarjeta de 2 columnas es la pequeña de siempre |
@@ -204,9 +205,9 @@ Detalles:
 - **A qué sección pertenece una tarjeta** sigue siendo su grupo. Si se mueve o se borra por otro lado, el diseño se ajusta solo: lo que ya no está pierde su celda y lo nuevo ocupa el primer hueco.
 - **Pantallas estrechas** (menos de 640 px de ancho del panel): las secciones se apilan y las tarjetas se leen por filas, a una o dos columnas. No hay una segunda colocación que mantener; en esas pantallas el modo edición solo deja editar o borrar tarjetas.
 - **Widgets como secciones.** El widget sigue perteneciendo a su grupo; solo cambia dónde se dibuja, así que al quitar la casilla vuelve a su sitio. En una sección de widget no cabe nada más: no se le sueltan tarjetas ni notas, y su tarjeta no se saca arrastrando.
-- **Secciones con otro estilo de mosaico** (lista, tabla, chips…): conservan su propia disposición. Tienen ancho, orden y pliegue, pero no celdas.
+- **Secciones con otro estilo de mosaico** (lista, tabla, chips…): conservan su propia disposición. Tienen ancho, orden y pliegue, pero no celdas. Reciben tarjetas arrastradas como cualquier otra (la tarjeta cambia de grupo y pierde su celda). Sus propias tarjetas se reordenan arrastrando dentro de la sección y se sueltan en otra sección del diseño o en la barra de pestañas.
 - **Tableros compartidos:** quien mira un tablero ajeno ve su diseño (la lista de diseños sigue a `?board=`) y puede plegar secciones para sí, sin guardarlo.
-- **Límites:** en modo edición las tarjetas de un diseño no se pueden soltar sobre otra pestaña (se cambia el grupo desde el formulario del servicio). Deshacer no cubre crear una sección ni borrar un widget. La vista de lista global y la vista por secciones no usan el diseño.
+- **Límites:** deshacer no cubre crear una sección ni borrar un widget, ni lo que se mueve desde una sección con otro estilo (esas tarjetas las arrastra el panel, no el diseño). En pantallas estrechas no hay arrastre: se mueve con «Mover a» del menú de la tarjeta, y ahí no hay deshacer. La vista de lista global y la vista por secciones no usan el diseño.
 - Volver a la imagen del autor no rompe nada: la tabla se queda sin usar.
 
 ### 23. Organizador de pestañas y secciones
@@ -262,12 +263,13 @@ Las funciones 22 a 24 se fueron sumando al modo edición cada una con sus botone
 | «Esta pestaña» | El diseño libre de la pestaña: activarlo o, si lo tiene, plantilla, altura de fila, columnas, widgets como secciones y quitarlo. Debajo, el grupo: nombre, color y estilo de mosaico, y eliminarlo (el grupo por defecto no se elimina) |
 | «Panel» | Lo que afecta a todas las pestañas: el organizador (función 23) y la colocación de la barra de pestañas (función 24) |
 
-A su derecha, «Deshacer» y «Rehacer», y al final «Listo», siempre en el mismo sitio.
+A su derecha, «Deshacer» y «Rehacer», y al final el botón de ayuda («?») y «Listo», siempre en el mismo sitio.
 
 - Con una sección abierta, el segundo menú se llama «Esta sección» y edita o elimina el grupo de la sección. El diseño libre es de la pestaña: ahí el menú lo dice y no lo ofrece.
 - Las pestañas ya no llevan lápiz ni papelera, ni el «+» al final de la tira: se editan desde «Esta pestaña» y se crean desde «+ Añadir». Se siguen reordenando y recibiendo tarjetas arrastradas.
 - «Deshacer» y «Rehacer» son los del diseño libre (hasta 50 pasos). En una pestaña sin diseño están apagados: no hay nada que deshacer.
 - Los menús se cierran al elegir, con `Esc` o al pulsar fuera. Los ajustes del diseño y la colocación de las pestañas dejan el menú abierto, para probar varios seguidos.
+- **Ayuda:** la primera vez, bajo la barra aparecen cuatro pistas de cómo se mueve, se cambia de tamaño y se edita una tarjeta, distintas según la pestaña tenga diseño libre o no. «Entendido» las cierra y el navegador lo recuerda (`localStorage`); «?» las vuelve a mostrar.
 - Los controles del diseño los sigue dibujando el propio diseño (`LayoutBoard`), dentro de los huecos que le deja la barra (`components/personal/EditBar.tsx`); no hay datos ni rutas nuevas.
 - **Dónde no cambia nada:** sin pestañas (agrupación desactivada o vista por secciones) y en un tablero ajeno compartido se conserva la cabecera del autor («Añadir widget», «Añadir servicio», «Listo»). En la vista de lista con pestañas la barra está, sin la parte del diseño.
 
@@ -289,7 +291,7 @@ A su derecha, «Deshacer» y «Rehacer», y al final «Listo», siempre en el mi
 
 Las pruebas automáticas (GitHub Actions, con PostgreSQL de verdad para las migraciones) cubren toda la lógica. **Las integraciones solo se han probado contra servidores simulados**, escritos a partir de la documentación de cada API: Technitium, NetAlertX, What's Up Docker, Plex, Railway, n8n, FRED, Raindrop y Proxmox pueden necesitar un ajuste al conectarlas con las instancias reales. Lo mismo vale para el acceso de invitado detrás de Caddy.
 
-Del diseño libre (función 22), las pruebas automáticas cubren la aritmética, el guardado y el manejo con teclado y botones. Los gestos con el ratón (arrastrar, tirar de esquinas y bordes) dependen de medidas reales de pantalla: están probados a mano en Chrome con el componente y las tarjetas reales, no en GitHub Actions. Lo mismo la barra de edición (función 25): las pruebas automáticas cubren qué ofrece cada menú y qué hace; que los menús queden por encima de las pestañas y quepan en una pantalla de móvil está comprobado a mano en Chrome.
+Del diseño libre (función 22), las pruebas automáticas cubren la aritmética, el guardado y el manejo con teclado y botones. Los gestos con el ratón (arrastrar, tirar de esquinas y bordes) dependen de medidas reales de pantalla: están probados a mano en Chrome con el componente y las tarjetas reales, no en GitHub Actions. Lo mismo la barra de edición (función 25): las pruebas automáticas cubren qué ofrece cada menú y qué hace; que los menús queden por encima de las pestañas y quepan en una pantalla de móvil está comprobado a mano en Chrome. Los arrastres entre secciones y hacia la barra de pestañas (los del diseño y los del panel) están comprobados en Chrome con el panel entero y un servidor simulado en memoria; las pruebas automáticas cubren a qué grupo va la tarjeta y el deshacer, no el gesto.
 
 ## Desplegar como beta, junto al Nimbus de siempre
 

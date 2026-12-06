@@ -369,3 +369,9 @@ html[data-layout='pending'] [data-main-content] {
   padding: 0.375rem 0.75rem;
   font-size: 0.875rem;
 }
+
+/* Personal fork: the tab of the bar a tile of a free layout is dragged over */
+[data-drop-over] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
