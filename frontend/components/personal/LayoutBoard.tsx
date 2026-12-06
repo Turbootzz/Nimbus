@@ -878,7 +878,7 @@ export default function LayoutBoard({
         }}
       >
         {(editing || !own) && (
-          <h3 className="mb-3 flex flex-wrap items-center gap-2">
+          <h3 className="wallpaper-surface wallpaper:rounded-lg wallpaper:px-2 wallpaper:py-1.5 mb-3 flex flex-wrap items-center gap-2">
             {arranging && (
               <button
                 type="button"
@@ -1014,7 +1014,7 @@ export default function LayoutBoard({
             {section.tiles.map((tile) => renderTile(tile, section))}
             {arranging && count === 0 && !ghost && (
               <p
-                className="text-text-muted pointer-events-none flex items-center justify-center text-xs"
+                className="text-text-muted wallpaper-surface wallpaper:rounded-md wallpaper:px-3 wallpaper:py-1 pointer-events-none place-self-center text-xs"
                 style={{ gridColumn: '1 / -1', gridRow: '1' }}
               >
                 {t('section.empty')}

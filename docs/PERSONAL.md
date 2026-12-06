@@ -255,6 +255,8 @@ Detalles:
 - **Vista de lista global:** el estilo del grupo manda sobre la vista «lista» de todo el panel, como ya hacían los chips.
 - La migración `900006` amplía la restricción de `groups.tile_style`. Volver a la imagen del autor con grupos en un estilo nuevo exige pasarlos antes a «Tarjetas» (la migración inversa lo hace).
 
+Las columnas de cada estilo siguen el ancho que tienen sus mosaicos, no el de la pantalla (consultas de contenedor de CSS sobre el envoltorio que dibuja `StyledTiles`). A página completa se ven como siempre; dentro de una sección estrecha de un diseño libre (función 22) pasan a menos columnas en vez de apretarse.
+
 ### 22. Diseño libre de una pestaña
 
 En la vista de pestañas, cada pestaña puede tener un diseño propio. Se activa en modo edición desde el menú «Esta pestaña» de la barra de edición (función 25) con «Diseño libre», y se quita en el mismo menú con «Quitar diseño» (la pestaña vuelve a la rejilla de siempre; las tarjetas no cambian). Una pestaña sin diseño se ve y se edita exactamente como antes.
@@ -289,7 +291,7 @@ Detalles:
 - **A qué sección pertenece una tarjeta** sigue siendo su grupo. Si se mueve o se borra por otro lado, el diseño se ajusta solo: lo que ya no está pierde su celda y lo nuevo ocupa el primer hueco.
 - **Pantallas estrechas** (menos de 640 px de ancho del panel): las secciones se apilan y las tarjetas se leen por filas, a una o dos columnas. No hay una segunda colocación que mantener; en esas pantallas el modo edición solo deja editar o borrar tarjetas.
 - **Widgets como secciones.** El widget sigue perteneciendo a su grupo; solo cambia dónde se dibuja, así que al quitar la casilla vuelve a su sitio. En una sección de widget no cabe nada más: no se le sueltan tarjetas ni notas, y su tarjeta no se saca arrastrando.
-- **Secciones con otro estilo de mosaico** (lista, tabla, chips…): conservan su propia disposición. Tienen ancho, orden y pliegue, pero no celdas. Reciben tarjetas arrastradas como cualquier otra (la tarjeta cambia de grupo y pierde su celda). Sus propias tarjetas se reordenan arrastrando dentro de la sección y se sueltan en otra sección del diseño o en la barra de pestañas.
+- **Secciones con otro estilo de mosaico** (lista, tabla, chips…): conservan su propia disposición. Tienen ancho, orden y pliegue, pero no celdas. Cada estilo cuenta sus columnas por el ancho de su sección, no por el de la pantalla (función 21): en un tercio de página una lista va a una columna y la tabla enseña solo nombre y estado. Reciben tarjetas arrastradas como cualquier otra (la tarjeta cambia de grupo y pierde su celda). Sus propias tarjetas se reordenan arrastrando dentro de la sección y se sueltan en otra sección del diseño o en la barra de pestañas.
 - **Tableros compartidos:** quien mira un tablero ajeno ve su diseño (la lista de diseños sigue a `?board=`) y puede plegar secciones para sí, sin guardarlo.
 - **Límites:** deshacer no cubre crear una sección ni borrar un widget, ni lo que se mueve desde una sección con otro estilo (esas tarjetas las arrastra el panel, no el diseño). En pantallas estrechas no hay arrastre: se mueve con «Mover a» del menú de la tarjeta, y ahí no hay deshacer. La vista de lista global y la vista por secciones no usan el diseño.
 - Volver a la imagen del autor no rompe nada: la tabla se queda sin usar.
@@ -355,6 +357,7 @@ A su derecha, «Deshacer» y «Rehacer», y al final el botón de ayuda («?») 
 - Los menús se cierran al elegir, con `Esc` o al pulsar fuera. Los ajustes del diseño y la colocación de las pestañas dejan el menú abierto, para probar varios seguidos.
 - **Ayuda:** la primera vez, bajo la barra aparecen cuatro pistas de cómo se mueve, se cambia de tamaño y se edita una tarjeta, distintas según la pestaña tenga diseño libre o no. «Entendido» las cierra y el navegador lo recuerda (`localStorage`); «?» las vuelve a mostrar.
 - Los controles del diseño los sigue dibujando el propio diseño (`LayoutBoard`), dentro de los huecos que le deja la barra (`components/personal/EditBar.tsx`); no hay datos ni rutas nuevas.
+- **Con fondo de pantalla y tarjetas desenfocadas** (Ajustes → Apariencia): cada tarjeta es entonces una capa propia y lo que va después en la página se dibuja encima de lo anterior. La barra va levantada sobre el resto (`z-30`) para que sus menús se abran por encima de la ayuda, las pestañas y las tarjetas. Los rótulos de sección y los mosaicos que van directamente sobre la página (iconos, estado, píldoras) llevan la superficie de tarjeta cuando hay fondo, como los del autor.
 - **Dónde no cambia nada:** sin pestañas (agrupación desactivada o vista por secciones) y en un tablero ajeno compartido se conserva la cabecera del autor («Añadir widget», «Añadir servicio», «Listo»). En la vista de lista con pestañas la barra está, sin la parte del diseño.
 
 ### Rutas nuevas de la API
