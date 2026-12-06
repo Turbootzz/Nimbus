@@ -2,10 +2,14 @@
 
 import { useState, useMemo, useEffect, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
+import { useTranslations, type Messages } from 'next-intl'
 import Sidebar from '@/components/Sidebar'
 import Header from '@/components/Header'
 import CanvasTopBar from '@/components/layout/CanvasTopBar'
 import CommandPalette from '@/components/CommandPalette'
+import CustomCss from '@/components/CustomCss'
+import ConfigFileBanner from '@/components/ConfigFileBanner'
+import BoardManager from '@/components/boards/BoardManager'
 import {
   subscribeSidebar,
   getSidebarSnapshot,
@@ -18,20 +22,29 @@ import {
   useLayoutMode,
   useLayoutPending,
 } from '@/lib/layout-store'
+import { isDashboardPath } from '@/lib/boards'
+import { useKiosk } from '@/hooks/useKiosk'
+import { isKioskSearch } from '@/lib/kiosk'
 
 // Route title configuration (ordered by specificity - more specific routes first)
-const routeTitles: { path: string; title: string; exact?: boolean }[] = [
-  { path: '/dashboard', title: 'Dashboard', exact: true },
-  { path: '/services', title: 'Services' },
-  { path: '/metrics', title: 'Metrics' },
-  { path: '/admin/users', title: 'User Management' },
-  { path: '/admin', title: 'Admin' },
-  { path: '/settings/profile', title: 'Profile Settings' },
-  { path: '/settings/theme', title: 'Theme Settings' },
-  { path: '/settings', title: 'Settings' },
+// title: its key in layout.routes
+const routeTitles: {
+  path: string
+  title: keyof Messages['layout']['routes']
+  exact?: boolean
+}[] = [
+  { path: '/dashboard', title: 'dashboard', exact: true },
+  { path: '/services', title: 'services' },
+  { path: '/metrics', title: 'metrics' },
+  { path: '/admin/users', title: 'userManagement' },
+  { path: '/admin', title: 'admin' },
+  { path: '/settings/profile', title: 'profileSettings' },
+  { path: '/settings/theme', title: 'themeSettings' },
+  { path: '/settings', title: 'settings' },
 ]
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const t = useTranslations('layout.routes')
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const isDesktopCollapsed = useSyncExternalStore(
     subscribeSidebar,
@@ -39,9 +52,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     getSidebarServerSnapshot
   )
   const pathname = usePathname()
-  // Canvas is only for the dashboard; every other page keeps the sidebar
-  const canvas = useLayoutMode() === 'canvas' && pathname === '/dashboard'
+  // Canvas is only for a board; every other page keeps the sidebar
+  const dashboard = isDashboardPath(pathname)
+  const canvas = useLayoutMode() === 'canvas' && dashboard
   const layoutPending = useLayoutPending()
+  // Kiosk: a board and nothing around it, for a wall screen
+  const kiosk = useKiosk() && dashboard
 
   // Clean up the pre-hydration sidebar attribute once React takes over. The
   // layout one follows the stored choice, not this render: during hydration
@@ -52,7 +68,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [])
   useEffect(() => {
     const root = document.documentElement
-    if (pathname !== '/dashboard') {
+    // From the URL, not this render: while hydrating it is not kiosk yet,
+    // and the attribute ThemeScript set must stay
+    root.toggleAttribute('data-kiosk', dashboard && isKioskSearch(window.location.search))
+    if (!dashboard) {
       root.removeAttribute('data-layout')
     } else if (getLayoutSnapshot() === 'canvas') {
       root.setAttribute('data-layout', 'canvas')
@@ -61,21 +80,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     } else {
       root.removeAttribute('data-layout')
     }
-  }, [canvas, layoutPending, pathname])
+  }, [canvas, layoutPending, dashboard, kiosk])
 
   const pageTitle = useMemo(() => {
     const route = routeTitles.find((r) =>
       r.exact ? pathname === r.path : pathname === r.path || pathname.startsWith(r.path + '/')
     )
-    return route?.title ?? 'Dashboard'
-  }, [pathname])
+    return t(route?.title ?? 'dashboard')
+  }, [pathname, t])
 
   // One tree for both layouts: only the chrome around <main> changes, so the
   // page itself never remounts when the layout switches
   return (
     <div className="min-h-screen">
       {/* Mobile sidebar backdrop */}
-      {!canvas && isSidebarOpen && (
+      {!canvas && !kiosk && isSidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/50 lg:hidden"
           onClick={() => setIsSidebarOpen(false)}
@@ -83,7 +102,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       )}
 
       {/* Sidebar */}
-      {!canvas && (
+      {!canvas && !kiosk && (
         <Sidebar
           isOpen={isSidebarOpen}
           setIsOpen={setIsSidebarOpen}
@@ -96,12 +115,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div
         data-main-content
         className={
-          canvas
+          canvas || kiosk
             ? ''
             : `transition-all duration-300 ${isDesktopCollapsed ? 'lg:pl-16' : 'lg:pl-52'}`
         }
       >
-        {canvas ? (
+        {kiosk ? null : canvas ? (
           <CanvasTopBar />
         ) : (
           <Header onMenuClick={() => setIsSidebarOpen(true)} title={pageTitle} />
@@ -111,11 +130,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <main
           className={canvas ? 'mx-auto max-w-screen-2xl p-4 sm:p-6 lg:p-8' : 'p-4 sm:p-6 lg:p-8'}
         >
+          {!kiosk && <ConfigFileBanner />}
           {children}
         </main>
       </div>
 
-      <CommandPalette />
+      {!kiosk && <CommandPalette />}
+      {!kiosk && <BoardManager />}
+      <CustomCss />
     </div>
   )
 }
