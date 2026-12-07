@@ -79,6 +79,14 @@ func newRESTDouble() *restDouble {
 	api.Delete("/services/:id", func(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Access denied"})
 	})
+	api.Get("/login-accounts", func(c *fiber.Ctx) error {
+		return c.JSON(fiber.Map{"v": 1, "services": fiber.Map{}, "accounts": []fiber.Map{
+			{"id": "a1", "name": "Games", "email": "games@example.com", "color": "#22c55e"},
+		}})
+	})
+	api.Put("/login-accounts", func(c *fiber.Ctx) error {
+		return c.JSON(fiber.Map{"saved": true})
+	})
 	return rest
 }
 
@@ -142,7 +150,7 @@ func TestMCP_ManageWithSDKClient(t *testing.T) {
 		offered[tool.Name] = true
 		require.NotNil(t, tool.Annotations, tool.Name)
 		switch tool.Name {
-		case "get_structure", "get_layout":
+		case "get_structure", "get_layout", "get_login_accounts":
 			assert.True(t, tool.Annotations.ReadOnlyHint, tool.Name)
 		case "set_layout", "remove_layout":
 			require.NotNil(t, tool.Annotations.DestructiveHint, tool.Name)
@@ -152,6 +160,7 @@ func TestMCP_ManageWithSDKClient(t *testing.T) {
 	for _, name := range []string{
 		"get_structure", "get_layout", "update_service", "move_services", "set_service_tags",
 		"set_maintenance", "create_group", "update_group", "move_group", "set_layout", "remove_layout",
+		"get_login_accounts", "set_login_accounts", "assign_login_account",
 	} {
 		assert.True(t, offered[name], name)
 	}
@@ -222,6 +231,18 @@ func TestMCP_ManageWithSDKClient(t *testing.T) {
 	var services ServiceList
 	call(t, plain, "list_services", nil, &services)
 	assert.Equal(t, 6, services.Total)
+
+	// The accounts the user signs in with, and which service uses which
+	var accounts AccountsInfo
+	call(t, session, "get_login_accounts", nil, &accounts)
+	require.Len(t, accounts.Accounts, 1)
+	assert.Equal(t, "games@example.com", accounts.Accounts[0].Email)
+	assert.Empty(t, accounts.Accounts[0].Services)
+	before = len(rest.changes())
+	call(t, session, "assign_login_account", map[string]any{"account": "Games", "services": []any{"Jellyfin"}}, &accounts)
+	require.Len(t, rest.changes(), before+1)
+	assert.Equal(t, `PUT /api/v1/login-accounts {"v":1,"accounts":[{"id":"a1","name":"Games","email":"games@example.com","color":"#22c55e"}],"services":{"svc-jellyfin":"a1"}}`, rest.changes()[before])
+	assert.Equal(t, []string{"Jellyfin"}, accounts.Accounts[0].Services)
 }
 
 // The two tools that delete are only there when the server was told so

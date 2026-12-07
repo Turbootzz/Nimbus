@@ -16,6 +16,7 @@ import { Bars3Icon } from '@heroicons/react/24/solid'
 import type { CardSize, MetricsResponse, PersonalTileStyle, Service } from '@/types'
 import ServiceIcon from '@/components/ServiceIcon'
 import ServiceBadges from '@/components/personal/ServiceBadges'
+import LoginAccountLine, { useLoginAccount } from '@/components/personal/LoginAccountLine'
 import { useServiceDetail } from '@/components/ServiceHoverDetail'
 import { useBoardReadOnly } from '@/lib/dashboard-store'
 import { isServiceEffectivelyMonitored, type GroupMonitoringMap } from '@/lib/monitoring'
@@ -477,6 +478,7 @@ function Tags({ serviceId }: { serviceId: string }) {
 // tags and where it goes
 function DetailTile(props: TileProps) {
   const { service, monitored } = props
+  const account = useLoginAccount(service.id)
   return (
     <LinkTile {...props} className={`${box} flex h-full min-w-0 gap-3 rounded-xl p-4`}>
       <ServiceIcon service={service} size="s" className="shrink-0" />
@@ -493,6 +495,15 @@ function DetailTile(props: TileProps) {
         )}
         <Tags serviceId={service.id} />
         <span className="text-text-muted truncate text-xs">{hostOf(service.url)}</span>
+        {/* The account it is signed in to with, and a button to copy its email */}
+        {account && (
+          <LoginAccountLine
+            account={account}
+            variant="row"
+            inert={!!props.edit}
+            className="mt-auto"
+          />
+        )}
       </span>
     </LinkTile>
   )
