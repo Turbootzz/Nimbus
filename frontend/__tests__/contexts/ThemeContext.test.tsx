@@ -2,6 +2,16 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext'
 import { ReactNode } from 'react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { api } from '@/lib/api'
+import { measureWallpaper } from '@/lib/wallpaper'
+
+// No picture loads in happy-dom: a wallpaper stays unmeasured unless a test
+// gives its luminance sample
+const unmeasured = () => new Promise<number[] | null>(() => {})
+vi.mock('@/lib/wallpaper', async (original) => ({
+  ...(await original<typeof import('@/lib/wallpaper')>()),
+  measureWallpaper: vi.fn(),
+}))
 
 // Mock the API module
 vi.mock('@/lib/api', () => ({
@@ -76,6 +86,7 @@ describe('ThemeContext', () => {
   beforeEach(() => {
     localStorageMock.clear()
     vi.clearAllMocks()
+    vi.mocked(measureWallpaper).mockImplementation(unmeasured)
     mockMatchMedia(false) // Default to light system theme
   })
 
@@ -422,6 +433,190 @@ describe('ThemeContext', () => {
       )
     })
 
+    it('marks the page while a wallpaper is shown', async () => {
+      const { result } = renderHook(() => useTheme(), { wrapper })
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      const root = document.documentElement
+      expect(root.hasAttribute('data-wallpaper')).toBe(false)
+
+      act(() => {
+        result.current.setBackground('https://example.com/bg.jpg')
+      })
+      expect(root.hasAttribute('data-wallpaper')).toBe(true)
+
+      // A value that is not an http(s) URL shows no wallpaper
+      act(() => {
+        result.current.setBackground('javascript:alert(1)')
+      })
+      expect(root.hasAttribute('data-wallpaper')).toBe(false)
+    })
+
+    it('lets text and see-through cards follow the tone of the wallpaper', async () => {
+      const dark = Array<number>(16).fill(0.05)
+      vi.mocked(measureWallpaper).mockResolvedValue(dark)
+      const { result } = renderHook(() => useTheme(), { wrapper })
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      const root = document.documentElement
+
+      act(() => {
+        result.current.setTheme('light')
+        result.current.setBackground('https://example.com/bg.jpg')
+      })
+      await waitFor(() => expect(root.getAttribute('data-wallpaper-tone')).toBe('dark'))
+      expect(root.hasAttribute('data-wallpaper-even')).toBe(true)
+      // Cards keep the theme's colours until they are see-through. A solid
+      // card shows nothing of the wallpaper; from 60% they clash with it.
+      expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      expect(root.hasAttribute('data-tone-clash')).toBe(false)
+      act(() => {
+        result.current.setGlass({ cardOpacity: 80 })
+      })
+      expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      expect(root.hasAttribute('data-tone-clash')).toBe(true)
+      expect(JSON.parse(localStorage.getItem('glassVars')!)).toMatchObject({ clash: true })
+
+      act(() => {
+        result.current.setGlass({ cardOpacity: 40 })
+      })
+      expect(root.hasAttribute('data-tone-cards')).toBe(true)
+      expect(root.hasAttribute('data-tone-clash')).toBe(false)
+      expect(JSON.parse(localStorage.getItem('glassVars')!)).toMatchObject({
+        tone: 'dark',
+        even: true,
+        toneCards: true,
+        clash: false,
+      })
+
+      // The theme has the wallpaper's tone already
+      act(() => {
+        result.current.setTheme('dark')
+      })
+      expect(root.getAttribute('data-wallpaper-tone')).toBe('dark')
+      expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      expect(root.hasAttribute('data-tone-clash')).toBe(false)
+
+      // A picture with a bright part: text keeps its surface, cards still follow
+      vi.mocked(measureWallpaper).mockResolvedValue([...dark, 0.9, 0.9])
+      act(() => {
+        result.current.setTheme('light')
+        result.current.setBackground('https://example.com/mixed.jpg')
+      })
+      // The cards only follow again once the new picture is measured
+      await waitFor(() => expect(root.hasAttribute('data-tone-cards')).toBe(true))
+      expect(root.getAttribute('data-wallpaper-tone')).toBe('dark')
+      expect(root.hasAttribute('data-wallpaper-even')).toBe(false)
+
+      // A preset has no colours for the other tone
+      act(() => {
+        result.current.setPreset('gruvbox-light')
+      })
+      expect(root.hasAttribute('data-wallpaper-tone')).toBe(false)
+      expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      act(() => {
+        result.current.setPreset('default')
+      })
+      expect(root.hasAttribute('data-tone-cards')).toBe(true)
+
+      // A new wallpaper has no tone while it is being measured, and none
+      // when the browser cannot read it
+      let finish!: (sample: number[] | null) => void
+      vi.mocked(measureWallpaper).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      act(() => {
+        result.current.setBackground('https://example.com/other.jpg')
+      })
+      expect(root.hasAttribute('data-wallpaper-tone')).toBe(false)
+      expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      expect(JSON.parse(localStorage.getItem('glassVars')!)).toMatchObject({
+        tone: null,
+        toneCards: false,
+      })
+      await act(async () => finish(null))
+      expect(root.hasAttribute('data-wallpaper-tone')).toBe(false)
+    })
+
+    it('keeps the tone ThemeScript painted until the wallpaper is measured', async () => {
+      // As after a reload: the attributes come from the cache, the picture
+      // is not measured yet
+      localStorage.setItem('background', 'https://example.com/bg.jpg')
+      vi.mocked(api.getPreferences).mockResolvedValueOnce({
+        data: { theme_mode: 'light', theme_background: 'https://example.com/bg.jpg' },
+      } as Awaited<ReturnType<typeof api.getPreferences>>)
+      const root = document.documentElement
+      root.style.setProperty('--wallpaper-image', 'url("https://example.com/bg.jpg")')
+      root.setAttribute('data-wallpaper-tone', 'dark')
+      root.setAttribute('data-wallpaper-even', '')
+
+      const { result } = renderHook(() => useTheme(), { wrapper })
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      expect(root.getAttribute('data-wallpaper-tone')).toBe('dark')
+      expect(root.hasAttribute('data-wallpaper-even')).toBe(true)
+
+      // The cards go by that tone with the settings of now
+      expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      act(() => {
+        result.current.setGlass({ cardOpacity: 40 })
+      })
+      expect(root.hasAttribute('data-tone-cards')).toBe(true)
+
+      act(() => {
+        result.current.setBackground(undefined)
+      })
+      expect(root.hasAttribute('data-wallpaper-tone')).toBe(false)
+      expect(root.hasAttribute('data-wallpaper-even')).toBe(false)
+    })
+
+    it('drops a painted tone that is for another wallpaper or for the default theme', async () => {
+      const cached = { theme_mode: 'light', theme_background: 'https://example.com/bg.jpg' }
+      const root = document.documentElement
+      const reload = async (preferences: object) => {
+        localStorage.setItem('background', cached.theme_background)
+        vi.mocked(api.getPreferences).mockResolvedValueOnce({
+          data: preferences,
+        } as Awaited<ReturnType<typeof api.getPreferences>>)
+        root.style.setProperty('--wallpaper-image', 'url("https://example.com/bg.jpg")')
+        root.setAttribute('data-wallpaper-tone', 'dark')
+        root.setAttribute('data-wallpaper-even', '')
+        const { result, unmount } = renderHook(() => useTheme(), { wrapper })
+        await waitFor(() => expect(result.current.loading).toBe(false))
+        return { result, unmount }
+      }
+
+      // Another wallpaper was picked elsewhere since the cache was written
+      const other = await reload({ ...cached, theme_background: 'https://example.com/day.jpg' })
+      expect(root.hasAttribute('data-wallpaper-tone')).toBe(false)
+      expect(root.hasAttribute('data-wallpaper-even')).toBe(false)
+      other.unmount()
+
+      // A preset picked before the wallpaper is measured
+      const { result } = await reload(cached)
+      expect(root.getAttribute('data-wallpaper-tone')).toBe('dark')
+      act(() => {
+        result.current.setPreset('gruvbox-light')
+      })
+      expect(root.hasAttribute('data-wallpaper-tone')).toBe(false)
+      expect(root.hasAttribute('data-wallpaper-even')).toBe(false)
+    })
+
+    it('does not drop the cached card tone on a reload', async () => {
+      const cached = { theme_mode: 'light', theme_background: 'https://example.com/bg.jpg' }
+      localStorage.setItem('theme', cached.theme_mode)
+      localStorage.setItem('background', cached.theme_background)
+      localStorage.setItem('glass', JSON.stringify({ cardOpacity: 45 }))
+      vi.mocked(api.getPreferences).mockResolvedValueOnce({
+        data: { ...cached, card_opacity: 45 },
+      } as Awaited<ReturnType<typeof api.getPreferences>>)
+      const root = document.documentElement
+      root.style.setProperty('--wallpaper-image', 'url("https://example.com/bg.jpg")')
+      root.setAttribute('data-wallpaper-tone', 'dark')
+      root.setAttribute('data-tone-cards', '')
+      const toggle = vi.spyOn(root, 'toggleAttribute')
+
+      const { result } = renderHook(() => useTheme(), { wrapper })
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      expect(toggle).not.toHaveBeenCalledWith('data-tone-cards', false)
+      expect(root.hasAttribute('data-tone-cards')).toBe(true)
+    })
+
     it('keeps see-through cards readable by raising the dim', async () => {
       const { result } = renderHook(() => useTheme(), { wrapper })
       await waitFor(() => expect(result.current.loading).toBe(false))
@@ -594,6 +789,30 @@ describe('ThemeContext', () => {
       // Manual theme should remain unchanged
       expect(result.current.theme).toBe('dark')
       expect(result.current.effectiveTheme).toBe('dark')
+    })
+  })
+
+  describe('Public status page', () => {
+    it("leaves a signed-in user's theme, accent and wallpaper off /status", async () => {
+      localStorageMock.setItem('theme', 'dark')
+      localStorageMock.setItem('accentColor', '#ff0000')
+      localStorageMock.setItem('background', 'https://example.com/wallpaper.jpg')
+      window.history.pushState({}, '', '/status')
+      const root = document.documentElement
+      root.className = ''
+      root.removeAttribute('style')
+
+      try {
+        renderHook(() => useTheme(), { wrapper })
+        await act(async () => {})
+
+        expect(api.getPreferences).not.toHaveBeenCalled()
+        expect(root.classList.contains('dark')).toBe(false)
+        expect(root.style.getPropertyValue('--color-primary')).toBe('')
+        expect(root.style.getPropertyValue('--wallpaper-image')).toBe('')
+      } finally {
+        window.history.pushState({}, '', '/')
+      }
     })
   })
 })

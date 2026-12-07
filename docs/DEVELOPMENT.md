@@ -194,7 +194,7 @@ DB_PASSWORD=password   # Your PostgreSQL password
 JWT_SECRET=            # At least 32 characters
 ```
 
-`make dev-backend` adds an `ENCRYPTION_KEY` to your env file on first run, like the Docker image does. Keep it: saved integration credentials can't be read without it.
+`make dev-backend` adds an `ENCRYPTION_KEY` to your env file on first run, like the Docker image does. Keep it: saved integration credentials and notification tokens can't be read without it.
 
 ### Verify Connection
 
@@ -333,7 +333,7 @@ This runs:
 | Branch / tag | Purpose | Unified image (`turboot/nimbus`) |
 |--------------|---------|----------------------------------|
 | `main` | Stable, what most users run | `latest`, `main-<sha>` |
-| `develop` | Next major version (Nimbus 2.0) | `dev`, `develop-<sha>` |
+| `develop` | Next release | `dev`, `develop-<sha>` |
 | `vX.Y.Z` tag | Stable release | `X.Y.Z`, `X.Y`, `X` |
 | `vX.Y.Z-beta.N` tag | Pre-release for testers | `X.Y.Z-beta.N`, `beta` |
 

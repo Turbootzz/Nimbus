@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest watch",
     "test:coverage": "vitest run --coverage",
-    "ci-check": "npm run format-check && npm run lint && npm run type-check && npm test && npm run build"
+    "check-messages": "node scripts/check-messages.mjs",
+    "ci-check": "npm run format-check && npm run lint && npm run check-messages && npm run type-check && npm test && npm run build"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -21,12 +22,13 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@heroicons/react": "^2.2.0",
     "date-fns": "^4.4.0",
-    "jose": "^6.2.12",
-    "next": "16.3.6",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "jose": "^6.2.19",
+    "next": "16.5.0",
+    "next-intl": "^4.16.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",
-    "recharts": "^3.10.1"
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
@@ -34,20 +36,20 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.7",
+    "@testing-library/user-event": "^14.6.14",
     "@types/node": "^25",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@typescript/native": "npm:typescript@7.0.2",
-    "@vitejs/plugin-react": "^6.1.1",
-    "baseline-browser-mapping": "^2.11.26",
+    "@vitejs/plugin-react": "^6.3.1",
+    "baseline-browser-mapping": "^2.11.42",
     "eslint": "^9",
-    "eslint-config-next": "16.3.6",
-    "happy-dom": "^20.14.5",
-    "prettier": "^3.9.9",
+    "eslint-config-next": "16.5.0",
+    "happy-dom": "^20.14.6",
+    "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }

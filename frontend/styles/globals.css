@@ -9,6 +9,7 @@
   --color-primary-light: #e0f2fe; /* sky-100 */
   --color-card: #ffffff; /* white cards on gray background */
   --color-card-border: #e5e7eb; /* gray-200 */
+  --color-card-hover: #f3f4f6; /* gray-100 - hovered rows and buttons */
   --color-sidebar: #f9fafb; /* gray-50 */
   --color-sidebar-border: #e5e7eb; /* gray-200 */
   --color-text-primary: #0a0a0a;
@@ -27,6 +28,7 @@
   --dark-primary-light: #075985; /* sky-900 - darker bg */
   --dark-card: #18181b; /* zinc-900 */
   --dark-card-border: #27272a; /* zinc-800 */
+  --dark-card-hover: #27272a; /* zinc-800 */
   --dark-sidebar: #111113;
   --dark-sidebar-border: #27272a; /* zinc-800 */
   --dark-text-primary: #fafafa;
@@ -43,6 +45,7 @@ html.dark {
   --color-primary-light: var(--dark-primary-light);
   --color-card: var(--dark-card);
   --color-card-border: var(--dark-card-border);
+  --color-card-hover: var(--dark-card-hover);
   --color-sidebar: var(--dark-sidebar);
   --color-sidebar-border: var(--dark-sidebar-border);
   --color-text-primary: var(--dark-text-primary);
@@ -65,6 +68,7 @@ html.light {
     --color-primary-light: var(--dark-primary-light);
     --color-card: var(--dark-card);
     --color-card-border: var(--dark-card-border);
+    --color-card-hover: var(--dark-card-hover);
     --color-sidebar: var(--dark-sidebar);
     --color-sidebar-border: var(--dark-sidebar-border);
     --color-text-primary: var(--dark-text-primary);
@@ -82,6 +86,7 @@ html.light {
   --color-foreground: var(--color-foreground);
   --color-card: var(--color-card);
   --color-card-border: var(--color-card-border);
+  --color-card-hover: var(--color-card-hover);
   --color-sidebar: var(--color-sidebar);
   --color-sidebar-border: var(--color-sidebar-border);
   --color-text-primary: var(--color-text-primary);
@@ -123,12 +128,198 @@ body::before {
   filter: blur(var(--wallpaper-blur, 0px));
 }
 
+/* The theme's greys as picked for a solid card; wallpaper-text mixes from
+   these, since a variable cannot be mixed from itself */
+html {
+  --solid-text-secondary: var(--color-text-secondary);
+  --solid-text-muted: var(--color-text-muted);
+}
+
+/* Grey text on a see-through surface. Over a wallpaper the surface takes on
+   the wallpaper's brightness, so the theme's greys can sink into it. From
+   100% card opacity down to 80%, secondary and muted text move towards the
+   primary text colour; a quarter of the grey stays, so the levels still
+   differ a little. Fields and dialogs have a solid background and keep the
+   theme's greys, so a placeholder does not read as a value. */
+@utility wallpaper-text {
+  html[data-wallpaper] & {
+    --grey-share: clamp(25%, (var(--card-opacity, 100%) - 80%) * 3.75 + 25%, 100%);
+    --color-text-secondary: color-mix(
+      in srgb,
+      var(--solid-text-secondary) var(--grey-share),
+      var(--color-text-primary)
+    );
+    --color-text-muted: color-mix(
+      in srgb,
+      var(--solid-text-muted) var(--grey-share),
+      var(--color-text-primary)
+    );
+  }
+  html[data-wallpaper] & :is(input, textarea, select, [role='dialog'], [role='alertdialog']) {
+    --color-text-secondary: var(--solid-text-secondary);
+    --color-text-muted: var(--solid-text-muted);
+  }
+}
+
 /* Page cards: see-through and blurred when the user turns that on. Modals
    keep bg-card so they stay readable.
    At the defaults (100%, no blur) this is plain bg-card. */
 @utility glass-card {
   background-color: color-mix(in srgb, var(--color-card) var(--card-opacity, 100%), transparent);
   backdrop-filter: var(--card-backdrop, none);
+  @apply wallpaper-text;
+}
+
+/* Text and controls that sit straight on the page instead of on a card. A
+   wallpaper can be any brightness, so with one (html[data-wallpaper], set by
+   ThemeContext) they get the card surface; without one nothing changes.
+   The surface never goes below 80% opacity: unlike a card it only exists to
+   keep text readable, whatever card opacity the user picked.
+   Controls with their own shape use wallpaper-surface, bare text blocks
+   wallpaper-panel, which also pads and hugs the text. Leaf elements only: a
+   backdrop filter re-anchors fixed children such as modals. */
+@custom-variant wallpaper (html[data-wallpaper] &);
+
+@utility wallpaper-surface {
+  @apply wallpaper-text;
+  html[data-wallpaper] & {
+    background-color: color-mix(
+      in srgb,
+      var(--color-card) max(var(--card-opacity, 100%), 80%),
+      transparent
+    );
+    backdrop-filter: var(--card-backdrop, none);
+  }
+}
+
+@utility wallpaper-panel {
+  @apply wallpaper-surface;
+  html[data-wallpaper] & {
+    width: fit-content;
+    border-radius: 0.5rem;
+    padding: 0.75rem 1rem;
+  }
+  /* A wallpaper of one tone all over: no box. The text takes the tone's
+     colours (see below), with a soft halo for the busy parts of a picture,
+     and greys close to the main text colour whatever the card opacity. */
+  html[data-wallpaper-even] & {
+    --grey-share: 25%;
+    background-color: transparent;
+    backdrop-filter: none;
+    padding: 0;
+    text-shadow:
+      0 1px 2px var(--wallpaper-halo),
+      0 0 1rem var(--wallpaper-halo);
+  }
+}
+
+/* Surfaces that follow the wallpaper instead of the theme. ThemeContext
+   measures the wallpaper, for the default theme only, and sets:
+   - data-wallpaper-tone: dark or light, the picture as a whole
+   - data-wallpaper-even: nearly all of it has that tone, so text straight
+     on the page reads without a box (wallpaper-panel above)
+   - data-tone-clash: the tone is the opposite of the mode and the cards
+     keep the mode's colours (60% opacity and up); see the end of this block
+   - data-tone-cards: the tone is the opposite of the mode and the cards are
+     see-through, so they take the tone's colours: dark glass on a dark
+     wallpaper in light mode, not grey. A box that stays goes with them,
+     and so do the bars around the page (data-chrome), so the page is not
+     half light and half dark.
+   The neutrals change, and with them the accent's hover colour and tint;
+   the accent itself and the status colours stay.
+   In the base layer, so a text colour class on the surface itself still
+   wins over the colour set here. */
+@layer base {
+  html[data-tone-cards][data-wallpaper-tone='dark']
+    :is(.glass-card, .wallpaper-surface, .wallpaper-panel, [data-chrome]),
+  html[data-wallpaper-even][data-wallpaper-tone='dark'] .wallpaper-panel {
+    --color-background: var(--dark-background);
+    --color-foreground: var(--dark-foreground);
+    --color-primary-hover: var(--dark-primary-hover);
+    --color-primary-light: var(--dark-primary-light);
+    --color-card: var(--dark-card);
+    --color-card-border: var(--dark-card-border);
+    --color-card-hover: var(--dark-card-hover);
+    --color-sidebar: var(--dark-sidebar);
+    --color-sidebar-border: var(--dark-sidebar-border);
+    --color-text-primary: var(--dark-text-primary);
+    /* The greys twice: wallpaper-text mixes from the first pair and sets the
+       second; a bar has no wallpaper-text and reads the second pair as is */
+    --solid-text-secondary: var(--dark-text-secondary);
+    --solid-text-muted: var(--dark-text-muted);
+    --color-text-secondary: var(--dark-text-secondary);
+    --color-text-muted: var(--dark-text-muted);
+    --wallpaper-halo: rgb(0 0 0 / 0.6);
+    color: var(--color-foreground);
+    color-scheme: dark;
+  }
+  /* The same values as :root, but for the hover colour: that one keeps a
+     custom accent */
+  html[data-tone-cards][data-wallpaper-tone='light']
+    :is(.glass-card, .wallpaper-surface, .wallpaper-panel, [data-chrome]),
+  html[data-wallpaper-even][data-wallpaper-tone='light'] .wallpaper-panel {
+    --color-background: #f9fafb;
+    --color-foreground: #0a0a0a;
+    --color-primary-hover: color-mix(in srgb, var(--color-primary) 85%, black);
+    --color-primary-light: #e0f2fe;
+    --color-card: #ffffff;
+    --color-card-border: #e5e7eb;
+    --color-card-hover: #f3f4f6;
+    --color-sidebar: #f9fafb;
+    --color-sidebar-border: #e5e7eb;
+    --color-text-primary: #0a0a0a;
+    --solid-text-secondary: #6b7280;
+    --solid-text-muted: #9ca3af;
+    --color-text-secondary: #6b7280;
+    --color-text-muted: #9ca3af;
+    --wallpaper-halo: rgb(255 255 255 / 0.45);
+    color: var(--color-foreground);
+    color-scheme: light;
+  }
+}
+
+/* Cards that keep the mode's colours over a wallpaper of the opposite tone
+   (data-tone-clash) turn mid-grey when see-through, and green, amber, red and
+   accent text sinks into that. Such text moves towards the main text colour
+   by the share the greys use (wallpaper-text). A filled icon keeps its
+   colour: like a dot or a bar it is read by its hue, not by its outline.
+   Not in a layer, so these win over the text colour class on the element,
+   which can be the card itself. */
+html[data-tone-clash] :is(.glass-card, .wallpaper-surface) {
+  &.text-success,
+  & .text-success {
+    color: color-mix(in srgb, var(--color-success) var(--grey-share), var(--color-text-primary));
+  }
+  &.text-warning,
+  & .text-warning {
+    color: color-mix(in srgb, var(--color-warning) var(--grey-share), var(--color-text-primary));
+  }
+  &.text-error,
+  & .text-error {
+    color: color-mix(in srgb, var(--color-error) var(--grey-share), var(--color-text-primary));
+  }
+  &.text-info,
+  & .text-info {
+    color: color-mix(in srgb, var(--color-info) var(--grey-share), var(--color-text-primary));
+  }
+  &.text-primary,
+  & .text-primary {
+    color: color-mix(in srgb, var(--color-primary) var(--grey-share), var(--color-text-primary));
+  }
+  & :is(.text-success svg, svg.text-success)[fill='currentColor'] {
+    color: var(--color-success);
+  }
+  & :is(.text-warning svg, svg.text-warning)[fill='currentColor'] {
+    color: var(--color-warning);
+  }
+  & :is(.text-error svg, svg.text-error)[fill='currentColor'] {
+    color: var(--color-error);
+  }
+  /* A chart writes the series colour on its legend text; the mark beside it
+     shows which line it is */
+  & .recharts-legend-item-text {
+    color: var(--color-text-secondary) !important;
+  }
 }
 
 /* Pre-hydration sidebar collapsed state (set by ThemeScript) */
@@ -154,4 +345,42 @@ html[data-layout='canvas'] header[data-classic-chrome] {
 }
 html[data-layout='canvas'] [data-main-content] {
   padding-left: 0;
+}
+
+/* Kiosk mode (?kiosk=1 on a board, set by ThemeScript, kept by the layout):
+   nothing around the tiles, also before React renders */
+html[data-kiosk] [data-sidebar='desktop'],
+html[data-kiosk] header[data-classic-chrome],
+html[data-kiosk] header[data-canvas-chrome] {
+  display: none;
+}
+html[data-kiosk] [data-main-content] {
+  padding-left: 0;
+}
+
+/* Layout not known yet: a new user or browser has nothing stored, and the
+   default differs per user. The dashboard stays hidden until the preferences
+   are in, so it never shows one layout and then switches to the other. */
+html[data-layout='pending'] [data-sidebar='desktop'],
+html[data-layout='pending'] [data-main-content] {
+  visibility: hidden;
+  /* Whatever happens (a request that hangs, a script that fails), the page
+     shows after a few seconds */
+  animation: layout-pending-reveal 0s 5s forwards;
+}
+@keyframes layout-pending-reveal {
+  to {
+    visibility: visible;
+  }
+}
+
+/* Canvas on a phone: one column. Tiles two columns wide would add a second
+   one, so they lose their column span. Below Tailwind's sm breakpoint. */
+@media (width < 40rem) {
+  html[data-layout='canvas'] [data-tile-grid] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-layout='canvas'] [data-tile-grid] > * {
+    grid-column: auto;
+  }
 }

@@ -70,6 +70,20 @@ describe('StatusStrip', () => {
     expect(screen.getAllByText(/·/)).toHaveLength(2)
   })
 
+  it('leaves out a chip whose KPI needs an option that was cleared', () => {
+    const optional: IntegrationKindMeta[] = [
+      { ...kinds[0], kpis: [{ key: 'blocked_percent', label: 'Blocked', option: 'list' }] },
+    ]
+    const props = { strip, snapshots, kinds: optional, widgets, up: 1, down: 0 }
+    const { rerender } = render(
+      <StatusStrip {...props} integrations={[{ ...integrations[0], options: { list: 'ads' } }]} />
+    )
+    expect(screen.getByText('Pi-hole · Blocked')).toBeInTheDocument()
+    rerender(<StatusStrip {...props} integrations={[{ ...integrations[0], options: {} }]} />)
+    expect(screen.queryByText('Pi-hole · Blocked')).not.toBeInTheDocument()
+    expect(screen.getByText('NAS · CPU')).toBeInTheDocument()
+  })
+
   it('mutes old data and hides the pill while no service status is known', () => {
     render(
       <StatusStrip
@@ -89,7 +103,7 @@ describe('StatusStrip', () => {
       />
     )
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    expect(screen.getByText('26 %')).toHaveClass('text-text-muted')
+    expect(screen.getByText('26 %')).toHaveClass('text-text-muted', 'italic')
     expect(screen.getByText('26 %').parentElement).toHaveAttribute(
       'title',
       'Last update failed: timeout'
@@ -109,7 +123,9 @@ describe('StatusStrip', () => {
       />
     )
     expect(screen.getByText('2 down')).toBeInTheDocument()
-    expect(screen.getAllByText('-')).toHaveLength(2)
+    const dashes = screen.getAllByText('-')
+    expect(dashes).toHaveLength(2)
+    expect(dashes[0]).toHaveClass('text-text-muted', 'italic')
   })
 })
 
@@ -165,8 +181,6 @@ describe('StatusStripSettings', () => {
       chips: [{ source: 'integration', id: '33333333-3333-3333-3333-333333333333', kpi: 'x' }],
     }
     render(<StatusStripSettings />)
-    expect(await screen.findByLabelText('Number 1')).toHaveDisplayValue(
-      'Removed integration or widget'
-    )
+    expect(await screen.findByLabelText('Number 1')).toHaveDisplayValue('No longer available')
   })
 })
