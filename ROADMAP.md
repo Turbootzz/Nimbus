@@ -6,12 +6,10 @@ Want something that is not here? Open an idea in [Discussions](https://github.co
 
 | Phase | Theme | Status |
 |---|---|---|
-| [v1.3 Quick wins](https://github.com/Turbootzz/Nimbus/milestone/1) | Small features with a visible effect | Partly shipped in 2.0.0, the rest in review |
-| [v2.0 Widgets & integrations](https://github.com/Turbootzz/Nimbus/milestone/2) | Widgets, live numbers from your apps, canvas layout | Released as [2.0.0](https://github.com/Turbootzz/Nimbus/releases/tag/v2.0.0) on 2026-10-06, follow-ups in review |
-| [v2.1 Discovery & MCP](https://github.com/Turbootzz/Nimbus/milestone/3) | Less typing to set up, access for AI assistants | In review, community integrations planned |
-| [v2.2 Polish & reach](https://github.com/Turbootzz/Nimbus/milestone/4) | Boards, theming, languages, app stores | In review, store submissions planned |
-
-"In review" below means the work is done in an open pull request; it ships in the next release once merged. What it adds is listed under [Unreleased](CHANGELOG.md#unreleased) in the changelog.
+| [v1.3 Quick wins](https://github.com/Turbootzz/Nimbus/milestone/1) | Small features with a visible effect | Shipped in 2.0.0 and 2.1.0 |
+| [v2.0 Widgets & integrations](https://github.com/Turbootzz/Nimbus/milestone/2) | Widgets, live numbers from your apps, canvas layout | Released as [2.0.0](https://github.com/Turbootzz/Nimbus/releases/tag/v2.0.0) on 2026-10-06, follow-ups in 2.1.0 |
+| [v2.1 Discovery & MCP](https://github.com/Turbootzz/Nimbus/milestone/3) | Less typing to set up, access for AI assistants | Shipped in 2.1.0, community integrations planned |
+| [v2.2 Polish & reach](https://github.com/Turbootzz/Nimbus/milestone/4) | Boards, theming, languages, app stores | Shipped in 2.1.0, store submissions planned |
 
 ## v1.3 Quick wins
 
@@ -22,7 +20,7 @@ Shipped in 2.0.0:
 - Command palette and search with `/` or Ctrl/⌘+K ([#197](https://github.com/Turbootzz/Nimbus/issues/197))
 - Wallpaper upload with blur, dim and glass cards ([#199](https://github.com/Turbootzz/Nimbus/issues/199))
 
-In review for the next release:
+Shipped in 2.1.0:
 
 - Dashboard export and import as JSON ([#198](https://github.com/Turbootzz/Nimbus/issues/198), [PR #285](https://github.com/Turbootzz/Nimbus/pull/285))
 - Groups as stacked sections, next to tabs ([#200](https://github.com/Turbootzz/Nimbus/issues/200), [PR #287](https://github.com/Turbootzz/Nimbus/pull/287))
@@ -46,7 +44,7 @@ Shipped in 2.0.0:
 - Status strip with key numbers ([#222](https://github.com/Turbootzz/Nimbus/issues/222))
 - Contributor guide and template for new integrations ([#223](https://github.com/Turbootzz/Nimbus/issues/223))
 
-In review for the next release:
+Shipped in 2.1.0:
 
 - Docker through Portainer with an API key ([#267](https://github.com/Turbootzz/Nimbus/issues/267), [PR #281](https://github.com/Turbootzz/Nimbus/pull/281))
 - Per-app options, finishing Proxmox VE, Uptime Kuma and Home Assistant ([#216](https://github.com/Turbootzz/Nimbus/issues/216), [#218](https://github.com/Turbootzz/Nimbus/issues/218), [#219](https://github.com/Turbootzz/Nimbus/issues/219), [PR #284](https://github.com/Turbootzz/Nimbus/pull/284))
@@ -57,7 +55,7 @@ In review for the next release:
 
 [Milestone](https://github.com/Turbootzz/Nimbus/milestone/3)
 
-In review for the next release:
+Shipped in 2.1.0:
 
 - Edit services from the dashboard ([#271](https://github.com/Turbootzz/Nimbus/issues/271), [PR #282](https://github.com/Turbootzz/Nimbus/pull/282))
 - Find services from Docker containers and their labels (`nimbus.*` and `homepage.*`) ([#224](https://github.com/Turbootzz/Nimbus/issues/224), [PR #288](https://github.com/Turbootzz/Nimbus/pull/288))
@@ -74,7 +72,7 @@ Planned:
 
 [Milestone](https://github.com/Turbootzz/Nimbus/milestone/4)
 
-In review for the next release:
+Shipped in 2.1.0:
 
 - Multiple boards, a board the admin shares with everyone, kiosk mode ([#230](https://github.com/Turbootzz/Nimbus/issues/230), [PR #295](https://github.com/Turbootzz/Nimbus/pull/295))
 - Public status page ([#231](https://github.com/Turbootzz/Nimbus/issues/231), [PR #290](https://github.com/Turbootzz/Nimbus/pull/290))

@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-07
+
 Boards, sections, discovery, importers, a public status page, theming, translations, more notification targets, scoped API tokens and an MCP endpoint. Existing users keep their layout, groups and theme until they change them; the language follows their browser (see [Upgrading from 2.0](#upgrading-from-20)).
 
 ### Added
@@ -243,7 +245,8 @@ First stable release.
 - Mobile layout.
 - Docker images for amd64 and arm64 with a docker-compose setup on PostgreSQL 18.
 
-[Unreleased]: https://github.com/Turbootzz/Nimbus/compare/v2.0.0...develop
+[Unreleased]: https://github.com/Turbootzz/Nimbus/compare/v2.1.0...develop
+[2.1.0]: https://github.com/Turbootzz/Nimbus/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Turbootzz/Nimbus/compare/v1.3.1...v2.0.0
 [1.3.1]: https://github.com/Turbootzz/Nimbus/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/Turbootzz/Nimbus/compare/v1.2.3...v1.3.0
