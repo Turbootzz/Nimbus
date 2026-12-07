@@ -47,6 +47,7 @@ Boards, sections, discovery, importers, a public status page, theming, translati
 - Hover backgrounds never showed, because their colour was not defined. (#270)
 - Descriptions and hints on a see-through card over a wallpaper could be unreadable. Grey text now moves towards the main text colour as cards get more see-through, and a stale or missing value is also shown in italics. (#305)
 - Closing the emoji picker on the edit service page saved the form. (#271)
+- On a narrow phone the service form was wider than the screen, and on the landing page of a demo instance the name ran into the Nimbus Cloud link. (#311)
 - The widget dialog now closes with Esc, keeps keyboard focus inside and returns it to the button that opened it. (#271)
 - Uploaded profile pictures did not load. (#293)
 - With many group tabs the Add button went out of view; the tabs now scroll by wheel, touch and keyboard. (#293)
