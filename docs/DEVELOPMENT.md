@@ -333,7 +333,7 @@ This runs:
 | Branch / tag | Purpose | Unified image (`turboot/nimbus`) |
 |--------------|---------|----------------------------------|
 | `main` | Stable, what most users run | `latest`, `main-<sha>` |
-| `develop` | Next major version (Nimbus 2.0) | `dev`, `develop-<sha>` |
+| `develop` | Next release | `dev`, `develop-<sha>` |
 | `vX.Y.Z` tag | Stable release | `X.Y.Z`, `X.Y`, `X` |
 | `vX.Y.Z-beta.N` tag | Pre-release for testers | `X.Y.Z-beta.N`, `beta` |
 
