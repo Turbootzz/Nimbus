@@ -220,14 +220,16 @@ html {
      on the page reads without a box (wallpaper-panel above)
    - data-tone-cards: the tone is the opposite of the mode and the cards are
      see-through, so they take the tone's colours: dark glass on a dark
-     wallpaper in light mode, not grey. A box that stays goes with them.
+     wallpaper in light mode, not grey. A box that stays goes with them,
+     and so do the bars around the page (data-chrome), so the page is not
+     half light and half dark.
    The neutrals change, and with them the accent's hover colour and tint;
    the accent itself and the status colours stay.
    In the base layer, so a text colour class on the surface itself still
    wins over the colour set here. */
 @layer base {
   html[data-tone-cards][data-wallpaper-tone='dark']
-    :is(.glass-card, .wallpaper-surface, .wallpaper-panel),
+    :is(.glass-card, .wallpaper-surface, .wallpaper-panel, [data-chrome]),
   html[data-wallpaper-even][data-wallpaper-tone='dark'] .wallpaper-panel {
     --color-background: var(--dark-background);
     --color-foreground: var(--dark-foreground);
@@ -236,9 +238,15 @@ html {
     --color-card: var(--dark-card);
     --color-card-border: var(--dark-card-border);
     --color-card-hover: var(--dark-card-hover);
+    --color-sidebar: var(--dark-sidebar);
+    --color-sidebar-border: var(--dark-sidebar-border);
     --color-text-primary: var(--dark-text-primary);
+    /* The greys twice: wallpaper-text mixes from the first pair and sets the
+       second; a bar has no wallpaper-text and reads the second pair as is */
     --solid-text-secondary: var(--dark-text-secondary);
     --solid-text-muted: var(--dark-text-muted);
+    --color-text-secondary: var(--dark-text-secondary);
+    --color-text-muted: var(--dark-text-muted);
     --wallpaper-halo: rgb(0 0 0 / 0.6);
     color: var(--color-foreground);
     color-scheme: dark;
@@ -246,7 +254,7 @@ html {
   /* The same values as :root, but for the hover colour: that one keeps a
      custom accent */
   html[data-tone-cards][data-wallpaper-tone='light']
-    :is(.glass-card, .wallpaper-surface, .wallpaper-panel),
+    :is(.glass-card, .wallpaper-surface, .wallpaper-panel, [data-chrome]),
   html[data-wallpaper-even][data-wallpaper-tone='light'] .wallpaper-panel {
     --color-background: #f9fafb;
     --color-foreground: #0a0a0a;
@@ -255,9 +263,13 @@ html {
     --color-card: #ffffff;
     --color-card-border: #e5e7eb;
     --color-card-hover: #f3f4f6;
+    --color-sidebar: #f9fafb;
+    --color-sidebar-border: #e5e7eb;
     --color-text-primary: #0a0a0a;
     --solid-text-secondary: #6b7280;
     --solid-text-muted: #9ca3af;
+    --color-text-secondary: #6b7280;
+    --color-text-muted: #9ca3af;
     --wallpaper-halo: rgb(255 255 255 / 0.45);
     color: var(--color-foreground);
     color-scheme: light;

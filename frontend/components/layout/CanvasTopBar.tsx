@@ -65,11 +65,13 @@ function TopBarWeather() {
 
 // Top bar of the canvas layout; the user menu holds the navigation. It keeps
 // a fixed translucency, so it stays readable whatever the card opacity is.
+// data-chrome: it takes the wallpaper's tone when the cards do (globals.css).
 export default function CanvasTopBar() {
   const t = useTranslations('layout.topBar')
   return (
     <header
       data-canvas-chrome
+      data-chrome
       className="bg-card/85 border-card-border sticky top-0 z-30 border-b backdrop-blur-md"
     >
       <h1 className="sr-only">{t('heading')}</h1>

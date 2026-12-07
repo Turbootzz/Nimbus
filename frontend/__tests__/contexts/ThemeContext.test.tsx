@@ -490,9 +490,10 @@ describe('ThemeContext', () => {
         result.current.setTheme('light')
         result.current.setBackground('https://example.com/mixed.jpg')
       })
-      await waitFor(() => expect(root.hasAttribute('data-wallpaper-even')).toBe(false))
+      // The cards only follow again once the new picture is measured
+      await waitFor(() => expect(root.hasAttribute('data-tone-cards')).toBe(true))
       expect(root.getAttribute('data-wallpaper-tone')).toBe('dark')
-      expect(root.hasAttribute('data-tone-cards')).toBe(true)
+      expect(root.hasAttribute('data-wallpaper-even')).toBe(false)
 
       // A preset has no colours for the other tone
       act(() => {

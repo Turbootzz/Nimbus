@@ -189,6 +189,7 @@ export default function Sidebar({
       {/* Desktop sidebar */}
       <div
         data-sidebar="desktop"
+        data-chrome
         className={`hidden transition-all duration-300 lg:fixed lg:inset-y-0 lg:flex lg:flex-col ${isDesktopCollapsed ? 'lg:w-16' : 'lg:w-52'}`}
       >
         <div className="border-sidebar-border bg-sidebar flex grow flex-col overflow-y-auto border-r">
@@ -248,6 +249,7 @@ export default function Sidebar({
 
       {/* Mobile sidebar */}
       <div
+        data-chrome
         className={`bg-sidebar border-sidebar-border fixed inset-y-0 left-0 z-50 w-64 transform border-r transition-transform lg:hidden ${isOpen ? 'translate-x-0' : '-translate-x-full'} `}
       >
         <div className="flex h-full flex-col">
