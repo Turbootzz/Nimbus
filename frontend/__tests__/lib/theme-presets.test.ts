@@ -97,7 +97,7 @@ describe('theme presets', () => {
     const block = (tone: string) => {
       const selector =
         `  html[data-tone-cards][data-wallpaper-tone='${tone}']\n` +
-        `    :is(.glass-card, .wallpaper-surface, .wallpaper-panel),\n` +
+        `    :is(.glass-card, .wallpaper-surface, .wallpaper-panel, [data-chrome]),\n` +
         `  html[data-wallpaper-even][data-wallpaper-tone='${tone}'] .wallpaper-panel {`
       const start = globals.indexOf(selector)
       expect(start, tone).not.toBe(-1)
@@ -105,19 +105,24 @@ describe('theme presets', () => {
     }
     const root = globals.slice(globals.indexOf(':root {'), globals.indexOf('/* Dark mode color'))
     const value = (css: string, name: string) => css.match(new RegExp(`${name}: ([^;]+);`))?.[1]
-    // The greys go in through --solid-text-*, which wallpaper-text mixes from
-    const names = {
-      background: '--color-background',
-      foreground: '--color-foreground',
-      'primary-light': '--color-primary-light',
-      card: '--color-card',
-      'card-border': '--color-card-border',
-      'card-hover': '--color-card-hover',
-      'text-primary': '--color-text-primary',
-      'text-secondary': '--solid-text-secondary',
-      'text-muted': '--solid-text-muted',
-    }
-    for (const [token, name] of Object.entries(names)) {
+    // The greys go in twice: wallpaper-text mixes from --solid-text-*, and a
+    // bar around the page, which has no wallpaper-text, reads --color-text-*
+    const names = [
+      ['background', '--color-background'],
+      ['foreground', '--color-foreground'],
+      ['primary-light', '--color-primary-light'],
+      ['card', '--color-card'],
+      ['card-border', '--color-card-border'],
+      ['card-hover', '--color-card-hover'],
+      ['sidebar', '--color-sidebar'],
+      ['sidebar-border', '--color-sidebar-border'],
+      ['text-primary', '--color-text-primary'],
+      ['text-secondary', '--solid-text-secondary'],
+      ['text-muted', '--solid-text-muted'],
+      ['text-secondary', '--color-text-secondary'],
+      ['text-muted', '--color-text-muted'],
+    ]
+    for (const [token, name] of names) {
       expect(value(block('dark'), name), token).toBe(`var(--dark-${token})`)
       expect(value(block('light'), name), token).toBe(value(root, `--color-${token}`))
     }

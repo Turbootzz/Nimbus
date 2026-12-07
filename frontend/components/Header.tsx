@@ -19,6 +19,7 @@ export default function Header({ onMenuClick, title }: HeaderProps) {
   return (
     <header
       data-classic-chrome
+      data-chrome
       className="sticky top-0 z-30 border-b"
       style={{
         backgroundColor: 'var(--color-card)',
