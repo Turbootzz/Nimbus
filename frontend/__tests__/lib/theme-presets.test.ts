@@ -128,6 +128,26 @@ describe('theme presets', () => {
     }
   })
 
+  it('coloured text on a card that clashes with the wallpaper moves to the text colour', () => {
+    const start = globals.indexOf('html[data-tone-clash] :is(.glass-card, .wallpaper-surface) {')
+    expect(start).not.toBe(-1)
+    // Outside the layers, or the text colour class on the element would win
+    expect(start).toBeGreaterThan(globals.lastIndexOf('@layer base {'))
+    expect(globals.slice(globals.lastIndexOf('@layer base {'), start)).toContain('\n}\n')
+    const block = globals.slice(start, globals.indexOf('\n}\n', start))
+    for (const colour of ['success', 'warning', 'error', 'info', 'primary']) {
+      expect(block).toContain(
+        `& .text-${colour} {\n    color: color-mix(in srgb, var(--color-${colour}) var(--grey-share), var(--color-text-primary));`
+      )
+    }
+    // A filled icon is read by its hue and keeps it
+    for (const colour of ['success', 'warning', 'error']) {
+      expect(block).toContain(
+        `& :is(.text-${colour} svg, svg.text-${colour})[fill='currentColor'] {\n    color: var(--color-${colour});`
+      )
+    }
+  })
+
   it('a preset brings its mode and accent; default only drops the preset', () => {
     expect(presetChange('nord')).toEqual({
       theme_preset: 'nord',

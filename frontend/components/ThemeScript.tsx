@@ -86,6 +86,7 @@ function applyThemeBeforeHydration(
         }
         if (vars.even === true) root.setAttribute('data-wallpaper-even', '')
         if (vars.toneCards === true) root.setAttribute('data-tone-cards', '')
+        if (vars.clash === true) root.setAttribute('data-tone-clash', '')
       }
     }
 

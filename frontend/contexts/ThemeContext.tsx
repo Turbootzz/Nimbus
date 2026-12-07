@@ -46,6 +46,7 @@ import {
   wallpaperUrl,
   withContrast,
   wallpaperTone,
+  cardsClashWithTone,
   cardsFollowTone,
   measureWallpaper,
 } from '@/lib/wallpaper'
@@ -486,12 +487,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // The cards go by the tone on the page, measured or still the cached one,
     // so a change of mode or opacity counts at once
     const shown = root.getAttribute('data-wallpaper-tone')
-    root.toggleAttribute(
-      'data-tone-cards',
-      preset === 'default' &&
-        (shown === 'dark' || shown === 'light') &&
-        cardsFollowTone(shown, effectiveTheme, glass)
-    )
+    const tone = preset === 'default' && (shown === 'dark' || shown === 'light') ? shown : null
+    root.toggleAttribute('data-tone-cards', cardsFollowTone(tone, effectiveTheme, glass))
+    root.toggleAttribute('data-tone-clash', cardsClashWithTone(tone, effectiveTheme, glass))
     localStorage.setItem(
       'glassVars',
       JSON.stringify({
@@ -499,6 +497,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         tone: root.getAttribute('data-wallpaper-tone'),
         even: root.hasAttribute('data-wallpaper-even'),
         toneCards: root.hasAttribute('data-tone-cards'),
+        clash: root.hasAttribute('data-tone-clash'),
       })
     )
   }, [

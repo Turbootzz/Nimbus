@@ -79,11 +79,13 @@ describe('first paint without a stored layout', () => {
       tone: 'dark',
       even: true,
       toneCards: true,
+      clash: true,
     })
     runThemeScript('/services')
     expect(root).toHaveAttribute('data-wallpaper-tone', 'dark')
     expect(root).toHaveAttribute('data-wallpaper-even')
     expect(root).toHaveAttribute('data-tone-cards')
+    expect(root).toHaveAttribute('data-tone-clash')
 
     // Not without a wallpaper, and no other value than a tone
     const names = [
@@ -91,6 +93,7 @@ describe('first paint without a stored layout', () => {
       'data-wallpaper-tone',
       'data-wallpaper-even',
       'data-tone-cards',
+      'data-tone-clash',
     ]
     for (const name of names) root.removeAttribute(name)
     store['glassVars'] = JSON.stringify({ '--wallpaper-image': 'none', tone: 'dark' })
@@ -101,6 +104,7 @@ describe('first paint without a stored layout', () => {
       tone: 'x] *',
       even: 'yes',
       toneCards: 'yes',
+      clash: 'yes',
     })
     runThemeScript('/services')
     for (const name of names.slice(1)) expect(root, name).not.toHaveAttribute(name)

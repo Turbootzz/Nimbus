@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  cardsClashWithTone,
   cardsFollowTone,
   defaultGlass,
   glassVariables,
@@ -79,6 +80,16 @@ describe('wallpaper helpers', () => {
     expect(cardsFollowTone('dark', 'dark', glass)).toBe(false)
     expect(cardsFollowTone(null, 'light', glass)).toBe(false)
     expect(cardsFollowTone('dark', 'light', { ...glass, cardOpacity: 60 })).toBe(false)
+  })
+
+  it('sees cards that keep the mode over a wallpaper of the other tone', () => {
+    const solid = { ...defaultGlass, cardOpacity: 60 }
+    expect(cardsClashWithTone('dark', 'light', solid)).toBe(true)
+    expect(cardsClashWithTone('light', 'dark', solid)).toBe(true)
+    // The same tone, no measured tone, or cards that follow the wallpaper
+    expect(cardsClashWithTone('dark', 'dark', solid)).toBe(false)
+    expect(cardsClashWithTone(null, 'light', solid)).toBe(false)
+    expect(cardsClashWithTone('dark', 'light', { ...solid, cardOpacity: 59 })).toBe(false)
   })
 
   // An Image that fires the given event as soon as it gets a URL
