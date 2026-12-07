@@ -490,7 +490,7 @@ export default function AdminUsersPage() {
             <button
               onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
               disabled={currentPage === 1 || loading}
-              className="bg-card border-card-border text-text-primary hover:bg-background rounded-lg border px-3 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
+              className="bg-card border-card-border text-text-primary hover:bg-background wallpaper-surface wallpaper:hover:bg-card-hover rounded-lg border px-3 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
             >
               Previous
             </button>
@@ -517,7 +517,7 @@ export default function AdminUsersPage() {
                     className={`rounded-lg border px-3 py-2 transition-colors ${
                       currentPage === pageNum
                         ? 'bg-primary border-primary text-white'
-                        : 'bg-card border-card-border text-text-primary hover:bg-background'
+                        : 'bg-card border-card-border text-text-primary hover:bg-background wallpaper-surface wallpaper:hover:bg-card-hover'
                     } disabled:cursor-not-allowed disabled:opacity-50`}
                   >
                     {pageNum}
@@ -529,7 +529,7 @@ export default function AdminUsersPage() {
             <button
               onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
               disabled={currentPage === totalPages || loading}
-              className="bg-card border-card-border text-text-primary hover:bg-background rounded-lg border px-3 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
+              className="bg-card border-card-border text-text-primary hover:bg-background wallpaper-surface wallpaper:hover:bg-card-hover rounded-lg border px-3 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
             >
               Next
             </button>

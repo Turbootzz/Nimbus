@@ -11,7 +11,7 @@ import type {
 } from '@/types'
 import type { SnapshotMap } from '@/hooks/useDashboardStream'
 import { snapshotKey } from '@/hooks/useDashboardStream'
-import { formatKpiValue } from '@/components/KpiRow'
+import { formatKpiValue, kpiMissing } from '@/components/KpiRow'
 import { chipKey, chipOptions } from '@/lib/status-strip'
 
 interface StatusStripProps {
@@ -63,6 +63,7 @@ export default function StatusStrip({
         label: option.label,
         value: formatKpiValue(value, option.unit, locale),
         problem,
+        muted: Boolean(problem) || kpiMissing(value),
       },
     ]
   })
@@ -93,7 +94,7 @@ export default function StatusStrip({
             {chip.label}
           </span>
           <span
-            className={`text-sm font-semibold tabular-nums ${chip.problem ? 'text-text-muted' : 'text-text-primary'}`}
+            className={`text-sm font-semibold tabular-nums ${chip.muted ? 'text-text-muted italic' : 'text-text-primary'}`}
           >
             {chip.value}
           </span>

@@ -35,6 +35,7 @@ Boards, sections, discovery, importers, a public status page, theming, translati
 ### Changed
 
 - New accounts start with sections on the canvas and glass cards (75% opacity, 12px blur). Existing accounts keep tabs and their card look. (#200, #221)
+- **Wallpapers** with the Default theme: see-through cards (under 60% opacity) follow the wallpaper when it is the opposite of your mode, so light mode gets dark glass on a dark wallpaper and dark mode gets light glass on a bright one, instead of grey. Headings and other text straight on the wallpaper lose their box on a picture that is dark or light all over, and get text colours that fit it. The metrics chart uses the theme's colours. See [docs/THEMING.md](docs/THEMING.md#themes). (#306)
 - An integration that needs credentials and has none is not contacted until you enter them. (#198)
 - Uptime Kuma no longer shows two numbers labelled "Up": metrics mode shows Up, Down and Up share. (#218)
 - Home Assistant states without a unit show as text instead of a number. (#219)
@@ -44,6 +45,7 @@ Boards, sections, discovery, importers, a public status page, theming, translati
 
 - Buttons and text that sit directly on a wallpaper, such as Edit, Add Widget and the group tabs, could be unreadable. They get a card surface now. (#270)
 - Hover backgrounds never showed, because their colour was not defined. (#270)
+- Descriptions and hints on a see-through card over a wallpaper could be unreadable. Grey text now moves towards the main text colour as cards get more see-through, and a stale or missing value is also shown in italics. (#305)
 - Closing the emoji picker on the edit service page saved the form. (#271)
 - The widget dialog now closes with Esc, keeps keyboard focus inside and returns it to the button that opened it. (#271)
 - Uploaded profile pictures did not load. (#293)

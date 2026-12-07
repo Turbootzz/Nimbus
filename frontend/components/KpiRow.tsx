@@ -18,9 +18,12 @@ export interface ServiceKpis {
   snapshot?: Snapshot
 }
 
+// No value in the snapshot: shown as "-", muted like old data
+export const kpiMissing = (value: unknown) => value === undefined || value === null
+
 // locale: the UI's (useLocale()); the browser's when undefined
 export function formatKpiValue(value: unknown, unit?: string, locale?: string): string {
-  if (value === undefined || value === null) return '-'
+  if (kpiMissing(value)) return '-'
   const text = typeof value === 'number' ? value.toLocaleString(locale) : String(value)
   return unit ? `${text} ${unit}` : text
 }
@@ -50,7 +53,7 @@ export default function KpiRow({ kpis, snapshot }: ServiceKpis) {
             {kpi.label}
           </dt>
           <dd
-            className={`text-sm font-semibold tabular-nums ${problem ? 'text-text-muted' : 'text-text-primary'}`}
+            className={`text-sm font-semibold tabular-nums ${problem || kpiMissing(values?.[kpi.key]) ? 'text-text-muted italic' : 'text-text-primary'}`}
           >
             {loading ? (
               <span className="bg-background inline-block h-4 w-8 animate-pulse rounded align-middle">
