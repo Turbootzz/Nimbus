@@ -1,7 +1,7 @@
 images:
   image:
     repository: turboot/nimbus
-    tag: "2.0.0@sha256:a943e84349468840b406c480b4e1e980317bb0188fd27e2a194ceeabd8ae4c4a"
+    tag: "2.1.0@sha256:ce3db000d99fcdbf60412bad2fc2ff9965040ac7182dc32710943e1b75a1435f"
   container_utils_image:
     repository: ghcr.io/truenas/containers/container-utils
     tag: "1.1.2@sha256:6ddfdc314af9d18cfacb836ad266ef0ed91fecaa3686b20be72e464972860c08"

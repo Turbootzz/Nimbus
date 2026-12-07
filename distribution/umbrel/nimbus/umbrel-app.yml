@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: files
 name: Nimbus
-version: "2.0.0"
+version: "2.1.0"
 tagline: Your homelab, beautifully organized
 description: >-
   Nimbus is a dashboard for the apps and services you run at home. Add your services as tiles, and Nimbus checks whether they are online and how fast they respond.

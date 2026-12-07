@@ -2,7 +2,7 @@
   "services": [
     {
       "name": "nimbus",
-      "image": "turboot/nimbus:2.0.0",
+      "image": "turboot/nimbus:2.1.0",
       "isMain": true,
       "internalPort": 3000,
       "environment": [
