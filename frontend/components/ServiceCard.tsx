@@ -16,6 +16,7 @@ import EditOverlay, { overlayActionClass } from '@/components/EditOverlay'
 import KpiRow, { type ServiceKpis } from '@/components/KpiRow'
 import { useServiceDetail } from '@/components/ServiceHoverDetail'
 import ServiceBadges from '@/components/personal/ServiceBadges'
+import LoginAccountLine, { useLoginAccount } from '@/components/personal/LoginAccountLine'
 
 interface ServiceCardProps {
   service: Service
@@ -245,6 +246,8 @@ function StandardCard({
   const titleSize = scaleText[cardScale].title
   const descSize = scaleText[cardScale].description
   const marginBottom = cardScale === 'small' ? 'mb-2' : 'mb-4'
+  // Personal fork: the email this service is signed in to with
+  const account = useLoginAccount(service.id)
 
   const baseClasses = `${gridSpan} glass-card border-card-border flex h-full flex-col rounded-lg border ${padding} transition-all relative`
   const editClasses = isEditMode
@@ -281,8 +284,13 @@ function StandardCard({
         <h3 className={`text-text-primary truncate ${titleSize} font-semibold`}>{service.name}</h3>
         <ServiceBadges serviceId={service.id} />
       </div>
-      {service.description && (
-        <p className={`text-text-secondary line-clamp-1 ${descSize}`}>{service.description}</p>
+      {/* The email takes the line of the description: a card of this size has one */}
+      {account ? (
+        <LoginAccountLine account={account} inert={isEditMode} className={descSize} />
+      ) : (
+        service.description && (
+          <p className={`text-text-secondary line-clamp-1 ${descSize}`}>{service.description}</p>
+        )
       )}
 
       {kpis && (
@@ -348,6 +356,8 @@ function LargeCard({
   const titleSize = largeTitleSizes[cardScale]
   const descSize = scaleText[cardScale].description
   const marginBottom = cardScale === 'small' ? 'mb-2' : 'mb-4'
+  // Personal fork: the email this service is signed in to with
+  const account = useLoginAccount(service.id)
   const marginTop = cardScale === 'small' ? 'mt-2' : 'mt-4'
 
   const baseClasses = `${gridSpan} glass-card border-card-border flex h-full flex-col rounded-lg border ${padding} transition-all relative`
@@ -395,7 +405,12 @@ function LargeCard({
       {/* Footer with URL and response time */}
       <div className={`${marginTop} space-y-2`}>
         {kpis && <KpiRow {...kpis} />}
-        <div className="text-text-muted truncate text-center text-xs">{service.url}</div>
+        {/* The email takes the place of the address */}
+        {account ? (
+          <LoginAccountLine account={account} inert={isEditMode} className="text-xs" />
+        ) : (
+          <div className="text-text-muted truncate text-center text-xs">{service.url}</div>
+        )}
         {monitored &&
           service.status === 'online' &&
           service.response_time !== undefined &&

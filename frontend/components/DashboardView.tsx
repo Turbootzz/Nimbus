@@ -71,6 +71,7 @@ import { newLayout } from '@/lib/layout'
 import type { GroupPlan } from '@/lib/organizer'
 import { setTabBar, useTabBar } from '@/lib/tab-bar'
 import GroupBackdrop from '@/components/personal/GroupBackdrop'
+import LoginAccountsDialog from '@/components/personal/LoginAccountsDialog'
 import {
   groupTabs,
   loadPersonalData,
@@ -321,6 +322,8 @@ export default function DashboardView({ board }: DashboardViewProps) {
   // Personal fork: the organizer lists every tab with its sections
   const [organizing, setOrganizing] = useState(false)
   const closeOrganizer = useCallback(() => setOrganizing(false), [])
+  // Personal fork: the accounts the user signs in to their services with
+  const [accountsOpen, setAccountsOpen] = useState(false)
   const organizerData = useMemo(() => {
     const byGroup: Record<string, OrganizerTile[]> = {}
     const widgetSections: Record<string, WidgetSection[]> = {}
@@ -1347,6 +1350,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
         }
       }
       onOrganize={() => setOrganizing(true)}
+      onAccounts={() => setAccountsOpen(true)}
       tabBar={tabBar}
       onTabBar={setTabBar}
       onDone={toggleEditMode}
@@ -1391,6 +1395,14 @@ export default function DashboardView({ board }: DashboardViewProps) {
   return (
     <div>
       {backdrop}
+      {accountsOpen && (
+        <LoginAccountsDialog
+          groups={groups}
+          parents={groupParents}
+          services={services}
+          onClose={() => setAccountsOpen(false)}
+        />
+      )}
       {/* Discovered services are added to the default board */}
       {!readOnly && !boardId && <DiscoveredTray variant="link" />}
       {statusStrip.enabled && (

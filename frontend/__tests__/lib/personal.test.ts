@@ -162,15 +162,16 @@ describe('personal: the store follows the board on screen', () => {
     expect(asked.sort()).toEqual([
       '/groups/layouts',
       '/groups/parents',
+      '/login-accounts',
       '/services/checks',
       '/services/releases',
       '/services/tags',
     ])
     expect(personal.getPersonalData().tags).toEqual({ s: ['uno'] })
     await personal.loadPersonalData()
-    expect(asked).toHaveLength(5)
+    expect(asked).toHaveLength(6)
     await personal.loadPersonalData(true)
-    expect(asked).toHaveLength(10)
+    expect(asked).toHaveLength(12)
   })
 
   it('asks again, for that board, when another board comes on screen', async () => {
@@ -178,9 +179,11 @@ describe('personal: the store follows the board on screen', () => {
     await personal.loadPersonalData()
     store.setBoardOnScreen('b-1')
     await personal.loadPersonalData()
-    expect(asked.slice(5).sort()).toEqual([
+    // The accounts are the user's own whatever board is on screen
+    expect(asked.slice(6).sort()).toEqual([
       '/groups/layouts?board=b-1',
       '/groups/parents?board=b-1',
+      '/login-accounts',
       '/services/checks?board=b-1',
       '/services/releases?board=b-1',
       '/services/tags?board=b-1',
@@ -188,8 +191,8 @@ describe('personal: the store follows the board on screen', () => {
     // Back on the user's own default board
     store.setBoardOnScreen('')
     await personal.loadPersonalData()
-    expect(asked.slice(10).every((endpoint) => !endpoint.includes('?'))).toBe(true)
-    expect(asked).toHaveLength(15)
+    expect(asked.slice(12).every((endpoint) => !endpoint.includes('?'))).toBe(true)
+    expect(asked).toHaveLength(18)
   })
 
   it('loads once more after a change made while a load was on its way', async () => {
@@ -204,7 +207,7 @@ describe('personal: the store follows the board on screen', () => {
     await Promise.all([first, afterSave, again])
     expect(personal.getPersonalData().tags).toEqual({ s: ['uno', 'dos'] })
     // The load on its way, and one more for both who asked meanwhile
-    expect(asked).toHaveLength(10)
+    expect(asked).toHaveLength(12)
   })
 
   it('keeps the dashboard going when the requests fail', async () => {
@@ -218,7 +221,69 @@ describe('personal: the store follows the board on screen', () => {
       releases: {},
       groupParents: {},
       layouts: {},
+      accounts: { v: 1, accounts: [], services: {} },
     })
+  })
+})
+
+describe('personal: the accounts the user signs in with', () => {
+  const stored = {
+    v: 1,
+    accounts: [{ id: 'a1', name: 'Juegos', email: 'juegos@example.com', color: '#22c55e' }],
+    services: { 's-1': 'a1', 's-2': 'a9' },
+  }
+
+  async function setup(document: unknown = stored) {
+    vi.resetModules()
+    const sent: unknown[] = []
+    let failing = false
+    const call = vi.fn(async (endpoint: string, init?: RequestInit) => {
+      if (endpoint !== '/login-accounts') return { data: endpoint.includes('parents') ? {} : [] }
+      if (init?.method === 'PUT') {
+        sent.push(JSON.parse(String(init.body)))
+        return failing ? { error: { message: 'no' } } : { data: { saved: true } }
+      }
+      return { data: document }
+    })
+    vi.doMock('@/lib/api', () => ({ api: { call } }))
+    const personal = await import('@/lib/personal')
+    return { personal, sent, fail: () => (failing = true) }
+  }
+
+  it('reads them with the rest, without what points at nothing', async () => {
+    const { personal } = await setup()
+    await personal.loadPersonalData()
+    expect(personal.getPersonalData().accounts).toEqual({
+      v: 1,
+      accounts: stored.accounts,
+      services: { 's-1': 'a1' },
+    })
+  })
+
+  it('has none on a server that knows nothing of them', async () => {
+    const { personal } = await setup({})
+    await personal.loadPersonalData()
+    expect(personal.getPersonalData().accounts).toEqual({ v: 1, accounts: [], services: {} })
+  })
+
+  it('shows a change at once and sends the whole document', async () => {
+    const { personal, sent } = await setup()
+    await personal.loadPersonalData()
+    const next = { ...personal.getPersonalData().accounts, services: { 's-1': 'a1', 's-3': 'a1' } }
+    const saving = personal.saveAccounts(next)
+    expect(personal.getPersonalData().accounts).toBe(next)
+    await expect(saving).resolves.toBe(true)
+    expect(sent).toEqual([next])
+  })
+
+  it('goes back to what the server has when it does not take the change', async () => {
+    const { personal, fail } = await setup()
+    await personal.loadPersonalData()
+    fail()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(personal.saveAccounts({ v: 1, accounts: [], services: {} })).resolves.toBe(false)
+    expect(personal.getPersonalData().accounts.accounts).toHaveLength(1)
+    error.mockRestore()
   })
 })
 

@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { api } from '@/lib/api'
 import { getBoardOnScreen, useBoardOnScreen } from '@/lib/dashboard-store'
 import { parseLayout, type TabLayout } from '@/lib/layout'
+import { NO_ACCOUNTS, parseAccounts, type LoginAccounts } from '@/lib/login-accounts'
 import type { ApiResponse, Service, User } from '@/types'
 
 // Personal fork (docs/PERSONAL.md): what this fork adds on top of services,
@@ -90,6 +91,11 @@ export const personalApi = {
   deleteLayout: (groupId: string) =>
     api.call<{ group_id: string }>(`/groups/${groupId}/layout`, { method: 'DELETE' }),
 
+  // The accounts the user signs in to their services with: always their own
+  getAccounts: () => api.call<unknown>('/login-accounts'),
+  setAccounts: (accounts: LoginAccounts) =>
+    api.call<{ saved: boolean }>('/login-accounts', json('PUT', accounts)),
+
   runAction: (integrationId: string, action: string) =>
     api.call<{ message: string }>(`/integrations/${integrationId}/actions/${action}`, {
       method: 'POST',
@@ -108,9 +114,18 @@ export interface PersonalData {
   groupParents: Record<string, string>
   // The free layout of the tabs that have one, by group ID
   layouts: Record<string, TabLayout>
+  // The accounts the user signs in with, and the one of each service
+  accounts: LoginAccounts
 }
 
-const empty: PersonalData = { checks: {}, tags: {}, releases: {}, groupParents: {}, layouts: {} }
+const empty: PersonalData = {
+  checks: {},
+  tags: {},
+  releases: {},
+  groupParents: {},
+  layouts: {},
+  accounts: NO_ACCOUNTS,
+}
 let state: PersonalData = empty
 let loading: Promise<void> | null = null
 let loadingBoard = ''
@@ -162,8 +177,9 @@ export function loadPersonalData(force = false): Promise<void> {
     quiet(() => personalApi.getReleases(board)),
     quiet(() => personalApi.getGroupParents(board)),
     quiet(() => personalApi.getLayouts(board)),
+    quiet(() => personalApi.getAccounts()),
   ])
-    .then(([checks, tags, releases, parents, layouts]) => {
+    .then(([checks, tags, releases, parents, layouts, accounts]) => {
       loadedAt = Date.now()
       loadedBoard = board
       // A request that failed (an older server, no network) leaves its part empty
@@ -173,6 +189,8 @@ export function loadPersonalData(force = false): Promise<void> {
         releases: byService(releases),
         groupParents: parents.data ?? {},
         layouts: withUnsaved(readLayouts(layouts.data)),
+        // What was changed here and is still on its way wins
+        accounts: unsavedAccounts ?? parseAccounts(accounts.data),
       })
     })
     .finally(() => {
@@ -223,6 +241,24 @@ async function sendLayout(groupId: string) {
     // Show what the server has
     await loadPersonalData(true)
   }
+}
+
+// The accounts as last changed here, until the server has them
+let unsavedAccounts: LoginAccounts | null = null
+
+// Shows the accounts at once and saves them. False when the server did not
+// take them: what it has is shown again.
+export async function saveAccounts(accounts: LoginAccounts): Promise<boolean> {
+  unsavedAccounts = accounts
+  publish({ ...state, accounts })
+  const response = await quiet(() => personalApi.setAccounts(accounts))
+  // A newer change waits for its own save
+  if (unsavedAccounts !== accounts) return !!response.data
+  unsavedAccounts = null
+  if (response.data) return true
+  console.error('Failed to save the accounts:', response.error?.message ?? 'no answer')
+  await loadPersonalData(true)
+  return false
 }
 
 // Shows a group inside another one (or as a tab of its own, with '') before

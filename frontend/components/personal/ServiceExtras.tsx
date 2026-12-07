@@ -10,10 +10,12 @@ import {
   loadPersonalData,
   parseTags,
   personalApi,
+  saveAccounts,
   usePersonalData,
   type CheckType,
   type ServiceCheck,
 } from '@/lib/personal'
+import { assignAccount } from '@/lib/login-accounts'
 import { inputClass, labelClass } from '@/components/widgets/forms/fieldStyles'
 
 const checkTypes: CheckType[] = ['http', 'tcp', 'dns']
@@ -29,7 +31,8 @@ const primaryButtonClass =
 // on the service page, to the owner of the service.
 export default function ServiceExtras({ service }: { service: Service }) {
   const t = useTranslations('personal.service')
-  const { tags, releases } = usePersonalData()
+  const { tags, releases, accounts } = usePersonalData()
+  const tAccount = useTranslations('personal.accounts.field')
   const [check, setCheck] = useState<ServiceCheck | null>(null)
   const [checkType, setCheckType] = useState<CheckType>('http')
   const [target, setTarget] = useState('')
@@ -259,6 +262,37 @@ export default function ServiceExtras({ service }: { service: Service }) {
               </button>
             </div>
             <p className="text-text-muted mt-1 text-xs">{t('tagsHint')}</p>
+          </div>
+
+          <div>
+            <label htmlFor="service-account" className={labelClass}>
+              {tAccount('label')}
+            </label>
+            {accounts.accounts.length > 0 && (
+              <select
+                id="service-account"
+                value={accounts.services[service.id] ?? ''}
+                disabled={busy}
+                onChange={async (e) => {
+                  setBusy(true)
+                  setMessage(null)
+                  const saved = await saveAccounts(
+                    assignAccount(accounts, [service.id], e.target.value)
+                  )
+                  setMessage({ text: saved ? t('saved') : t('failed'), error: !saved })
+                  setBusy(false)
+                }}
+                className={inputClass}
+              >
+                <option value="">{tAccount('none')}</option>
+                {accounts.accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} · {account.email}
+                  </option>
+                ))}
+              </select>
+            )}
+            <p className="text-text-muted mt-1 text-xs">{tAccount('hint')}</p>
           </div>
 
           <div>

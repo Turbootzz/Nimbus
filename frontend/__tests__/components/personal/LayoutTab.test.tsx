@@ -518,6 +518,27 @@ describe('the bar of tabs', () => {
   })
 })
 
+describe('the accounts the user signs in with', () => {
+  it('are opened from the menu of the dashboard, which closes', async () => {
+    await open()
+    await edit()
+    menu('Dashboard')
+    fireEvent.click(screen.getByRole('button', { name: 'Sign-in accounts…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Sign-in accounts' })
+    expect(within(dialog).getByText('No accounts yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign-in accounts…' })).toBeNull()
+    // With accounts, the groups of the board are there to give one to
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add account' }))
+    expect(
+      within(within(dialog).getByLabelText('Tab or section'))
+        .getAllByRole('option')
+        .map((option) => option.textContent?.trim())
+    ).toEqual(['—', 'Ocio', 'Multimedia', 'Railway'])
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog', { name: 'Sign-in accounts' })).toBeNull()
+  })
+})
+
 describe('the backdrop of the open tab', () => {
   const root = document.documentElement
   const second = () => root.style.getPropertyValue('--backdrop-dark-2')

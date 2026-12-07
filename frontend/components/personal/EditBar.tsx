@@ -32,6 +32,8 @@ interface EditBarProps {
   // screen is a section (the layout belongs to its tab) or the view has none.
   layout?: { on: boolean; start: () => void }
   onOrganize: () => void
+  // Opens the accounts the user signs in to their services with
+  onAccounts: () => void
   tabBar: TabBar
   onTabBar: (bar: TabBar) => void
   onDone: () => void
@@ -144,6 +146,7 @@ export default function EditBar({
   onDeleteGroup,
   layout,
   onOrganize,
+  onAccounts,
   tabBar,
   onTabBar,
   onDone,
@@ -154,6 +157,7 @@ export default function EditBar({
   const t = useTranslations('personal.editBar')
   const tBar = useTranslations('personal.tabBar')
   const tBackdrop = useTranslations('personal.backdrop')
+  const tAccounts = useTranslations('personal.accounts')
   const backdrop = useBackdrop()
   const tLayout = useTranslations('personal.layout')
   const [naming, setNaming] = useState(false)
@@ -312,6 +316,16 @@ export default function EditBar({
                 }}
               >
                 {t('organize')}
+              </button>
+              <button
+                type="button"
+                className={itemClass}
+                onClick={() => {
+                  close()
+                  onAccounts()
+                }}
+              >
+                {tAccounts('manage')}
               </button>
               <p className={headingClass} id="edit-bar-tabs">
                 {tBar('label')}

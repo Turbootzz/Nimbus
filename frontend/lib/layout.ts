@@ -620,7 +620,7 @@ const STYLE_CELLS: Record<CellStyle, { row: number; w: number }> = {
   banner: { row: 76, w: 6 },
   pill: { row: 36, w: 1 },
   status: { row: 32, w: 1 },
-  detail: { row: 104, w: 2 },
+  detail: { row: 136, w: 2 },
   actions: { row: 132, w: 2 },
 }
 

@@ -85,6 +85,12 @@ func Register(deps Deps) (stop func()) {
 	groupRoutes.Put("/:id<guid>/layout", layoutHandler.Set)
 	groupRoutes.Delete("/:id<guid>/layout", layoutHandler.Delete)
 
+	// The accounts the user signs in to their services with. Always the
+	// caller's own, so there is no board to follow.
+	accountHandler := handlers.NewLoginAccountHandler(repository.NewLoginAccountRepository(deps.Database))
+	deps.V1.Get("/login-accounts", deps.ReadServices, accountHandler.Get)
+	deps.V1.Put("/login-accounts", deps.ReadServices, accountHandler.Set)
+
 	// Actions of integrations. The Raindrop ones write to the dashboard,
 	// so the server runs them instead of the kind.
 	raindropLinks := repository.NewRaindropLinkRepository(deps.Database)
