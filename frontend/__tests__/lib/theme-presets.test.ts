@@ -137,7 +137,7 @@ describe('theme presets', () => {
     const block = globals.slice(start, globals.indexOf('\n}\n', start))
     for (const colour of ['success', 'warning', 'error', 'info', 'primary']) {
       expect(block).toContain(
-        `& .text-${colour} {\n    color: color-mix(in srgb, var(--color-${colour}) var(--grey-share), var(--color-text-primary));`
+        `&.text-${colour},\n  & .text-${colour} {\n    color: color-mix(in srgb, var(--color-${colour}) var(--grey-share), var(--color-text-primary));`
       )
     }
     // A filled icon is read by its hue and keeps it

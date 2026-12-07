@@ -283,20 +283,26 @@ html {
    accent text sinks into that. Such text moves towards the main text colour
    by the share the greys use (wallpaper-text). A filled icon keeps its
    colour: like a dot or a bar it is read by its hue, not by its outline.
-   Not in a layer, so these win over the text colour class on the element. */
+   Not in a layer, so these win over the text colour class on the element,
+   which can be the card itself. */
 html[data-tone-clash] :is(.glass-card, .wallpaper-surface) {
+  &.text-success,
   & .text-success {
     color: color-mix(in srgb, var(--color-success) var(--grey-share), var(--color-text-primary));
   }
+  &.text-warning,
   & .text-warning {
     color: color-mix(in srgb, var(--color-warning) var(--grey-share), var(--color-text-primary));
   }
+  &.text-error,
   & .text-error {
     color: color-mix(in srgb, var(--color-error) var(--grey-share), var(--color-text-primary));
   }
+  &.text-info,
   & .text-info {
     color: color-mix(in srgb, var(--color-info) var(--grey-share), var(--color-text-primary));
   }
+  &.text-primary,
   & .text-primary {
     color: color-mix(in srgb, var(--color-primary) var(--grey-share), var(--color-text-primary));
   }

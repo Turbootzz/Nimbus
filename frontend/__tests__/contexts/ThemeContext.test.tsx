@@ -464,8 +464,13 @@ describe('ThemeContext', () => {
       })
       await waitFor(() => expect(root.getAttribute('data-wallpaper-tone')).toBe('dark'))
       expect(root.hasAttribute('data-wallpaper-even')).toBe(true)
-      // Cards keep the theme's colours until they are see-through, and
-      // clash with the wallpaper as long as they do
+      // Cards keep the theme's colours until they are see-through. A solid
+      // card shows nothing of the wallpaper; from 60% they clash with it.
+      expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      expect(root.hasAttribute('data-tone-clash')).toBe(false)
+      act(() => {
+        result.current.setGlass({ cardOpacity: 80 })
+      })
       expect(root.hasAttribute('data-tone-cards')).toBe(false)
       expect(root.hasAttribute('data-tone-clash')).toBe(true)
       expect(JSON.parse(localStorage.getItem('glassVars')!)).toMatchObject({ clash: true })

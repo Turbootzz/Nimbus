@@ -90,6 +90,9 @@ describe('wallpaper helpers', () => {
     expect(cardsClashWithTone('dark', 'dark', solid)).toBe(false)
     expect(cardsClashWithTone(null, 'light', solid)).toBe(false)
     expect(cardsClashWithTone('dark', 'light', { ...solid, cardOpacity: 59 })).toBe(false)
+    // A solid card shows nothing of the wallpaper
+    expect(cardsClashWithTone('dark', 'light', { ...solid, cardOpacity: 99 })).toBe(true)
+    expect(cardsClashWithTone('dark', 'light', { ...solid, cardOpacity: 100 })).toBe(false)
   })
 
   // An Image that fires the given event as soon as it gets a URL

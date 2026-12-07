@@ -85,15 +85,20 @@ export function cardsFollowTone(
   return tone !== null && tone !== theme && glass.cardOpacity < GLASS_OPACITY_THRESHOLD
 }
 
-// cardsClashWithTone: cards that keep the theme's colours over a wallpaper of
-// the opposite tone. See-through, those turn mid-grey, and coloured text
-// sinks into them.
+// cardsClashWithTone: see-through cards that keep the theme's colours over a
+// wallpaper of the opposite tone. Those turn mid-grey, and coloured text
+// sinks into them. A solid card shows nothing of the wallpaper.
 export function cardsClashWithTone(
   tone: WallpaperTone | null,
   theme: WallpaperTone,
   glass: Glass
 ): boolean {
-  return tone !== null && tone !== theme && !cardsFollowTone(tone, theme, glass)
+  return (
+    tone !== null &&
+    tone !== theme &&
+    glass.cardOpacity < 100 &&
+    !cardsFollowTone(tone, theme, glass)
+  )
 }
 
 // measureWallpaper loads the picture and gives the luminance of a small
