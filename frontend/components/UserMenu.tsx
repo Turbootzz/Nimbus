@@ -144,7 +144,8 @@ export default function UserMenu({ withNavigation = false }: UserMenuProps) {
           avatarUrl={user?.avatar_url}
           name={user?.name || t('userMenu.fallbackName')}
           size={32}
-          className="h-8 w-8"
+          // min-w: an image may shrink to nothing in a row that is too full
+          className="h-8 w-8 min-w-8"
         />
         <div className="hidden text-left sm:block">
           <div className="text-sm font-medium" style={{ color: 'var(--color-text-primary)' }}>

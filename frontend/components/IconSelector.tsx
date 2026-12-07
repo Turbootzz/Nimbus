@@ -215,7 +215,7 @@ export default function IconSelector({
               onChange={handleEmojiInputChange}
               placeholder="📺"
               maxLength={10}
-              className="border-card-border bg-background text-text-primary focus:ring-primary flex-1 rounded-md border px-4 py-2 focus:ring-2 focus:outline-none"
+              className="border-card-border bg-background text-text-primary focus:ring-primary min-w-0 flex-1 rounded-md border px-4 py-2 focus:ring-2 focus:outline-none"
             />
             <button
               type="button"

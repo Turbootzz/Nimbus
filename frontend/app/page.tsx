@@ -58,16 +58,17 @@ export default function LandingPage() {
       {/* Navigation */}
       <nav className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+          {/* On a phone the bar only fits the logo, the cloud link and the demo button */}
+          <div className="flex shrink-0 items-center gap-3">
             <NimbusLogo size={32} />
-            <span className="text-xl font-semibold text-gray-900">Nimbus</span>
+            <span className="text-xl font-semibold text-gray-900 max-[374px]:hidden">Nimbus</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
             <a
               href="https://nimbusapp.dev"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm font-medium text-sky-500 hover:text-sky-600"
+              className="text-sm font-medium whitespace-nowrap text-sky-500 hover:text-sky-600"
             >
               Nimbus Cloud
             </a>
@@ -75,13 +76,13 @@ export default function LandingPage() {
               href="https://github.com/Turbootzz/Nimbus"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm text-gray-600 hover:text-gray-900"
+              className="hidden text-sm text-gray-600 hover:text-gray-900 sm:inline"
             >
               GitHub
             </a>
             <Link
               href="/login"
-              className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-600"
+              className="rounded-lg bg-sky-500 px-3 py-2 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-sky-600 sm:px-4"
             >
               Launch demo
             </Link>
