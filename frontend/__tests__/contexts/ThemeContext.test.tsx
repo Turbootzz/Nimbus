@@ -464,17 +464,27 @@ describe('ThemeContext', () => {
       })
       await waitFor(() => expect(root.getAttribute('data-wallpaper-tone')).toBe('dark'))
       expect(root.hasAttribute('data-wallpaper-even')).toBe(true)
-      // Cards keep the theme's colours until they are see-through
+      // Cards keep the theme's colours until they are see-through. A solid
+      // card shows nothing of the wallpaper; from 60% they clash with it.
       expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      expect(root.hasAttribute('data-tone-clash')).toBe(false)
+      act(() => {
+        result.current.setGlass({ cardOpacity: 80 })
+      })
+      expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      expect(root.hasAttribute('data-tone-clash')).toBe(true)
+      expect(JSON.parse(localStorage.getItem('glassVars')!)).toMatchObject({ clash: true })
 
       act(() => {
         result.current.setGlass({ cardOpacity: 40 })
       })
       expect(root.hasAttribute('data-tone-cards')).toBe(true)
+      expect(root.hasAttribute('data-tone-clash')).toBe(false)
       expect(JSON.parse(localStorage.getItem('glassVars')!)).toMatchObject({
         tone: 'dark',
         even: true,
         toneCards: true,
+        clash: false,
       })
 
       // The theme has the wallpaper's tone already
@@ -483,6 +493,7 @@ describe('ThemeContext', () => {
       })
       expect(root.getAttribute('data-wallpaper-tone')).toBe('dark')
       expect(root.hasAttribute('data-tone-cards')).toBe(false)
+      expect(root.hasAttribute('data-tone-clash')).toBe(false)
 
       // A picture with a bright part: text keeps its surface, cards still follow
       vi.mocked(measureWallpaper).mockResolvedValue([...dark, 0.9, 0.9])

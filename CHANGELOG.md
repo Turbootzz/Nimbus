@@ -45,6 +45,7 @@ Boards, sections, discovery, importers, a public status page, theming, translati
 
 - Buttons and text that sit directly on a wallpaper, such as Edit, Add Widget and the group tabs, could be unreadable. They get a card surface now. (#270)
 - Hover backgrounds never showed, because their colour was not defined. (#270)
+- Status and accent-coloured text on a card ("Online", response times, uptime, links) could be unreadable in light mode on a dark wallpaper, or dark mode on a bright one, with cards from 60% up to 100% opacity. With the Default theme such text now moves towards the main text colour; filled status icons, dots and bars keep their colour. (#313)
 - Descriptions and hints on a see-through card over a wallpaper could be unreadable. Grey text now moves towards the main text colour as cards get more see-through, and a stale or missing value is also shown in italics. (#305)
 - Closing the emoji picker on the edit service page saved the form. (#271)
 - On a phone the profile picture in the top bar was squashed when the bar also showed the weather. On a narrow phone the service form was wider than the screen, and on the landing page of a demo instance the name ran into the Nimbus Cloud link. (#311)
