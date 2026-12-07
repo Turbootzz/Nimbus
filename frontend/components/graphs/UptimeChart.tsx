@@ -19,6 +19,11 @@ interface UptimeChartProps {
   showResponseTime?: boolean
 }
 
+// Theme colours, so the chart reads on any card, also one that follows the
+// wallpaper's tone
+const axisStroke = { stroke: 'var(--color-text-muted)' }
+const axisText = { fill: 'var(--color-text-secondary)' }
+
 export default function UptimeChart({ metrics, showResponseTime = true }: UptimeChartProps) {
   const [isMobile, setIsMobile] = useState(false)
 
@@ -68,32 +73,39 @@ export default function UptimeChart({ metrics, showResponseTime = true }: Uptime
                 : { top: 5, right: 30, left: 20, bottom: 5 }
             }
           >
-            <CartesianGrid strokeDasharray="3 3" className="stroke-gray-200 dark:stroke-gray-700" />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--color-card-border)" />
             <XAxis
               dataKey="timeLabel"
-              className="text-xs text-gray-600 dark:text-gray-400"
-              tick={{ fontSize: isMobile ? 9 : 11 }}
+              {...axisStroke}
+              tick={{ ...axisText, fontSize: isMobile ? 9 : 11 }}
             />
             <YAxis
               yAxisId="left"
-              className="text-xs text-gray-600 dark:text-gray-400"
+              {...axisStroke}
               label={
                 !isMobile
-                  ? { value: 'Uptime %', angle: -90, position: 'insideLeft', className: 'text-xs' }
+                  ? {
+                      ...axisText,
+                      value: 'Uptime %',
+                      angle: -90,
+                      position: 'insideLeft',
+                      className: 'text-xs',
+                    }
                   : undefined
               }
               domain={[0, 100]}
               width={isMobile ? 30 : 60}
-              tick={{ fontSize: isMobile ? 9 : 12 }}
+              tick={{ ...axisText, fontSize: isMobile ? 9 : 12 }}
             />
             {showResponseTime && (
               <YAxis
                 yAxisId="right"
                 orientation="right"
-                className="text-xs text-gray-600 dark:text-gray-400"
+                {...axisStroke}
                 label={
                   !isMobile
                     ? {
+                        ...axisText,
                         value: 'Response Time (ms)',
                         angle: 90,
                         position: 'insideRight',
@@ -102,16 +114,16 @@ export default function UptimeChart({ metrics, showResponseTime = true }: Uptime
                     : undefined
                 }
                 width={isMobile ? 30 : 60}
-                tick={{ fontSize: isMobile ? 9 : 12 }}
+                tick={{ ...axisText, fontSize: isMobile ? 9 : 12 }}
               />
             )}
             <Tooltip
               contentStyle={{
-                backgroundColor: 'rgb(var(--background))',
-                border: '1px solid rgb(var(--border))',
+                backgroundColor: 'var(--color-card)',
+                border: '1px solid var(--color-card-border)',
                 borderRadius: '0.5rem',
               }}
-              labelClassName="text-sm font-semibold text-gray-900 dark:text-gray-100"
+              labelClassName="text-sm font-semibold text-text-primary"
               itemStyle={{ fontSize: '0.875rem' }}
             />
             {!isMobile && <Legend wrapperStyle={{ fontSize: '0.875rem' }} />}

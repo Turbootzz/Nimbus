@@ -80,6 +80,12 @@ function applyThemeBeforeHydration(
       const image = vars['--wallpaper-image']
       if (typeof image === 'string' && image !== 'none') {
         root.setAttribute('data-wallpaper', '')
+        // The wallpaper's tone as ThemeContext last measured it
+        if (vars.tone === 'dark' || vars.tone === 'light') {
+          root.setAttribute('data-wallpaper-tone', vars.tone)
+        }
+        if (vars.even === true) root.setAttribute('data-wallpaper-even', '')
+        if (vars.toneCards === true) root.setAttribute('data-tone-cards', '')
       }
     }
 

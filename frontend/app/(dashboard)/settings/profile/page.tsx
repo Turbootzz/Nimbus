@@ -128,13 +128,7 @@ export default function ProfilePage() {
         {t('title')}
       </h1>
 
-      <div
-        className="max-w-2xl rounded-lg border p-6"
-        style={{
-          backgroundColor: 'var(--color-card)',
-          borderColor: 'var(--color-card-border)',
-        }}
-      >
+      <div className="glass-card border-card-border max-w-2xl rounded-lg border p-6">
         <div className="space-y-6">
           {/* Profile Picture Section */}
           <div>

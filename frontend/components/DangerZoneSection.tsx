@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { ThemedInput } from '@/components/ui/ThemedInput'
@@ -121,81 +122,86 @@ export default function DangerZoneSection({ email, role }: DangerZoneSectionProp
         </>
       )}
 
-      {isModalOpen && !isLastAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50" onClick={closeModal} />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="dangerzone-dialog-title"
-            className="relative z-10 w-full max-w-md rounded-lg border p-6 shadow-lg"
-            style={{
-              backgroundColor: 'var(--color-card)',
-              borderColor: 'var(--color-card-border)',
-            }}
-          >
-            <h3
-              id="dangerzone-dialog-title"
-              className="mb-2 text-lg font-semibold"
-              style={{ color: 'var(--color-text-primary)' }}
+      {/* On the body: the card around this section can have a backdrop filter,
+          which would keep a fixed dialog inside the card */}
+      {isModalOpen &&
+        !isLastAdmin &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/50" onClick={closeModal} />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="dangerzone-dialog-title"
+              className="relative z-10 w-full max-w-md rounded-lg border p-6 shadow-lg"
+              style={{
+                backgroundColor: 'var(--color-card)',
+                borderColor: 'var(--color-card-border)',
+              }}
             >
-              {t('deleteAccount')}
-            </h3>
-            <p className="mb-4 text-sm" style={{ color: 'var(--color-text-secondary)' }}>
-              {t('dialogBody')}
-            </p>
-            <p className="mb-2 text-sm" style={{ color: 'var(--color-text-secondary)' }}>
-              {t.rich('typeToConfirm', {
-                email,
-                mono: (chunks) => <span className="font-mono font-semibold">{chunks}</span>,
-              })}
-            </p>
-            <ThemedInput
-              ref={inputRef}
-              type="text"
-              value={confirmText}
-              onChange={(e) => setConfirmText(e.target.value)}
-              placeholder={email}
-              autoComplete="off"
-              disabled={isDeleting}
-            />
-
-            {error && (
-              <div
-                className="mt-3 rounded-lg p-3 text-sm"
-                style={{
-                  backgroundColor: 'var(--color-error)',
-                  color: 'white',
-                  opacity: 0.9,
-                }}
+              <h3
+                id="dangerzone-dialog-title"
+                className="mb-2 text-lg font-semibold"
+                style={{ color: 'var(--color-text-primary)' }}
               >
-                {error}
-              </div>
-            )}
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={closeModal}
+                {t('deleteAccount')}
+              </h3>
+              <p className="mb-4 text-sm" style={{ color: 'var(--color-text-secondary)' }}>
+                {t('dialogBody')}
+              </p>
+              <p className="mb-2 text-sm" style={{ color: 'var(--color-text-secondary)' }}>
+                {t.rich('typeToConfirm', {
+                  email,
+                  mono: (chunks) => <span className="font-mono font-semibold">{chunks}</span>,
+                })}
+              </p>
+              <ThemedInput
+                ref={inputRef}
+                type="text"
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                placeholder={email}
+                autoComplete="off"
                 disabled={isDeleting}
-                className="rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
-                style={{ color: 'var(--color-text-secondary)' }}
-              >
-                {t('cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                disabled={!isConfirmed || isDeleting}
-                className="rounded-lg px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                style={{ backgroundColor: 'var(--color-error)' }}
-              >
-                {isDeleting ? t('deleting') : t('deleteAccount')}
-              </button>
+              />
+
+              {error && (
+                <div
+                  className="mt-3 rounded-lg p-3 text-sm"
+                  style={{
+                    backgroundColor: 'var(--color-error)',
+                    color: 'white',
+                    opacity: 0.9,
+                  }}
+                >
+                  {error}
+                </div>
+              )}
+
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  disabled={isDeleting}
+                  className="rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
+                  style={{ color: 'var(--color-text-secondary)' }}
+                >
+                  {t('cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={!isConfirmed || isDeleting}
+                  className="rounded-lg px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--color-error)' }}
+                >
+                  {isDeleting ? t('deleting') : t('deleteAccount')}
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   )
 }
