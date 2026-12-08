@@ -838,7 +838,34 @@ func TestNotify_AllowsOnlineWhenNotPending(t *testing.T) {
 	case <-received:
 		// Webhook was sent
 	case <-time.After(5 * time.Second):
-		t.Error("Expected online webhook to be sent when no retry is pending")
+		t.Fatal("Expected online webhook to be sent when no retry is pending")
+	}
+
+	// The delivery is recorded after the response, the log row last: wait
+	// for it, so no write is in flight when the database goes to the next test
+	ctx := context.Background()
+	var logs []*models.WebhookLog
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var err error
+		if logs, err = webhookRepo.GetLogsByWebhookID(ctx, webhook.ID, 10); err != nil {
+			t.Fatalf("GetLogsByWebhookID: %v", err)
+		}
+		if len(logs) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("Expected the delivery to be logged")
+		}
+	}
+	if len(logs) != 1 || !logs[0].Success || logs[0].ServiceID != notifiedService || logs[0].NewStatus != models.StatusOnline {
+		t.Errorf("logs = %+v, want one successful online delivery for the service", logs)
+	}
+	stored, err := webhookRepo.GetByID(ctx, webhook.ID, user)
+	if err != nil {
+		t.Fatalf("GetByID: %v", err)
+	}
+	if stored.TotalSent != 1 || stored.LastSuccessAt == nil {
+		t.Errorf("total sent = %d, last success = %v, want 1 and a time", stored.TotalSent, stored.LastSuccessAt)
 	}
 }
 
