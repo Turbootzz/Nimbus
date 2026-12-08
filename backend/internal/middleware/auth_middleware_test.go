@@ -15,56 +15,10 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/utils"
 	"github.com/stretchr/testify/assert"
-
-	_ "github.com/mattn/go-sqlite3"
 )
-
-// setupMiddlewareTestDB creates an in-memory SQLite database for middleware testing
-func setupMiddlewareTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY,
-			email TEXT UNIQUE NOT NULL,
-			name TEXT NOT NULL,
-			password TEXT,
-			role TEXT NOT NULL DEFAULT 'user',
-			provider TEXT NOT NULL DEFAULT 'local',
-			provider_id TEXT,
-			avatar_url TEXT,
-			email_verified INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL,
-			last_activity_at TIMESTAMP,
-			UNIQUE(provider, provider_id)
-		);
-
-		CREATE TABLE IF NOT EXISTS api_tokens (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			token_hash TEXT NOT NULL UNIQUE,
-			token_prefix TEXT NOT NULL,
-			read_only INTEGER NOT NULL DEFAULT 1,
-			scopes TEXT NOT NULL DEFAULT '',
-			expires_at TIMESTAMP,
-			last_used_at TIMESTAMP,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test table: %v", err)
-	}
-
-	return db
-}
 
 // setupTestEnv sets up test environment variables
 func setupTestEnv() {
@@ -87,7 +41,7 @@ func createTestUser(t *testing.T, db *sql.DB, role string) *models.User {
 
 	query := `
 		INSERT INTO users (id, email, name, password, role, provider, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 	`
 	_, err := db.Exec(query, user.ID, user.Email, user.Name, user.Password, user.Role, user.Provider, user.CreatedAt, user.UpdatedAt)
 	if err != nil {
@@ -101,7 +55,7 @@ func TestAuthMiddleware_ValidToken_Cookie(t *testing.T) {
 	setupTestEnv()
 	// Setup
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	user := createTestUser(t, db, "user")
@@ -139,7 +93,7 @@ func TestAuthMiddleware_ValidToken_BearerHeader(t *testing.T) {
 	setupTestEnv()
 	// Setup
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	user := createTestUser(t, db, "user")
@@ -176,7 +130,7 @@ func TestAuthMiddleware_ValidToken_BearerHeader(t *testing.T) {
 func TestAuthMiddleware_MissingToken(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -203,7 +157,7 @@ func TestAuthMiddleware_MissingToken(t *testing.T) {
 func TestAuthMiddleware_InvalidToken(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -231,7 +185,7 @@ func TestAuthMiddleware_InvalidToken(t *testing.T) {
 func TestAuthMiddleware_ExpiredToken(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	user := createTestUser(t, db, "user")
@@ -267,7 +221,7 @@ func TestAuthMiddleware_ExpiredToken(t *testing.T) {
 func TestAuthMiddleware_UserNotFound(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -300,7 +254,7 @@ func TestAuthMiddleware_UserNotFound(t *testing.T) {
 func TestOptionalAuthMiddleware_WithValidToken(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	user := createTestUser(t, db, "user")
@@ -340,7 +294,7 @@ func TestOptionalAuthMiddleware_WithValidToken(t *testing.T) {
 func TestOptionalAuthMiddleware_WithoutToken(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -371,7 +325,7 @@ func TestOptionalAuthMiddleware_WithoutToken(t *testing.T) {
 func TestOptionalAuthMiddleware_WithInvalidToken(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -477,7 +431,7 @@ func TestAdminOnly_WithoutRole(t *testing.T) {
 func TestAuthMiddleware_ContextValues(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	user := createTestUser(t, db, "admin")
@@ -525,7 +479,7 @@ func createTestAPIToken(t *testing.T, db *sql.DB, userID string, readOnly bool) 
 
 	query := `
 		INSERT INTO api_tokens (id, user_id, name, token_hash, token_prefix, read_only, scopes)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 	`
 	scopes := strings.Join(models.LegacyScopes(readOnly), " ")
 	if _, err := db.Exec(query, uuid.New().String(), userID, "Test Token", hash, prefix, readOnly, scopes); err != nil {
@@ -558,7 +512,7 @@ func newAPITokenTestApp(db *sql.DB) *fiber.App {
 
 func TestAuthMiddleware_APIToken_Valid(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	user := createTestUser(t, db, "user")
@@ -593,14 +547,14 @@ func TestAuthMiddleware_APIToken_Valid(t *testing.T) {
 
 	// last_used_at should be stamped after use
 	var lastUsed sql.NullTime
-	err = db.QueryRow(`SELECT last_used_at FROM api_tokens WHERE user_id = ?`, user.ID).Scan(&lastUsed)
+	err = db.QueryRow(`SELECT last_used_at FROM api_tokens WHERE user_id = $1`, user.ID).Scan(&lastUsed)
 	assert.NoError(t, err)
 	assert.True(t, lastUsed.Valid, "expected last_used_at to be set")
 }
 
 func TestAuthMiddleware_APIToken_Unknown(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	createTestUser(t, db, "user")
@@ -616,7 +570,7 @@ func TestAuthMiddleware_APIToken_Unknown(t *testing.T) {
 
 func TestAuthMiddleware_APIToken_ReadOnlyBlocksWrite(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	user := createTestUser(t, db, "user")
@@ -640,7 +594,7 @@ func TestAuthMiddleware_APIToken_ReadOnlyBlocksWrite(t *testing.T) {
 
 func TestAuthMiddleware_APIToken_WritableAllowsWrite(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	user := createTestUser(t, db, "user")
@@ -657,7 +611,7 @@ func TestAuthMiddleware_APIToken_WritableAllowsWrite(t *testing.T) {
 
 func TestRequireSessionAuth_BlocksAPIToken(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	user := createTestUser(t, db, "user")
@@ -693,7 +647,7 @@ func TestRequireSessionAuth_BlocksAPIToken(t *testing.T) {
 
 func TestOptionalAuthMiddleware_APIToken(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	user := createTestUser(t, db, "user")
