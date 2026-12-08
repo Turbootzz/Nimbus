@@ -35,7 +35,7 @@ var targetUser = testutil.ID("user-1")
 
 func targetEvent(status string) NotificationEvent {
 	event := NotificationEvent{
-		ServiceID: testutil.ID("svc-1"), ServiceName: "Jellyfin", ServiceURL: "http://jellyfin.lan:8096",
+		ServiceID: notifiedService, ServiceName: "Jellyfin", ServiceURL: "http://jellyfin.lan:8096",
 		OldStatus: models.StatusOnline, NewStatus: status,
 		UserID: targetUser, Timestamp: time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC),
 	}

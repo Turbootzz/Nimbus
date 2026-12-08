@@ -596,12 +596,23 @@ func isKeyPending(webhookID, serviceID string) bool {
 	return retryPending[retryPendingKey{WebhookID: webhookID, ServiceID: serviceID}]
 }
 
+// notifiedService is the service the events of the stored webhooks are about
+var notifiedService = testutil.ID("svc-1")
+
 // setupWebhookNotifierTestDB returns a webhook repository on a database
-// that has the user
+// that has the user and their notifiedService, which delivery logs name
 func setupWebhookNotifierTestDB(t *testing.T, userID string) *repository.WebhookRepository {
 	t.Helper()
 	db := testutil.DB(t)
 	addUser(t, db, userID, "user")
+	board, err := repository.NewBoardRepository(db).EnsureDefault(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("Failed to create the board: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO services (id, user_id, name, url, status, board_id) VALUES ($1, $2, 'Test Service', 'https://example.com', 'online', $3)`,
+		notifiedService, userID, board.ID); err != nil {
+		t.Fatalf("Failed to create the service: %v", err)
+	}
 	return repository.NewWebhookRepository(db)
 }
 
@@ -640,7 +651,7 @@ func TestNotifyWithRetry_ConfirmedOfflineClearsPending(t *testing.T) {
 	}))
 	defer server.Close()
 
-	user, service := testutil.ID("user-1"), testutil.ID("svc-1")
+	user, service := testutil.ID("user-1"), notifiedService
 	webhookRepo := setupWebhookNotifierTestDB(t, user)
 
 	serviceRepo := &retryTestServiceRepo{status: models.StatusOffline}
@@ -766,11 +777,11 @@ func TestNotify_SuppressesOnlineWhenRetryPending(t *testing.T) {
 
 	// Simulate a pending retry for this webhook/service
 	retryPendingMu.Lock()
-	retryPending[retryPendingKey{WebhookID: webhook.ID, ServiceID: "svc-1"}] = true
+	retryPending[retryPendingKey{WebhookID: webhook.ID, ServiceID: notifiedService}] = true
 	retryPendingMu.Unlock()
 
 	event := NotificationEvent{
-		ServiceID: "svc-1", ServiceName: "Test Service",
+		ServiceID: notifiedService, ServiceName: "Test Service",
 		OldStatus: models.StatusOffline, NewStatus: models.StatusOnline,
 		UserID: user, Timestamp: time.Now(),
 	}
@@ -780,7 +791,7 @@ func TestNotify_SuppressesOnlineWhenRetryPending(t *testing.T) {
 	}
 
 	// Pending key should be cleared by the suppression logic
-	if isKeyPending(webhook.ID, "svc-1") {
+	if isKeyPending(webhook.ID, notifiedService) {
 		t.Error("Expected pending key to be cleared after online suppression")
 	}
 }
@@ -814,7 +825,7 @@ func TestNotify_AllowsOnlineWhenNotPending(t *testing.T) {
 
 	// No pending retry — online notification should go through
 	event := NotificationEvent{
-		ServiceID: testutil.ID("svc-1"), ServiceName: "Test Service",
+		ServiceID: notifiedService, ServiceName: "Test Service",
 		OldStatus: models.StatusOffline, NewStatus: models.StatusOnline,
 		UserID: user, Timestamp: time.Now(),
 	}
@@ -856,14 +867,14 @@ func TestNotify_RetryBypassesRateLimit(t *testing.T) {
 
 	// Pre-fill rate limit for this webhook/service/offline combo
 	rateLimitMu.Lock()
-	rateLimitCache[rateLimitKey{WebhookID: webhook.ID, ServiceID: "svc-1", Status: models.StatusOffline}] = time.Now()
+	rateLimitCache[rateLimitKey{WebhookID: webhook.ID, ServiceID: notifiedService, Status: models.StatusOffline}] = time.Now()
 	rateLimitMu.Unlock()
 
 	serviceRepo := &retryTestServiceRepo{status: models.StatusOnline}
 	notifier := NewWebhookNotifier(webhookRepo, serviceRepo)
 
 	event := NotificationEvent{
-		ServiceID: "svc-1", ServiceName: "Test Service",
+		ServiceID: notifiedService, ServiceName: "Test Service",
 		OldStatus: models.StatusOnline, NewStatus: models.StatusOffline,
 		UserID: user, Timestamp: time.Now(),
 	}
@@ -877,7 +888,7 @@ func TestNotify_RetryBypassesRateLimit(t *testing.T) {
 
 	// Retry should have started despite rate limit (key set then cleared on recovery)
 	// Service recovered so key stays pending for Notify to clean up
-	if !isKeyPending(webhook.ID, "svc-1") {
+	if !isKeyPending(webhook.ID, notifiedService) {
 		t.Error("Expected retry to start despite rate limit (pending key should exist)")
 	}
 }
@@ -902,14 +913,14 @@ func TestNotify_SkipsDuplicateRetry(t *testing.T) {
 
 	// Simulate an already-running retry
 	retryPendingMu.Lock()
-	retryPending[retryPendingKey{WebhookID: webhook.ID, ServiceID: "svc-1"}] = true
+	retryPending[retryPendingKey{WebhookID: webhook.ID, ServiceID: notifiedService}] = true
 	retryPendingMu.Unlock()
 
 	serviceRepo := &retryTestServiceRepo{status: models.StatusOffline}
 	notifier := NewWebhookNotifier(webhookRepo, serviceRepo)
 
 	event := NotificationEvent{
-		ServiceID: "svc-1", ServiceName: "Test Service",
+		ServiceID: notifiedService, ServiceName: "Test Service",
 		OldStatus: models.StatusOnline, NewStatus: models.StatusOffline,
 		UserID: user, Timestamp: time.Now(),
 	}
@@ -922,7 +933,7 @@ func TestNotify_SkipsDuplicateRetry(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 
 	// Key should still be pending (original retry untouched, no duplicate spawned)
-	if !isKeyPending(webhook.ID, "svc-1") {
+	if !isKeyPending(webhook.ID, notifiedService) {
 		t.Error("Expected pending key to remain unchanged (no duplicate retry)")
 	}
 }
