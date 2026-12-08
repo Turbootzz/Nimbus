@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nimbus/backend/internal/testutil"
 	"regexp"
 	"strings"
 	"testing"
@@ -18,11 +17,10 @@ import (
 	"github.com/nimbus/backend/internal/dashdoc"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
 const (
@@ -30,107 +28,6 @@ const (
 	transferUser  = "22222222-2222-2222-2222-222222222222"
 	transferFresh = "33333333-3333-3333-3333-333333333333"
 )
-
-// transferSchema mirrors the migrations for SQLite, including the one
-// default group per user index
-const transferSchema = `
-	CREATE TABLE users (id TEXT PRIMARY KEY);
-	CREATE TABLE groups (
-		id TEXT PRIMARY KEY,
-		user_id TEXT NOT NULL,
-		name TEXT NOT NULL,
-		color TEXT DEFAULT '#0ea5e9',
-		position INTEGER DEFAULT 0,
-		is_default INTEGER DEFAULT 0,
-		monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-		tile_style TEXT NOT NULL DEFAULT 'cards' CHECK (tile_style IN ('cards', 'chips')),
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	CREATE UNIQUE INDEX idx_groups_default_per_user ON groups(user_id) WHERE is_default = TRUE;
-	CREATE TABLE integrations (
-		id TEXT PRIMARY KEY,
-		user_id TEXT NOT NULL,
-		kind TEXT NOT NULL,
-		name TEXT NOT NULL,
-		base_url TEXT NOT NULL,
-		auth_type TEXT NOT NULL DEFAULT 'none',
-		credentials_enc BLOB,
-		verify_tls INTEGER NOT NULL DEFAULT 1,
-		options TEXT NOT NULL DEFAULT '{}',
-		refresh_seconds INTEGER NOT NULL DEFAULT 60,
-		last_test_at TIMESTAMP,
-		last_test_ok INTEGER,
-		last_error TEXT,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	CREATE TABLE services (
-		id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-		user_id TEXT NOT NULL,
-		name TEXT NOT NULL,
-		url TEXT NOT NULL,
-		icon TEXT,
-		icon_type TEXT DEFAULT 'emoji',
-		icon_image_path TEXT DEFAULT '',
-		description TEXT,
-		status TEXT NOT NULL,
-		response_time INTEGER,
-		position INTEGER DEFAULT 0,
-		card_size TEXT DEFAULT '2x1',
-		group_id TEXT,
-		integration_id TEXT,
-		monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-		created_at TIMESTAMP NOT NULL,
-		updated_at TIMESTAMP NOT NULL
-	);
-	CREATE TABLE widgets (
-		id TEXT PRIMARY KEY,
-		user_id TEXT NOT NULL,
-		type TEXT NOT NULL,
-		title TEXT NOT NULL DEFAULT '',
-		group_id TEXT,
-		integration_id TEXT,
-		config TEXT NOT NULL DEFAULT '{}',
-		card_size TEXT NOT NULL DEFAULT '2x1',
-		position INTEGER NOT NULL DEFAULT 0,
-		refresh_seconds INTEGER NOT NULL DEFAULT 300,
-		enabled INTEGER NOT NULL DEFAULT 1,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	CREATE TABLE user_preferences (
-		id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-		user_id TEXT NOT NULL UNIQUE,
-		theme_mode TEXT NOT NULL DEFAULT 'auto',
-		theme_background TEXT,
-		theme_accent_color TEXT,
-		open_in_new_tab BOOLEAN NOT NULL DEFAULT 1,
-		enable_card_resizing BOOLEAN NOT NULL DEFAULT 1,
-		enable_service_grouping BOOLEAN NOT NULL DEFAULT 1,
-		card_scale TEXT NOT NULL DEFAULT 'medium',
-		view_mode TEXT NOT NULL DEFAULT 'grid',
-		wallpaper_blur INTEGER NOT NULL DEFAULT 0,
-		wallpaper_dim INTEGER NOT NULL DEFAULT 0,
-		card_opacity INTEGER NOT NULL DEFAULT 100,
-		card_blur INTEGER NOT NULL DEFAULT 0,
-		layout_mode TEXT NOT NULL DEFAULT 'canvas',
-		group_display TEXT CHECK (group_display IN ('tabs', 'sections')),
-		status_strip TEXT NOT NULL DEFAULT '{"enabled": false, "chips": []}',
-		theme_preset TEXT NOT NULL DEFAULT 'default',
-		theme_font TEXT NOT NULL DEFAULT 'default',
-		kpi_mono BOOLEAN NOT NULL DEFAULT 0,
-		icon_source TEXT NOT NULL DEFAULT 'dashboard-icons-svg',
-		custom_css TEXT NOT NULL DEFAULT '',
-		language TEXT,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	INSERT INTO users (id) VALUES
-		('11111111-1111-1111-1111-111111111111'),
-		('22222222-2222-2222-2222-222222222222'),
-		('33333333-3333-3333-3333-333333333333');
-`
 
 var pngImage = append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{1}, 32)...)
 
@@ -182,7 +79,7 @@ func (f fakeUsers) GetByID(id string) (*models.User, error) {
 	return &models.User{ID: id, Role: role}, nil
 }
 
-// transferEnv is a transfer service on a real (SQLite) database
+// transferEnv is a transfer service on a migrated PostgreSQL database
 type transferEnv struct {
 	db           *sql.DB
 	svc          *DashboardTransferService
@@ -193,22 +90,14 @@ type transferEnv struct {
 	images       *fakeImages
 }
 
+// newTransferEnv is a transfer service on its own database, with the
+// three users of the tests
 func newTransferEnv(t *testing.T) *transferEnv {
 	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	require.NoError(t, err)
-	// One connection: every connection to :memory: is its own database
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
-	_, err = db.Exec(transferSchema)
-	require.NoError(t, err)
-	testutil.AddBoards(t, db)
-	return newTransferEnvOn(t, db)
-}
-
-// newTransferEnvOn is a transfer service on a database that has the schema
-func newTransferEnvOn(t *testing.T, db *sql.DB) *transferEnv {
-	t.Helper()
+	db := testutil.DB(t)
+	addUser(t, db, transferAdmin, "admin")
+	addUser(t, db, transferUser, "user")
+	addUser(t, db, transferFresh, "admin")
 	cipher, err := utils.NewCipher(bytes.Repeat([]byte{9}, 32))
 	require.NoError(t, err)
 	integrationRepo := repository.NewIntegrationRepository(db)
@@ -236,11 +125,14 @@ func newTransferEnvOn(t *testing.T, db *sql.DB) *transferEnv {
 	return env
 }
 
+// addGroup puts a group on the user's default board at the given position
 func (e *transferEnv) addGroup(t *testing.T, userID, name string, position int, isDefault bool) string {
 	t.Helper()
+	board, err := repository.NewBoardRepository(e.db).EnsureDefault(context.Background(), userID)
+	require.NoError(t, err)
 	id := uuid.New().String()
-	_, err := e.db.Exec(`INSERT INTO groups (id, user_id, name, color, position, is_default) VALUES (?, ?, ?, '#ff0000', ?, ?)`,
-		id, userID, name, position, isDefault)
+	_, err = e.db.Exec(`INSERT INTO groups (id, user_id, name, color, position, is_default, board_id) VALUES ($1, $2, $3, '#ff0000', $4, $5, $6)`,
+		id, userID, name, position, isDefault, board.ID)
 	require.NoError(t, err)
 	return id
 }
@@ -274,7 +166,7 @@ func (e *transferEnv) seedDashboard(t *testing.T) {
 	ctx := context.Background()
 	defaultGroup := e.addGroup(t, transferAdmin, "Services", 0, true)
 	media := e.addGroup(t, transferAdmin, "Media", 3, false)
-	_, err := e.db.Exec(`UPDATE groups SET tile_style = 'chips' WHERE id = ?`, media)
+	_, err := e.db.Exec(`UPDATE groups SET tile_style = 'chips' WHERE id = $1`, media)
 	require.NoError(t, err)
 
 	sonarr, err := e.integrations.Create(ctx, transferAdmin, true, &models.IntegrationRequest{
@@ -375,7 +267,7 @@ func issuePaths(t *testing.T, err error) []string {
 func (e *transferEnv) count(t *testing.T, table, userID string) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE user_id = ?`, userID).Scan(&n))
+	require.NoError(t, e.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE user_id = $1`, userID).Scan(&n))
 	return n
 }
 
@@ -480,11 +372,9 @@ func TestExportLeavesOutWidgetsWithoutTheirIntegration(t *testing.T) {
 	env.addWidget(t, transferAdmin, models.WidgetRequest{Type: "markdown", Title: new("Notes")})
 	require.Len(t, env.export(t, transferAdmin).Widgets, 4)
 
-	// SQLite has no ON DELETE SET NULL here; do what Postgres does
+	// The foreign key sets the widget's integration_id to NULL
 	require.NoError(t, env.integrations.Delete(ctx, app.ID, transferAdmin))
 	require.NoError(t, env.integrations.Delete(ctx, sonarr.ID, transferAdmin))
-	_, err = env.db.Exec(`UPDATE widgets SET integration_id = NULL`)
-	require.NoError(t, err)
 
 	doc := env.export(t, transferAdmin)
 
@@ -721,7 +611,7 @@ func (f *fakeStatusPage) UseGroup(_ context.Context, _, groupID string) error {
 func (e *transferEnv) groupID(t *testing.T, userID, name string) string {
 	t.Helper()
 	var id string
-	require.NoError(t, e.db.QueryRow(`SELECT id FROM groups WHERE user_id = ? AND name = ?`, userID, name).Scan(&id))
+	require.NoError(t, e.db.QueryRow(`SELECT id FROM groups WHERE user_id = $1 AND name = $2`, userID, name).Scan(&id))
 	return id
 }
 
@@ -906,10 +796,17 @@ func TestFailedImportLeavesEverythingAsItWas(t *testing.T) {
 	env.seedDashboard(t)
 	before := toJSON(t, env.export(t, transferAdmin))
 	files := len(env.images.files)
-	// The last insert of the transaction fails
-	_, err := env.db.Exec(`CREATE TRIGGER fail_widget BEFORE INSERT ON widgets WHEN NEW.title = 'boom'
-		BEGIN SELECT RAISE(ABORT, 'boom'); END`)
+	// The last insert of the transaction fails. The database is used again
+	// by later tests, so the trigger goes when the test does.
+	_, err := env.db.Exec(`
+		CREATE OR REPLACE FUNCTION fail_widget() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$;
+		CREATE OR REPLACE TRIGGER fail_widget BEFORE INSERT ON widgets FOR EACH ROW WHEN (NEW.title = 'boom') EXECUTE FUNCTION fail_widget();`)
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		if _, err := env.db.Exec(`DROP FUNCTION fail_widget() CASCADE`); err != nil {
+			t.Errorf("Failed to drop the trigger: %v", err)
+		}
+	})
 
 	doc := env.export(t, transferAdmin)
 	doc.Widgets = append(doc.Widgets, dashdoc.Widget{Type: "markdown", Title: "boom", Position: 99})

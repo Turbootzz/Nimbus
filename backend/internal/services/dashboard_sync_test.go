@@ -24,7 +24,7 @@ func (e *transferEnv) dump(t *testing.T, userID string) string {
 	t.Helper()
 	out := ""
 	for _, table := range []string{"groups", "integrations", "services", "widgets", "user_preferences"} {
-		rows, err := e.db.Query(`SELECT * FROM `+table+` WHERE user_id = ? ORDER BY id`, userID)
+		rows, err := e.db.Query(`SELECT * FROM `+table+` WHERE user_id = $1 ORDER BY id`, userID)
 		require.NoError(t, err)
 		columns, err := rows.Columns()
 		require.NoError(t, err)
@@ -54,7 +54,7 @@ func (e *transferEnv) sync(t *testing.T, userID string, doc *dashdoc.Document, p
 func (e *transferEnv) id(t *testing.T, table, column, value string) string {
 	t.Helper()
 	var id string
-	require.NoError(t, e.db.QueryRow(`SELECT id FROM `+table+` WHERE user_id = ? AND `+column+` = ?`, transferAdmin, value).Scan(&id))
+	require.NoError(t, e.db.QueryRow(`SELECT id FROM `+table+` WHERE user_id = $1 AND `+column+` = $2`, transferAdmin, value).Scan(&id))
 	return id
 }
 
@@ -152,7 +152,7 @@ func TestSyncCreatesUpdatesAndRemovesKeepingIDs(t *testing.T) {
 	assert.Equal(t, 3, env.count(t, "services", transferAdmin))
 
 	var status, group string
-	require.NoError(t, env.db.QueryRow(`SELECT status FROM services WHERE id = ?`, plex).Scan(&status))
+	require.NoError(t, env.db.QueryRow(`SELECT status FROM services WHERE id = $1`, plex).Scan(&status))
 	assert.Equal(t, models.StatusOnline, status, "an update keeps the status")
 	require.NoError(t, env.db.QueryRow(`SELECT group_id FROM services WHERE name = 'Grafana'`).Scan(&group))
 	assert.Equal(t, media, group)
@@ -499,7 +499,7 @@ func TestSyncCarriesTileStyleAndGroupDisplay(t *testing.T) {
 	var display *string
 	require.NoError(t, env.db.QueryRow(`SELECT tile_style FROM groups WHERE name = 'Quick'`).Scan(&style))
 	assert.Equal(t, models.TileStyleChips, style)
-	require.NoError(t, env.db.QueryRow(`SELECT group_display FROM user_preferences WHERE user_id = ?`, transferAdmin).Scan(&display))
+	require.NoError(t, env.db.QueryRow(`SELECT group_display FROM user_preferences WHERE user_id = $1`, transferAdmin).Scan(&display))
 	require.NotNil(t, display)
 	assert.Equal(t, "sections", *display)
 
@@ -512,7 +512,7 @@ func TestSyncCarriesTileStyleAndGroupDisplay(t *testing.T) {
 	assert.Equal(t, dashdoc.Count{Updated: 2}, summary.Groups)
 	assert.True(t, summary.Preferences)
 	assert.Equal(t, quick, env.id(t, "groups", "tile_style", models.TileStyleCards))
-	require.NoError(t, env.db.QueryRow(`SELECT group_display FROM user_preferences WHERE user_id = ?`, transferAdmin).Scan(&display))
+	require.NoError(t, env.db.QueryRow(`SELECT group_display FROM user_preferences WHERE user_id = $1`, transferAdmin).Scan(&display))
 	assert.Nil(t, display)
 	assertNothingChanged(t, env.sync(t, transferAdmin, doc, true))
 }
@@ -620,7 +620,7 @@ func TestSyncAppliesTheThemeSettings(t *testing.T) {
 	env := newTransferEnv(t)
 	theme := func() (preset, font, source, css string, mono bool) {
 		t.Helper()
-		require.NoError(t, env.db.QueryRow(`SELECT theme_preset, theme_font, icon_source, custom_css, kpi_mono FROM user_preferences WHERE user_id = ?`, transferAdmin).
+		require.NoError(t, env.db.QueryRow(`SELECT theme_preset, theme_font, icon_source, custom_css, kpi_mono FROM user_preferences WHERE user_id = $1`, transferAdmin).
 			Scan(&preset, &font, &source, &css, &mono))
 		return
 	}
@@ -661,7 +661,7 @@ func TestSyncAppliesTheLanguage(t *testing.T) {
 	language := func() *string {
 		t.Helper()
 		var code *string
-		require.NoError(t, env.db.QueryRow(`SELECT language FROM user_preferences WHERE user_id = ?`, transferAdmin).Scan(&code))
+		require.NoError(t, env.db.QueryRow(`SELECT language FROM user_preferences WHERE user_id = $1`, transferAdmin).Scan(&code))
 		return code
 	}
 	doc := &dashdoc.Document{Version: dashdoc.Version, Preferences: &dashdoc.Preferences{ThemeMode: new("dark"), Language: new("")}}
