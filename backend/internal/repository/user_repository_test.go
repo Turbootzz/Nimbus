@@ -2,50 +2,16 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"testing"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupUserTestDB creates an in-memory SQLite database for testing
-func setupUserTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	// Create users table (SQLite syntax) with OAuth support
-	usersSchema := `
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			email TEXT NOT NULL UNIQUE,
-			name TEXT NOT NULL,
-			password TEXT,
-			role TEXT NOT NULL DEFAULT 'user',
-			provider TEXT NOT NULL DEFAULT 'local',
-			provider_id TEXT,
-			avatar_url TEXT,
-			email_verified INTEGER NOT NULL DEFAULT 0,
-			last_activity_at DATETIME,
-			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			UNIQUE(provider, provider_id)
-		);
-	`
-
-	if _, err := db.Exec(usersSchema); err != nil {
-		t.Fatalf("Failed to create users table: %v", err)
-	}
-
-	return db
-}
-
 func TestUserRepository_UpdateRole(t *testing.T) {
-	db := setupUserTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewUserRepository(db)
@@ -55,6 +21,7 @@ func TestUserRepository_UpdateRole(t *testing.T) {
 		Email:     "test@example.com",
 		Name:      "Test User",
 		Password:  stringPtr("hashedpassword"),
+		Provider:  "local",
 		Role:      "user",
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
@@ -99,7 +66,7 @@ func TestUserRepository_UpdateRole(t *testing.T) {
 	})
 
 	t.Run("Update role for non-existent user", func(t *testing.T) {
-		err := repo.UpdateRole("non-existent-id", "admin")
+		err := repo.UpdateRole(testutil.ID("non-existent-id"), "admin")
 		if err == nil {
 			t.Error("Expected error for non-existent user, got nil")
 		}
@@ -107,11 +74,11 @@ func TestUserRepository_UpdateRole(t *testing.T) {
 }
 
 func TestUserRepository_GetByIDContext(t *testing.T) {
-	db := setupUserTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	repo := NewUserRepository(db)
 
-	user := &models.User{Email: "ctx@example.com", Name: "Ctx", Role: "admin", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	user := &models.User{Email: "ctx@example.com", Name: "Ctx", Password: stringPtr("hashedpassword"), Provider: "local", Role: "admin", CreatedAt: time.Now(), UpdatedAt: time.Now()}
 	if err := repo.Create(user); err != nil {
 		t.Fatalf("Failed to create user: %v", err)
 	}
@@ -120,7 +87,7 @@ func TestUserRepository_GetByIDContext(t *testing.T) {
 	if err != nil || found.Role != "admin" {
 		t.Fatalf("GetByIDContext() = %v, %v", found, err)
 	}
-	if _, err := repo.GetByIDContext(context.Background(), "missing"); !errors.Is(err, ErrUserNotFound) {
+	if _, err := repo.GetByIDContext(context.Background(), testutil.ID("missing")); !errors.Is(err, ErrUserNotFound) {
 		t.Errorf("missing user: got %v, want ErrUserNotFound", err)
 	}
 
@@ -133,19 +100,20 @@ func TestUserRepository_GetByIDContext(t *testing.T) {
 }
 
 func TestUserRepository_UpdateAvatar(t *testing.T) {
-	db := setupUserTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewUserRepository(db)
 
 	user := &models.User{
-		Email:     "avatar@example.com",
-		Name:      "Avatar User",
-		Provider:  "discord",
-		AvatarURL: stringPtr("https://cdn.discordapp.com/avatars/123/old_hash.png"),
-		Role:      "user",
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		Email:      "avatar@example.com",
+		Name:       "Avatar User",
+		Provider:   "discord",
+		ProviderID: stringPtr("123"),
+		AvatarURL:  stringPtr("https://cdn.discordapp.com/avatars/123/old_hash.png"),
+		Role:       "user",
+		CreatedAt:  time.Now(),
+		UpdatedAt:  time.Now(),
 	}
 
 	if err := repo.Create(user); err != nil {
@@ -169,14 +137,14 @@ func TestUserRepository_UpdateAvatar(t *testing.T) {
 
 	t.Run("Update avatar for non-existent user", func(t *testing.T) {
 		url := "https://example.com/avatar.png"
-		if err := repo.UpdateAvatar("non-existent-id", &url); err == nil {
+		if err := repo.UpdateAvatar(testutil.ID("non-existent-id"), &url); err == nil {
 			t.Error("Expected error for non-existent user, got nil")
 		}
 	})
 }
 
 func TestUserRepository_Delete(t *testing.T) {
-	db := setupUserTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewUserRepository(db)
@@ -187,6 +155,7 @@ func TestUserRepository_Delete(t *testing.T) {
 			Email:     "delete@example.com",
 			Name:      "Delete User",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -210,7 +179,7 @@ func TestUserRepository_Delete(t *testing.T) {
 	})
 
 	t.Run("Delete non-existent user", func(t *testing.T) {
-		err := repo.Delete("non-existent-id")
+		err := repo.Delete(testutil.ID("non-existent-id"))
 		if err == nil {
 			t.Error("Expected error for non-existent user, got nil")
 		}
@@ -218,7 +187,7 @@ func TestUserRepository_Delete(t *testing.T) {
 }
 
 func TestUserRepository_GetStats(t *testing.T) {
-	db := setupUserTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewUserRepository(db)
@@ -229,6 +198,7 @@ func TestUserRepository_GetStats(t *testing.T) {
 			Email:     "admin1@example.com",
 			Name:      "Admin One",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "admin",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -237,6 +207,7 @@ func TestUserRepository_GetStats(t *testing.T) {
 			Email:     "admin2@example.com",
 			Name:      "Admin Two",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "admin",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -245,6 +216,7 @@ func TestUserRepository_GetStats(t *testing.T) {
 			Email:     "user1@example.com",
 			Name:      "User One",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -253,6 +225,7 @@ func TestUserRepository_GetStats(t *testing.T) {
 			Email:     "user2@example.com",
 			Name:      "User Two",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -261,6 +234,7 @@ func TestUserRepository_GetStats(t *testing.T) {
 			Email:     "user3@example.com",
 			Name:      "User Three",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -298,7 +272,7 @@ func TestUserRepository_GetStats(t *testing.T) {
 
 	t.Run("Get stats with empty database", func(t *testing.T) {
 		// Create a fresh database
-		freshDB := setupUserTestDB(t)
+		freshDB := testutil.DB(t)
 		defer freshDB.Close()
 
 		freshRepo := NewUserRepository(freshDB)
@@ -323,7 +297,7 @@ func TestUserRepository_GetStats(t *testing.T) {
 }
 
 func TestUserRepository_GetAll(t *testing.T) {
-	db := setupUserTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewUserRepository(db)
@@ -334,6 +308,7 @@ func TestUserRepository_GetAll(t *testing.T) {
 			Email:     "user1@example.com",
 			Name:      "User One",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -342,6 +317,7 @@ func TestUserRepository_GetAll(t *testing.T) {
 			Email:     "admin@example.com",
 			Name:      "Admin User",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "admin",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -350,6 +326,7 @@ func TestUserRepository_GetAll(t *testing.T) {
 			Email:     "user2@example.com",
 			Name:      "User Two",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -389,7 +366,7 @@ func TestUserRepository_GetAll(t *testing.T) {
 	})
 
 	t.Run("Get all users from empty database", func(t *testing.T) {
-		freshDB := setupUserTestDB(t)
+		freshDB := testutil.DB(t)
 		defer freshDB.Close()
 
 		freshRepo := NewUserRepository(freshDB)
@@ -406,7 +383,7 @@ func TestUserRepository_GetAll(t *testing.T) {
 }
 
 func TestUserRepository_AdminWorkflow(t *testing.T) {
-	db := setupUserTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewUserRepository(db)
@@ -417,6 +394,7 @@ func TestUserRepository_AdminWorkflow(t *testing.T) {
 			Email:     "workflow@example.com",
 			Name:      "Workflow User",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -490,7 +468,7 @@ func TestUserRepository_AdminWorkflow(t *testing.T) {
 }
 
 func TestUserRepository_UpdateLastActivity(t *testing.T) {
-	db := setupUserTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewUserRepository(db)
@@ -501,6 +479,7 @@ func TestUserRepository_UpdateLastActivity(t *testing.T) {
 			Email:     "activity@example.com",
 			Name:      "Activity User",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -550,6 +529,7 @@ func TestUserRepository_UpdateLastActivity(t *testing.T) {
 			Email:     "multiactivity@example.com",
 			Name:      "Multi Activity User",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -575,8 +555,8 @@ func TestUserRepository_UpdateLastActivity(t *testing.T) {
 
 		firstActivityTime := *firstUser.LastActivityAt
 
-		// Wait to ensure timestamp difference (SQLite has 1-second precision)
-		time.Sleep(1 * time.Second)
+		// Wait a moment, so the timestamps differ
+		time.Sleep(10 * time.Millisecond)
 
 		// Second update
 		if err := repo.UpdateLastActivity(user.ID); err != nil {
@@ -603,7 +583,7 @@ func TestUserRepository_UpdateLastActivity(t *testing.T) {
 
 	t.Run("Update last activity for non-existent user", func(t *testing.T) {
 		// This shouldn't return an error - it just won't affect any rows
-		err := repo.UpdateLastActivity("non-existent-id")
+		err := repo.UpdateLastActivity(testutil.ID("non-existent-id"))
 		if err != nil {
 			t.Errorf("UpdateLastActivity should not error for non-existent user, got: %v", err)
 		}
@@ -615,6 +595,7 @@ func TestUserRepository_UpdateLastActivity(t *testing.T) {
 			Email:     "persist@example.com",
 			Name:      "Persist User",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -642,7 +623,7 @@ func TestUserRepository_UpdateLastActivity(t *testing.T) {
 }
 
 func TestUserRepository_GetFiltered(t *testing.T) {
-	db := setupUserTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewUserRepository(db)
@@ -653,6 +634,7 @@ func TestUserRepository_GetFiltered(t *testing.T) {
 			Email:     "alice@example.com",
 			Name:      "Alice Admin",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "admin",
 			CreatedAt: time.Now().Add(-3 * time.Hour),
 			UpdatedAt: time.Now().Add(-3 * time.Hour),
@@ -661,6 +643,7 @@ func TestUserRepository_GetFiltered(t *testing.T) {
 			Email:     "bob@example.com",
 			Name:      "Bob User",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now().Add(-2 * time.Hour),
 			UpdatedAt: time.Now().Add(-2 * time.Hour),
@@ -669,6 +652,7 @@ func TestUserRepository_GetFiltered(t *testing.T) {
 			Email:     "charlie@example.com",
 			Name:      "Charlie Developer",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now().Add(-1 * time.Hour),
 			UpdatedAt: time.Now().Add(-1 * time.Hour),
@@ -677,6 +661,7 @@ func TestUserRepository_GetFiltered(t *testing.T) {
 			Email:     "diana@test.com",
 			Name:      "Diana Designer",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -944,7 +929,7 @@ func TestUserRepository_GetFiltered(t *testing.T) {
 }
 
 func TestUserRepository_LastActivityIntegration(t *testing.T) {
-	db := setupUserTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewUserRepository(db)
@@ -955,6 +940,7 @@ func TestUserRepository_LastActivityIntegration(t *testing.T) {
 			Email:     "workflow@example.com",
 			Name:      "Workflow User",
 			Password:  stringPtr("hashedpassword"),
+			Provider:  "local",
 			Role:      "user",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
