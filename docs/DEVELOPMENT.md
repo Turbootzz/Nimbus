@@ -281,10 +281,11 @@ NIMBUS_TEST_POSTGRES_DSN='postgres://postgres:test@127.0.0.1:55432/postgres?sslm
 
 The DSN can be a URL or `key=value` pairs. Without a server, with one that does not answer or with a role that may not create databases, these tests are skipped on your machine and fail in CI.
 
-The test databases are kept and used again: `nimbus_test_template_<hash>` holds the migrated schema, and `nimbus_test_<hash>_0`, `_1` and so on are copies that a test empties before it uses one (`nimbus_test_empty_0` and on have no tables, for the tests that run migrations themselves). There are as many as tests ever ran at the same moment. The hash follows the migrations, so a branch with a new migration gets its own set. Nothing removes the old ones. To drop them all:
+The test databases are kept and used again: `nimbus_test_template_<hash>` holds the migrated schema, and `nimbus_test_<hash>_0`, `_1` and so on are copies that a test empties before it uses one (`nimbus_test_empty_0` and on have no tables, for the tests that run migrations themselves). There are as many as tests ever ran at the same moment. The hash follows the migrations, so a branch with a new migration gets its own set. Nothing removes the old ones. To drop them all, on the server the tests used (`psql` does not read `.env` or `NIMBUS_TEST_POSTGRES_DSN`, so give it the same server):
 
 ```bash
-psql -Atc "SELECT format('DROP DATABASE %I WITH (FORCE);', datname) FROM pg_database WHERE datname LIKE 'nimbus_test_%'" postgres | psql postgres
+SERVER='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable'
+psql "$SERVER" -Atc "SELECT format('DROP DATABASE %I WITH (FORCE);', datname) FROM pg_database WHERE datname LIKE 'nimbus_test_%'" | psql "$SERVER"
 ```
 
 Many older tests still run on SQLite with a table definition of their own; they move to `testutil.DB` step by step (#321).
