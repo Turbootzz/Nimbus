@@ -159,6 +159,42 @@ func TestDB_EndsTheSessionsOfTheLastTest(t *testing.T) {
 	})
 }
 
+// Another process looks at a database this one holds just as this one resets
+// it, which ends the other's session: the other moves on to the next one.
+func TestTryClaim_ASessionEndedByAResetMeansTaken(t *testing.T) {
+	ctx := context.Background()
+	held := DB(t)
+	var name string
+	if err := held.QueryRow(`SELECT current_database()`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	_, dsn := testServer(t)
+	other, err := openDatabase(dsn, name, 5*time.Second, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	probe, err := other.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probe.Close()
+	var pid int
+	if err := probe.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	// What the holder's reset does to it (and only to it here: the claim's
+	// own session must stay)
+	if _, err := held.Exec(`SELECT pg_terminate_backend($1)`, pid); err != nil {
+		t.Fatal(err)
+	}
+
+	mine, err := tryClaim(ctx, probe)
+	if err != nil || mine {
+		t.Errorf("tryClaim on an ended session = %v, %v; want false, nil", mine, err)
+	}
+}
+
 func TestEmptyDB_HasNoTablesAlsoWhenUsedAgain(t *testing.T) {
 	tables := func(t *testing.T, database *sql.DB) int {
 		t.Helper()

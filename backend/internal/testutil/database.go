@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -347,10 +348,7 @@ func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error)
 			pool.Close()
 			return nil, err
 		}
-		var mine bool
-		// Emptying waits for locks; a test that left a transaction open
-		// should make the next one fail, not hang
-		err = hold.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1), set_config('lock_timeout', '20s', false)`, claimLock).Scan(&mine, new(string))
+		mine, err := tryClaim(ctx, hold)
 		if err != nil || !mine {
 			hold.Close()
 			pool.Close()
@@ -370,6 +368,21 @@ func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error)
 		return nil, fmt.Errorf("empty %s: %w", database.name, err)
 	}
 	return database, nil
+}
+
+// tryClaim takes the claim lock on the session. While another process holds
+// the database, its reset ends every other session in it, this one too: a
+// session ended that way means the same as a lock that is taken.
+func tryClaim(ctx context.Context, hold *sql.Conn) (bool, error) {
+	var mine bool
+	// Emptying waits for locks; a test that left a transaction open should
+	// make the next one fail, not hang
+	err := hold.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1), set_config('lock_timeout', '20s', false)`, claimLock).Scan(&mine, new(string))
+	var pqErr *pq.Error
+	if errors.Is(err, driver.ErrBadConn) || (errors.As(err, &pqErr) && pqErr.Code == "57P01") { // 57P01: terminated
+		return false, nil
+	}
+	return mine, err
 }
 
 // release makes the database available to the next test of this process
