@@ -69,7 +69,8 @@ func TestIntegrationRepository_Credentials(t *testing.T) {
 	if without.HasCredentials {
 		t.Error("expected HasCredentials false for nil blob")
 	}
-	got, _ := repo.GetByID(ctx, without.ID, testutil.ID("user-1"))
+	got, err := repo.GetByID(ctx, without.ID, testutil.ID("user-1"))
+	require.NoError(t, err)
 	if got.HasCredentials {
 		t.Error("nil blob must be stored as NULL, not an empty value")
 	}
@@ -119,7 +120,8 @@ func TestIntegrationRepository_Update(t *testing.T) {
 		t.Error("expected nil blob to clear HasCredentials")
 	}
 
-	got, _ := repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
+	got, err := repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
+	require.NoError(t, err)
 	if got.Name != "Sonarr 4K" || got.BaseURL != "https://sonarr.lan" || got.AuthType != models.IntegrationAuthNone ||
 		got.VerifyTLS || got.RefreshSeconds != 120 || got.HasCredentials {
 		t.Errorf("update not persisted: %+v", got)
@@ -137,7 +139,8 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 		t.Fatalf("UpdateTestResult returned error: %v", err)
 	}
 
-	got, _ := repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
+	got, err := repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
+	require.NoError(t, err)
 	if got.LastTestAt == nil || got.LastTestOK == nil || *got.LastTestOK || got.LastError == nil || *got.LastError != msg {
 		t.Errorf("test result not persisted: %+v", got)
 	}
@@ -145,7 +148,8 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 	if err := repo.UpdateTestResult(ctx, integration.ID, testutil.ID("user-1"), true, nil); err != nil {
 		t.Fatalf("UpdateTestResult returned error: %v", err)
 	}
-	got, _ = repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
+	got, err = repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
+	require.NoError(t, err)
 	if !*got.LastTestOK || got.LastError != nil {
 		t.Errorf("expected success to clear last_error: %+v", got)
 	}
@@ -154,7 +158,8 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 	if err := repo.Update(ctx, got, nil); err != nil {
 		t.Fatalf("Update returned error: %v", err)
 	}
-	kept, _ := repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
+	kept, err := repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
+	require.NoError(t, err)
 	if kept.LastTestOK == nil || kept.LastTestAt == nil {
 		t.Errorf("expected Update to keep the test result: %+v", kept)
 	}
@@ -162,7 +167,8 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 	if err := repo.Update(ctx, kept, nil); err != nil {
 		t.Fatalf("Update returned error: %v", err)
 	}
-	cleared, _ := repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
+	cleared, err := repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
+	require.NoError(t, err)
 	if cleared.LastTestOK != nil || cleared.LastTestAt != nil {
 		t.Errorf("expected Update to clear the test result: %+v", cleared)
 	}
@@ -225,7 +231,8 @@ func TestIntegrationRepository_LimitReached(t *testing.T) {
 		t.Errorf("expected ErrIntegrationLimitReached, got %v", err)
 	}
 
-	list, _ := repo.ListByUserID(ctx, testutil.ID("user-1"))
+	list, err := repo.ListByUserID(ctx, testutil.ID("user-1"))
+	require.NoError(t, err)
 	if len(list) != 2 {
 		t.Errorf("rejected create must roll back, found %d rows", len(list))
 	}
