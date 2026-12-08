@@ -1103,15 +1103,18 @@ func TestServiceHandler_CreateService_GroupValidation(t *testing.T) {
 		UpdatedAt:         time.Now(),
 	})
 
-	// Note: "Create service with valid group_id" test case is not included because
-	// the ServiceRepository uses PostgreSQL-specific SQL that doesn't work with SQLite.
-	// The UpdateService tests cover the valid group case.
 	tests := []struct {
 		name           string
 		userID         string
 		groupID        string
 		expectedStatus int
 	}{
+		{
+			name:           "Create service with valid group_id",
+			userID:         "cccccccc-cccc-cccc-cccc-ccccccccccc1",
+			groupID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
+			expectedStatus: http.StatusCreated,
+		},
 		{
 			name:           "Create service with non-existent group_id",
 			userID:         "cccccccc-cccc-cccc-cccc-ccccccccccc1",
