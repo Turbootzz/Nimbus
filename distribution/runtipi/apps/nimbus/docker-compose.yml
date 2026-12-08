@@ -1,7 +1,7 @@
 version: '3.7'
 services:
   nimbus:
-    image: turboot/nimbus:2.1.0
+    image: turboot/nimbus:2.1.1
     container_name: nimbus
     environment:
       - DB_HOST=nimbus-db
