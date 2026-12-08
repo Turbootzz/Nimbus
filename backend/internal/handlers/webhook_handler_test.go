@@ -12,59 +12,14 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
-
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupWebhookTestDB creates an in-memory SQLite database with webhook tables
+// setupWebhookTestDB gives a database with the two users the webhook tests use
 func setupWebhookTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS webhooks (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			enabled INTEGER NOT NULL DEFAULT 1,
-			triggers TEXT NOT NULL DEFAULT '{"on_offline":true,"on_online":false}',
-			format TEXT NOT NULL DEFAULT 'generic',
-			options TEXT NOT NULL DEFAULT '{}',
-			credentials_enc BLOB,
-			verify_tls INTEGER NOT NULL DEFAULT 1,
-			retry_count INTEGER NOT NULL DEFAULT 0,
-			retry_delay_seconds INTEGER NOT NULL DEFAULT 30,
-			last_triggered_at TIMESTAMP,
-			last_success_at TIMESTAMP,
-			consecutive_failures INTEGER NOT NULL DEFAULT 0,
-			total_sent INTEGER NOT NULL DEFAULT 0,
-			total_failed INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-
-		CREATE TABLE IF NOT EXISTS webhook_logs (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			webhook_id TEXT NOT NULL,
-			service_id TEXT NOT NULL,
-			service_name TEXT NOT NULL,
-			old_status TEXT NOT NULL,
-			new_status TEXT NOT NULL,
-			success INTEGER NOT NULL,
-			status_code INTEGER,
-			error_message TEXT,
-			response_time_ms INTEGER,
-			created_at TIMESTAMP NOT NULL
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
-	}
-
+	db := testutil.DB(t)
+	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc1")
+	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc2")
 	return db
 }
 
@@ -75,13 +30,8 @@ func createWebhookDirectly(t *testing.T, db *sql.DB, webhook *models.Webhook) {
 		INSERT INTO webhooks (id, user_id, name, url, enabled, triggers, format,
 			last_triggered_at, last_success_at, consecutive_failures, total_sent, total_failed,
 			created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 	`
-
-	enabled := 0
-	if webhook.Enabled {
-		enabled = 1
-	}
 
 	_, err := db.Exec(
 		query,
@@ -89,8 +39,8 @@ func createWebhookDirectly(t *testing.T, db *sql.DB, webhook *models.Webhook) {
 		webhook.UserID,
 		webhook.Name,
 		webhook.URL,
-		enabled,
-		triggersJSON,
+		webhook.Enabled,
+		string(triggersJSON),
 		webhook.Format,
 		webhook.LastTriggeredAt,
 		webhook.LastSuccessAt,
@@ -244,7 +194,7 @@ func TestWebhookHandler_CreateWebhook_MaxLimit(t *testing.T) {
 	// Create 10 webhooks (the limit)
 	for i := 0; i < 10; i++ {
 		createWebhookDirectly(t, db, &models.Webhook{
-			ID:        "webhook-" + string(rune('0'+i)),
+			ID:        testutil.ID("webhook-" + string(rune('0'+i))),
 			UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 			Name:      "Webhook " + string(rune('0'+i)),
 			URL:       "https://example.com/webhook",
@@ -315,7 +265,7 @@ func TestWebhookHandler_GetWebhooks(t *testing.T) {
 
 	// Different user's webhook
 	createWebhookDirectly(t, db, &models.Webhook{
-		ID:        "webhook-3",
+		ID:        testutil.ID("webhook-3"),
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:      "Other User Webhook",
 		URL:       "https://example.com/webhook3",
