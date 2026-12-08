@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -166,7 +167,7 @@ func serverDSN() string {
 	// Nothing set at all: no server. With some of it set, the rest gets the
 	// app's own defaults (config.LoadEnv).
 	host, user, port := appSetting("DB_HOST"), appSetting("DB_USER"), appSetting("DB_PORT")
-	if host == "" && user == "" && port == "" && appSetting("DB_PASSWORD") == "" {
+	if host == "" && user == "" && port == "" && appSetting("DB_PASSWORD") == "" && appSetting("DB_NAME") == "" {
 		return ""
 	}
 	if host == "" {
@@ -178,11 +179,17 @@ func serverDSN() string {
 	if port == "" {
 		port = "5432"
 	}
+	// The app's own database: a role may connect to nothing else, and
+	// CREATE DATABASE works from any of them
+	name := appSetting("DB_NAME")
+	if name == "" {
+		name = "nimbus"
+	}
 	dsn := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(user, appSetting("DB_PASSWORD")),
 		Host:     host + ":" + port,
-		Path:     "/postgres",
+		Path:     "/" + name,
 		RawQuery: "sslmode=disable",
 	}
 	return dsn.String()
@@ -346,6 +353,9 @@ func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error)
 		hold, err := pool.Conn(ctx)
 		if err != nil {
 			pool.Close()
+			if endedByAnother(err) {
+				continue
+			}
 			return nil, err
 		}
 		mine, err := tryClaim(ctx, hold)
@@ -363,8 +373,9 @@ func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error)
 	// Always, also for one this process just made: between making it and
 	// claiming it another process may have claimed, used and left it
 	if _, err := database.hold.ExecContext(ctx, reset); err != nil {
-		// Still claimed, and still not empty: the next test tries again
-		release(database)
+		// Its session may be gone (a restarted server, a dropped database):
+		// let go of it, so the next test probes or makes a fresh one
+		database.hold.Close()
 		return nil, fmt.Errorf("empty %s: %w", database.name, err)
 	}
 	return database, nil
@@ -378,11 +389,19 @@ func tryClaim(ctx context.Context, hold *sql.Conn) (bool, error) {
 	// Emptying waits for locks; a test that left a transaction open should
 	// make the next one fail, not hang
 	err := hold.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1), set_config('lock_timeout', '20s', false)`, claimLock).Scan(&mine, new(string))
-	var pqErr *pq.Error
-	if errors.Is(err, driver.ErrBadConn) || (errors.As(err, &pqErr) && pqErr.Code == "57P01") { // 57P01: terminated
+	if endedByAnother(err) {
 		return false, nil
 	}
 	return mine, err
+}
+
+// endedByAnother reports whether the error is that of a session the server
+// ended: how lib/pq reports it depends on when the client notices.
+func endedByAnother(err error) bool {
+	var pqErr *pq.Error
+	var netErr net.Error
+	return errors.Is(err, driver.ErrBadConn) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.As(err, &netErr) || (errors.As(err, &pqErr) && pqErr.Code == "57P01") // 57P01: terminated
 }
 
 // release makes the database available to the next test of this process
