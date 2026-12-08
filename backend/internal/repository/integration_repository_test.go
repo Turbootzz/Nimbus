@@ -3,7 +3,6 @@ package repository
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -13,15 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// setupIntegrationTestDB has two users, user-1 and user-2
-func setupIntegrationTestDB(t *testing.T) *sql.DB {
-	t.Helper()
-	db := testutil.DB(t)
-	seedUser(t, db, "user-1")
-	seedUser(t, db, "user-2")
-	return db
-}
 
 func createTestIntegration(t *testing.T, repo *IntegrationRepository, userID, name string, creds []byte) *models.Integration {
 	t.Helper()
@@ -42,7 +32,7 @@ func createTestIntegration(t *testing.T, repo *IntegrationRepository, userID, na
 }
 
 func TestIntegrationRepository_CreateAndGet(t *testing.T) {
-	repo := NewIntegrationRepository(setupIntegrationTestDB(t))
+	repo := NewIntegrationRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	created := createTestIntegration(t, repo, testutil.ID("user-1"), "Sonarr", []byte{0x01, 0x02})
@@ -66,7 +56,7 @@ func TestIntegrationRepository_CreateAndGet(t *testing.T) {
 }
 
 func TestIntegrationRepository_Credentials(t *testing.T) {
-	repo := NewIntegrationRepository(setupIntegrationTestDB(t))
+	repo := NewIntegrationRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	withCreds := createTestIntegration(t, repo, testutil.ID("user-1"), "With", []byte{0xde, 0xad})
@@ -90,7 +80,7 @@ func TestIntegrationRepository_Credentials(t *testing.T) {
 }
 
 func TestIntegrationRepository_ListByUserID(t *testing.T) {
-	repo := NewIntegrationRepository(setupIntegrationTestDB(t))
+	repo := NewIntegrationRepository(setupTestDB(t))
 
 	createTestIntegration(t, repo, testutil.ID("user-1"), "Sonarr", nil)
 	createTestIntegration(t, repo, testutil.ID("user-1"), "Radarr", nil)
@@ -111,7 +101,7 @@ func TestIntegrationRepository_ListByUserID(t *testing.T) {
 }
 
 func TestIntegrationRepository_Update(t *testing.T) {
-	repo := NewIntegrationRepository(setupIntegrationTestDB(t))
+	repo := NewIntegrationRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	integration := createTestIntegration(t, repo, testutil.ID("user-1"), "Sonarr", []byte{0x01})
@@ -138,7 +128,7 @@ func TestIntegrationRepository_Update(t *testing.T) {
 }
 
 func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
-	repo := NewIntegrationRepository(setupIntegrationTestDB(t))
+	repo := NewIntegrationRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	integration := createTestIntegration(t, repo, testutil.ID("user-1"), "Sonarr", nil)
@@ -179,7 +169,7 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 }
 
 func TestIntegrationRepository_OwnershipIsEnforced(t *testing.T) {
-	repo := NewIntegrationRepository(setupIntegrationTestDB(t))
+	repo := NewIntegrationRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	integration := createTestIntegration(t, repo, testutil.ID("user-1"), "Sonarr", []byte{0x01})
@@ -209,7 +199,7 @@ func TestIntegrationRepository_OwnershipIsEnforced(t *testing.T) {
 }
 
 func TestIntegrationRepository_Delete(t *testing.T) {
-	repo := NewIntegrationRepository(setupIntegrationTestDB(t))
+	repo := NewIntegrationRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	integration := createTestIntegration(t, repo, testutil.ID("user-1"), "Sonarr", nil)
@@ -222,7 +212,7 @@ func TestIntegrationRepository_Delete(t *testing.T) {
 }
 
 func TestIntegrationRepository_LimitReached(t *testing.T) {
-	repo := NewIntegrationRepository(setupIntegrationTestDB(t))
+	repo := NewIntegrationRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	for range 2 {
@@ -242,7 +232,7 @@ func TestIntegrationRepository_LimitReached(t *testing.T) {
 }
 
 func TestIntegrationRepository_ListInUse(t *testing.T) {
-	db := setupIntegrationTestDB(t)
+	db := setupTestDB(t)
 	repo := NewIntegrationRepository(db)
 	ctx := context.Background()
 	used := createTestIntegration(t, repo, testutil.ID("user-1"), "Used", nil)

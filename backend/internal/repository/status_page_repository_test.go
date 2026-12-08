@@ -16,7 +16,7 @@ import (
 // user-2
 func setupStatusPageTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	now := time.Now()
 	for _, name := range []string{"group-1", "group-2"} {
 		createGroupDirectly(t, db, &models.Group{ID: testutil.ID(name), UserID: testutil.ID("user-1"), Name: name, MonitoringEnabled: true, CreatedAt: now, UpdatedAt: now})
@@ -162,7 +162,7 @@ func TestStatusLogRepository_GetHourlyUptimeByGroup_DefaultGroupWindows(t *testi
 }
 
 func TestServiceRepository_GetMonitoredByGroup(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	repo := NewServiceRepository(db)
 
 	now := time.Now()

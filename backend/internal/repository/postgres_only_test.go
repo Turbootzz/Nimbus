@@ -26,6 +26,15 @@ func seedUser(t *testing.T, database *sql.DB, name string) string {
 	return id
 }
 
+// setupTestDB has two users, user-1 and user-2
+func setupTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db := testutil.DB(t)
+	seedUser(t, db, "user-1")
+	seedUser(t, db, "user-2")
+	return db
+}
+
 func TestGroupRepository_DefaultGroupIsCreatedOnce(t *testing.T) {
 	database := testutil.DB(t)
 	groups := NewGroupRepository(database)

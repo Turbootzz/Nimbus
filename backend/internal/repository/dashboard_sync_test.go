@@ -16,7 +16,7 @@ import (
 // seedSyncTestDB gives both users the dashboard of testDashboardRows
 func seedSyncTestDB(t *testing.T) (*sql.DB, *DashboardRepository) {
 	t.Helper()
-	db := setupDashboardTestDB(t)
+	db := setupTestDB(t)
 	repo := NewDashboardRepository(db)
 	for user, prefix := range map[string]string{testutil.ID("user-1"): "mine", testutil.ID("user-2"): "other"} {
 		_, err := repo.Apply(context.Background(), user, true, testDashboardRows(prefix), testDashboardLimits)

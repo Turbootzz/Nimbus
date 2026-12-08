@@ -11,15 +11,6 @@ import (
 	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupGroupTestDB has two users, user-1 and user-2
-func setupGroupTestDB(t *testing.T) *sql.DB {
-	t.Helper()
-	db := testutil.DB(t)
-	seedUser(t, db, "user-1")
-	seedUser(t, db, "user-2")
-	return db
-}
-
 // createGroupDirectly inserts a group as given, for a test that needs its
 // position: Create gives the next one. An empty BoardID is the user's
 // default board.
@@ -51,7 +42,7 @@ func createGroups(t *testing.T, repo *GroupRepository, groups ...*models.Group) 
 }
 
 func TestGroupRepository_GetByID(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -118,7 +109,7 @@ func TestGroupRepository_GetByID(t *testing.T) {
 }
 
 func TestGroupRepository_GetAllByUserID(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -197,7 +188,7 @@ func TestGroupRepository_GetAllByUserID(t *testing.T) {
 }
 
 func TestGroupRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -264,7 +255,7 @@ func TestGroupRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
 }
 
 func TestGroupRepository_GetDefaultByUserID(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -330,7 +321,7 @@ func TestGroupRepository_GetDefaultByUserID(t *testing.T) {
 }
 
 func TestGroupRepository_Update(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -415,7 +406,7 @@ func TestGroupRepository_Update(t *testing.T) {
 }
 
 func TestGroupRepository_Delete(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -523,7 +514,7 @@ func TestGroupRepository_Delete(t *testing.T) {
 }
 
 func TestGroupRepository_UpdatePositions(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -638,7 +629,7 @@ func TestGroupRepository_UpdatePositions(t *testing.T) {
 }
 
 func TestGroupRepository_UpdatePositions_Transaction(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -798,7 +789,7 @@ func TestGroup_ToResponse(t *testing.T) {
 }
 
 func TestGroupRepository_Update_MonitoringEnabled(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -855,7 +846,7 @@ func TestGroupRepository_Update_MonitoringEnabled(t *testing.T) {
 }
 
 func TestGroupRepository_DeleteWithServicesAlsoDeletesWidgets(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	repo := NewGroupRepository(db)
 	ctx := context.Background()

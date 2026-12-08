@@ -11,14 +11,6 @@ import (
 	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupWebhookTestDB has two users, user-1 and user-2
-func setupWebhookTestDB(t *testing.T) *sql.DB {
-	db := testutil.DB(t)
-	seedUser(t, db, "user-1")
-	seedUser(t, db, "user-2")
-	return db
-}
-
 // createTestWebhook stores a webhook of user-1, for its logs
 func createTestWebhook(t *testing.T, repo *WebhookRepository) *models.Webhook {
 	t.Helper()
@@ -37,7 +29,7 @@ func createTestWebhook(t *testing.T, repo *WebhookRepository) *models.Webhook {
 }
 
 func TestWebhookRepository_Create(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -71,7 +63,7 @@ func TestWebhookRepository_Create(t *testing.T) {
 }
 
 func TestWebhookRepository_GetByID(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -111,7 +103,7 @@ func TestWebhookRepository_GetByID(t *testing.T) {
 }
 
 func TestWebhookRepository_GetByID_NotFound(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -124,7 +116,7 @@ func TestWebhookRepository_GetByID_NotFound(t *testing.T) {
 }
 
 func TestWebhookRepository_GetByID_WrongUser(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -152,7 +144,7 @@ func TestWebhookRepository_GetByID_WrongUser(t *testing.T) {
 }
 
 func TestWebhookRepository_GetAllByUserID(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -198,7 +190,7 @@ func TestWebhookRepository_GetAllByUserID(t *testing.T) {
 }
 
 func TestWebhookRepository_GetEnabledByUserID(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -246,7 +238,7 @@ func TestWebhookRepository_GetEnabledByUserID(t *testing.T) {
 }
 
 func TestWebhookRepository_CountByUserID(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -286,7 +278,7 @@ func TestWebhookRepository_CountByUserID(t *testing.T) {
 }
 
 func TestWebhookRepository_Update(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -336,7 +328,7 @@ func TestWebhookRepository_Update(t *testing.T) {
 // An update that leaves the target and credentials alone must not put back
 // the ones it read, when another request replaced them in the meantime
 func TestWebhookRepository_Update_KeepsConcurrentTargetChange(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -389,7 +381,7 @@ func TestWebhookRepository_Update_KeepsConcurrentTargetChange(t *testing.T) {
 }
 
 func TestWebhookRepository_Update_NotFound(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -412,7 +404,7 @@ func TestWebhookRepository_Update_NotFound(t *testing.T) {
 }
 
 func TestWebhookRepository_Delete(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -444,7 +436,7 @@ func TestWebhookRepository_Delete(t *testing.T) {
 }
 
 func TestWebhookRepository_Delete_WrongUser(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -477,7 +469,7 @@ func TestWebhookRepository_Delete_WrongUser(t *testing.T) {
 }
 
 func TestWebhookRepository_RecordDeliverySuccess(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -531,7 +523,7 @@ func TestWebhookRepository_RecordDeliverySuccess(t *testing.T) {
 }
 
 func TestWebhookRepository_RecordDeliveryFailure(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -580,7 +572,7 @@ func TestWebhookRepository_RecordDeliveryFailure(t *testing.T) {
 }
 
 func TestWebhookRepository_CreateLog(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -609,7 +601,7 @@ func TestWebhookRepository_CreateLog(t *testing.T) {
 }
 
 func TestWebhookRepository_GetLogsByWebhookID(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -657,7 +649,7 @@ func TestWebhookRepository_GetLogsByWebhookID(t *testing.T) {
 }
 
 func TestWebhookRepository_GetLogsByWebhookID_WithLimit(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -692,7 +684,7 @@ func TestWebhookRepository_GetLogsByWebhookID_WithLimit(t *testing.T) {
 }
 
 func TestWebhookRepository_DeleteLogsOlderThan(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -746,7 +738,7 @@ func TestWebhookRepository_DeleteLogsOlderThan(t *testing.T) {
 }
 
 func TestWebhookRepository_TriggersJSONMarshaling(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)

@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -13,14 +12,6 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/testutil"
 )
-
-// setupAPITokenTestDB has two users, user-1 and user-2
-func setupAPITokenTestDB(t *testing.T) *sql.DB {
-	db := testutil.DB(t)
-	seedUser(t, db, "user-1")
-	seedUser(t, db, "user-2")
-	return db
-}
 
 func createTestToken(t *testing.T, repo *APITokenRepository, userID, name, hash string, readOnly bool) *models.APIToken {
 	t.Helper()
@@ -38,7 +29,7 @@ func createTestToken(t *testing.T, repo *APITokenRepository, userID, name, hash 
 }
 
 func TestAPITokenRepository_CreateAndGet(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewAPITokenRepository(db)
@@ -63,7 +54,7 @@ func TestAPITokenRepository_CreateAndGet(t *testing.T) {
 }
 
 func TestAPITokenRepository_GetByTokenHash_NotFound(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewAPITokenRepository(db)
@@ -75,7 +66,7 @@ func TestAPITokenRepository_GetByTokenHash_NotFound(t *testing.T) {
 }
 
 func TestAPITokenRepository_ListByUserID(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewAPITokenRepository(db)
@@ -100,7 +91,7 @@ func TestAPITokenRepository_ListByUserID(t *testing.T) {
 }
 
 func TestAPITokenRepository_ListByUserID_NewestFirst(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewAPITokenRepository(db)
@@ -129,7 +120,7 @@ func TestAPITokenRepository_ListByUserID_NewestFirst(t *testing.T) {
 }
 
 func TestAPITokenRepository_Delete(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewAPITokenRepository(db)
@@ -152,7 +143,7 @@ func TestAPITokenRepository_Delete(t *testing.T) {
 }
 
 func TestAPITokenRepository_Create_EnforcesLimit(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewAPITokenRepository(db)
@@ -207,7 +198,7 @@ func TestAPITokenRepository_Create_EnforcesLimit(t *testing.T) {
 func TestAPITokenRepository_Create_ConcurrentRespectsLimit(t *testing.T) {
 	// Each create runs on its own connection: the user row lock keeps the
 	// count exact
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewAPITokenRepository(db)
@@ -260,7 +251,7 @@ func TestAPITokenRepository_Create_ConcurrentRespectsLimit(t *testing.T) {
 }
 
 func TestAPITokenRepository_UpdateLastUsed(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewAPITokenRepository(db)
@@ -282,7 +273,7 @@ func TestAPITokenRepository_UpdateLastUsed(t *testing.T) {
 }
 
 func TestAPITokenRepository_ScopesAndExpiry(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	repo := NewAPITokenRepository(db)
 	ctx := context.Background()

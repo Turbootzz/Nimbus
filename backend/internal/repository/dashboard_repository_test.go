@@ -15,15 +15,6 @@ import (
 
 var testDashboardLimits = DashboardLimits{Integrations: 2, Widgets: 2}
 
-// setupDashboardTestDB has two users, user-1 and user-2
-func setupDashboardTestDB(t *testing.T) *sql.DB {
-	t.Helper()
-	db := testutil.DB(t)
-	seedUser(t, db, "user-1")
-	seedUser(t, db, "user-2")
-	return db
-}
-
 // testDashboardRows is a small dashboard: a default group with a service and
 // a widget in it, a second group, and an integration the service uses
 func testDashboardRows(prefix string) *DashboardRows {
@@ -50,7 +41,7 @@ func testDashboardRows(prefix string) *DashboardRows {
 }
 
 func TestDashboardApplyReplaceOnlyWipesTheUser(t *testing.T) {
-	db := setupDashboardTestDB(t)
+	db := setupTestDB(t)
 	repo := NewDashboardRepository(db)
 	ctx := context.Background()
 	_, err := repo.Apply(ctx, testutil.ID("user-1"), true, testDashboardRows("old"), testDashboardLimits)
@@ -86,7 +77,7 @@ func TestDashboardApplyReplaceOnlyWipesTheUser(t *testing.T) {
 
 // A file another user's service points at must survive the replace
 func TestDashboardApplyReplaceKeepsIconsStillInUse(t *testing.T) {
-	db := setupDashboardTestDB(t)
+	db := setupTestDB(t)
 	repo := NewDashboardRepository(db)
 	ctx := context.Background()
 	_, err := repo.Apply(ctx, testutil.ID("user-1"), true, testDashboardRows("old"), testDashboardLimits)
@@ -102,7 +93,7 @@ func TestDashboardApplyReplaceKeepsIconsStillInUse(t *testing.T) {
 }
 
 func TestDashboardApplyMergeOffsetsPositionsAndReusesTheDefaultGroup(t *testing.T) {
-	db := setupDashboardTestDB(t)
+	db := setupTestDB(t)
 	repo := NewDashboardRepository(db)
 	ctx := context.Background()
 	limits := DashboardLimits{Integrations: 10, Widgets: 10}
@@ -130,7 +121,7 @@ func TestDashboardApplyMergeOffsetsPositionsAndReusesTheDefaultGroup(t *testing.
 }
 
 func TestDashboardApplyRollsBackWhenALimitIsHit(t *testing.T) {
-	db := setupDashboardTestDB(t)
+	db := setupTestDB(t)
 	repo := NewDashboardRepository(db)
 	ctx := context.Background()
 	_, err := repo.Apply(ctx, testutil.ID("user-1"), true, testDashboardRows("old"), testDashboardLimits)

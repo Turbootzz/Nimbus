@@ -14,15 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// setupWidgetTestDB has two users, user-1 and user-2
-func setupWidgetTestDB(t *testing.T) *sql.DB {
-	t.Helper()
-	db := testutil.DB(t)
-	seedUser(t, db, "user-1")
-	seedUser(t, db, "user-2")
-	return db
-}
-
 // addService gives the user a service at a position, on their default board
 func addService(t *testing.T, db *sql.DB, name, userID string, position int) string {
 	t.Helper()
@@ -53,7 +44,7 @@ func servicePosition(t *testing.T, db *sql.DB, id string) int {
 }
 
 func TestWidgetRepository_CreateAppendsAfterServices(t *testing.T) {
-	db := setupWidgetTestDB(t)
+	db := setupTestDB(t)
 	repo := NewWidgetRepository(db)
 	ctx := context.Background()
 
@@ -83,7 +74,7 @@ func TestWidgetRepository_CreateAppendsAfterServices(t *testing.T) {
 }
 
 func TestWidgetRepository_CreateLimit(t *testing.T) {
-	repo := NewWidgetRepository(setupWidgetTestDB(t))
+	repo := NewWidgetRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	for range 2 {
@@ -96,7 +87,7 @@ func TestWidgetRepository_CreateLimit(t *testing.T) {
 }
 
 func TestWidgetRepository_GetListScopedToOwner(t *testing.T) {
-	db := setupWidgetTestDB(t)
+	db := setupTestDB(t)
 	repo := NewWidgetRepository(db)
 	ctx := context.Background()
 
@@ -136,7 +127,7 @@ func TestWidgetRepository_GetListScopedToOwner(t *testing.T) {
 }
 
 func TestWidgetRepository_Update(t *testing.T) {
-	repo := NewWidgetRepository(setupWidgetTestDB(t))
+	repo := NewWidgetRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	w := newTestWidget(testutil.ID("user-1"), "markdown")
@@ -162,7 +153,7 @@ func TestWidgetRepository_Update(t *testing.T) {
 }
 
 func TestWidgetRepository_Delete(t *testing.T) {
-	repo := NewWidgetRepository(setupWidgetTestDB(t))
+	repo := NewWidgetRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	w := newTestWidget(testutil.ID("user-1"), "clock")
@@ -174,7 +165,7 @@ func TestWidgetRepository_Delete(t *testing.T) {
 }
 
 func TestWidgetRepository_ReorderTiles(t *testing.T) {
-	db := setupWidgetTestDB(t)
+	db := setupTestDB(t)
 	repo := NewWidgetRepository(db)
 	ctx := context.Background()
 
@@ -215,7 +206,7 @@ func TestWidgetRepository_ReorderTiles(t *testing.T) {
 }
 
 func TestWidgetRepository_CreateCompactsHugePositions(t *testing.T) {
-	db := setupWidgetTestDB(t)
+	db := setupTestDB(t)
 	repo := NewWidgetRepository(db)
 	ctx := context.Background()
 

@@ -13,7 +13,7 @@ import (
 )
 
 func TestSnapshotRepository_UpsertAndList(t *testing.T) {
-	repo := NewSnapshotRepository(setupWidgetTestDB(t))
+	repo := NewSnapshotRepository(setupTestDB(t))
 	ctx := context.Background()
 	at := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
 
@@ -45,7 +45,7 @@ func TestSnapshotRepository_UpsertAndList(t *testing.T) {
 }
 
 func TestSnapshotRepository_PruneOrphans(t *testing.T) {
-	db := setupWidgetTestDB(t)
+	db := setupTestDB(t)
 	repo := NewSnapshotRepository(db)
 	widgets := NewWidgetRepository(db)
 	ctx := context.Background()
@@ -79,7 +79,7 @@ func TestSnapshotRepository_PruneOrphans(t *testing.T) {
 }
 
 func TestWidgetRepository_ListEnabled(t *testing.T) {
-	repo := NewWidgetRepository(setupWidgetTestDB(t))
+	repo := NewWidgetRepository(setupTestDB(t))
 	ctx := context.Background()
 
 	on := newTestWidget(testutil.ID("user-1"), "weather")
