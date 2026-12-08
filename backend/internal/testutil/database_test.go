@@ -193,14 +193,21 @@ func TestID(t *testing.T) {
 	}
 }
 
-func TestServerDSN(t *testing.T) {
+// withoutSettings takes away everything that says where the server is: the
+// .env files, and the settings CI and many shells export. All of it is back
+// when the test ends.
+func withoutSettings(t *testing.T) {
+	t.Helper()
 	files := envFiles
-	defer func() { envFiles = files }()
+	t.Cleanup(func() { envFiles = files })
 	envFiles = nil
-	// CI and many shells export the app's settings
 	for _, key := range []string{"NIMBUS_TEST_POSTGRES_DSN", "DB_URL", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD"} {
 		t.Setenv(key, "")
 	}
+}
+
+func TestServerDSN(t *testing.T) {
+	withoutSettings(t)
 	if got := serverDSN(); got != "" {
 		t.Errorf("without settings: %q", got)
 	}
@@ -255,14 +262,11 @@ func (s *stopped) Skipf(format string, args ...any)  { s.how = "skip"; panic(s) 
 // Without a server a test is skipped on a developer's machine. In CI that
 // would hide every database test at once, so there it fails.
 func TestNoServerSkipsLocallyAndFailsInCI(t *testing.T) {
-	files := envFiles
-	defer func() { envFiles = files }()
-	envFiles = nil
-	t.Setenv("NIMBUS_TEST_POSTGRES_DSN", "")
-	t.Setenv("DB_URL", "")
-	t.Setenv("DB_HOST", "")
+	withoutSettings(t)
+	// And without the connection an earlier test of this run opened
 	admin, serverErr := server.admin, server.err
 	defer func() { server.admin, server.err = admin, serverErr }()
+	server.admin, server.err = nil, nil
 
 	for ci, want := range map[string]string{"": "skip", "true": "fatal"} {
 		t.Setenv("CI", ci)
