@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/nimbus/backend/internal/models"
@@ -59,14 +58,7 @@ func TestSetupHandler_GetSetupStatus_UsersExist(t *testing.T) {
 	defer db.Close()
 
 	// Create a user
-	password := "hashedpassword"
-	_, err := db.Exec(`
-		INSERT INTO users (id, email, name, password, role, provider, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-	`, testutil.ID("user-1"), "admin@example.com", "Admin", password, "admin", "local", time.Now(), time.Now())
-	if err != nil {
-		t.Fatalf("Failed to create user: %v", err)
-	}
+	insertUser(t, db, &models.User{ID: testutil.ID("user-1"), Email: "admin@example.com", Name: "Admin", Role: "admin"})
 
 	userRepo := repository.NewUserRepository(db)
 	authService := services.NewAuthService()
@@ -166,14 +158,7 @@ func TestSetupHandler_CreateInitialAdmin_FailsWhenUsersExist(t *testing.T) {
 	defer db.Close()
 
 	// Create an existing user
-	password := "hashedpassword"
-	_, err := db.Exec(`
-		INSERT INTO users (id, email, name, password, role, provider, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-	`, testutil.ID("user-1"), "existing@example.com", "Existing User", password, "user", "local", time.Now(), time.Now())
-	if err != nil {
-		t.Fatalf("Failed to create user: %v", err)
-	}
+	insertUser(t, db, &models.User{ID: testutil.ID("user-1"), Email: "existing@example.com", Name: "Existing User"})
 
 	userRepo := repository.NewUserRepository(db)
 	authService := services.NewAuthService()

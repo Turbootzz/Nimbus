@@ -8,9 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -299,20 +299,20 @@ func TestUploadAvatar_ForAccountsWithAPassword(t *testing.T) {
 	AvatarUploadDir = t.TempDir()
 	defer func() { AvatarUploadDir = previous }()
 
-	now := time.Now()
 	for _, user := range []struct {
 		id, provider string
-		password     any
+		password     bool
 	}{
-		{"password-only", "local", "hash"},
-		{"password-and-provider", "google", "hash"},
-		{"provider-only", "github", nil},
+		{"password-only", "local", true},
+		{"password-and-provider", "google", true},
+		{"provider-only", "github", false},
 	} {
-		_, err := db.Exec(
-			`INSERT INTO users (id, email, name, password, provider, provider_id, created_at, updated_at) VALUES ($1, $2, 'Test', $3, $4, $5, $6, $7)`,
-			testutil.ID(user.id), user.id+"@example.com", user.password, user.provider, user.id, now, now,
-		)
-		assert.NoError(t, err)
+		account := &models.User{ID: testutil.ID(user.id), Provider: user.provider, ProviderID: &user.id}
+		if user.password {
+			hash := "hash"
+			account.Password = &hash
+		}
+		insertUser(t, db, account)
 	}
 
 	handler := NewUploadHandler(repository.NewUserRepository(db))

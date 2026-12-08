@@ -184,16 +184,9 @@ func TestChangePassword_OAuthUser(t *testing.T) {
 	defer db.Close()
 
 	// Create an OAuth user without a password
-	now := time.Now()
 	providerID := "google-123"
-	_, err := db.Exec(
-		`INSERT INTO users (id, email, name, password, role, provider, provider_id, email_verified, created_at, updated_at)
-		 VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9)`,
-		testutil.ID("user-oauth"), "oauth@example.com", "OAuth User", "user", "google", providerID, true, now, now,
-	)
-	if err != nil {
-		t.Fatalf("Failed to create OAuth user: %v", err)
-	}
+	insertUser(t, db, &models.User{ID: testutil.ID("user-oauth"), Email: "oauth@example.com", Name: "OAuth User",
+		Provider: "google", ProviderID: &providerID, EmailVerified: true})
 
 	app := fiber.New()
 	app.Put("/change-password", func(c *fiber.Ctx) error {

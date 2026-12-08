@@ -277,27 +277,18 @@ func newResolveTestHandler(db *sql.DB) *OAuthHandler {
 	}
 }
 
-// seedResolveUser inserts a user row. Empty providerID/avatar are stored as
-// NULL; a local account has a password, as the schema requires.
+// seedResolveUser inserts a user. Empty providerID/avatar are stored as
+// NULL; a local account gets a password, as the schema requires.
 func seedResolveUser(t *testing.T, db *sql.DB, id, email, provider, providerID, avatar string) {
 	t.Helper()
-	var password, pid, av interface{}
-	if provider == "local" {
-		password = "hash"
-	}
+	user := &models.User{ID: id, Email: email, Provider: provider}
 	if providerID != "" {
-		pid = providerID
+		user.ProviderID = &providerID
 	}
 	if avatar != "" {
-		av = avatar
+		user.AvatarURL = &avatar
 	}
-	now := time.Now()
-	if _, err := db.Exec(`
-		INSERT INTO users (id, email, name, password, provider, provider_id, avatar_url, role, created_at, updated_at)
-		VALUES ($1, $2, 'Test User', $3, $4, $5, $6, 'user', $7, $8)
-	`, id, email, password, provider, pid, av, now, now); err != nil {
-		t.Fatalf("Failed to seed user: %v", err)
-	}
+	insertUser(t, db, user)
 }
 
 // verifyResolveUser marks the user's email as verified, as for an account a
@@ -431,7 +422,10 @@ func TestResolveOAuthUser_EmptyEmail_DoesNotLink(t *testing.T) {
 	db := testutil.DB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
-	seedResolveUser(t, db, testutil.ID("ghost-1"), "", "local", "", "")
+	// A raw INSERT: the empty email is the point, and insertUser would fill one in
+	if _, err := db.Exec(`INSERT INTO users (id, email, name, password) VALUES ($1, '', 'Test User', 'hash')`, testutil.ID("ghost-1")); err != nil {
+		t.Fatalf("Failed to seed user: %v", err)
+	}
 
 	user, err := h.resolveOAuthUser(context.Background(), models.ProviderOIDC, &models.OAuthUserInfo{
 		ProviderID:    "g9",
