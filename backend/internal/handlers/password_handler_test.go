@@ -17,62 +17,13 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
-
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/nimbus/backend/internal/testutil"
 )
-
-// setupPasswordTestDB creates an in-memory SQLite database for password handler testing
-func setupPasswordTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY,
-			email TEXT UNIQUE NOT NULL,
-			name TEXT NOT NULL,
-			password TEXT,
-			role TEXT NOT NULL DEFAULT 'user',
-			provider TEXT NOT NULL DEFAULT 'local',
-			provider_id TEXT,
-			avatar_url TEXT,
-			email_verified INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL,
-			last_activity_at TIMESTAMP,
-			UNIQUE(provider, provider_id)
-		);
-
-		CREATE TABLE IF NOT EXISTS password_reset_tokens (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-			token_hash TEXT NOT NULL,
-			expires_at TIMESTAMP NOT NULL,
-			used_at TIMESTAMP,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-
-		CREATE TABLE IF NOT EXISTS system_settings (
-			key TEXT PRIMARY KEY,
-			value TEXT NOT NULL,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_by TEXT
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
-	}
-
-	return db
-}
 
 func setupPasswordHandler(t *testing.T) (*PasswordHandler, *sql.DB, *services.AuthService) {
 	os.Setenv("JWT_SECRET", "test-secret-key-for-testing-minimum-32-chars")
 
-	db := setupPasswordTestDB(t)
+	db := testutil.DB(t)
 	userRepo := repository.NewUserRepository(db)
 	authService := services.NewAuthService()
 	settingsRepo := repository.NewSettingsRepository(db)
@@ -92,7 +43,7 @@ func TestChangePassword_Success(t *testing.T) {
 	hashedPassword, _ := authService.HashPassword("oldpassword123")
 	now := time.Now()
 	user := &models.User{
-		ID:        "user-1",
+		ID:        testutil.ID("user-1"),
 		Email:     "test@example.com",
 		Name:      "Test User",
 		Password:  &hashedPassword,
@@ -101,11 +52,11 @@ func TestChangePassword_Success(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	createUserDirectly(t, db, user)
+	insertUser(t, db, user)
 
 	app := fiber.New()
 	app.Put("/change-password", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "user-1")
+		c.Locals("user_id", testutil.ID("user-1"))
 		c.Locals("email", "test@example.com")
 		c.Locals("role", "user")
 		return handler.ChangePassword(c)
@@ -130,7 +81,7 @@ func TestChangePassword_Success(t *testing.T) {
 
 	// Verify the new password works
 	var dbPassword string
-	err = db.QueryRow("SELECT password FROM users WHERE id = ?", "user-1").Scan(&dbPassword)
+	err = db.QueryRow("SELECT password FROM users WHERE id = $1", testutil.ID("user-1")).Scan(&dbPassword)
 	if err != nil {
 		t.Fatalf("Failed to query password: %v", err)
 	}
@@ -147,7 +98,7 @@ func TestChangePassword_WrongCurrentPassword(t *testing.T) {
 	hashedPassword, _ := authService.HashPassword("correctpassword")
 	now := time.Now()
 	user := &models.User{
-		ID:        "user-1",
+		ID:        testutil.ID("user-1"),
 		Email:     "test@example.com",
 		Name:      "Test User",
 		Password:  &hashedPassword,
@@ -156,11 +107,11 @@ func TestChangePassword_WrongCurrentPassword(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	createUserDirectly(t, db, user)
+	insertUser(t, db, user)
 
 	app := fiber.New()
 	app.Put("/change-password", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "user-1")
+		c.Locals("user_id", testutil.ID("user-1"))
 		c.Locals("email", "test@example.com")
 		c.Locals("role", "user")
 		return handler.ChangePassword(c)
@@ -191,7 +142,7 @@ func TestChangePassword_ShortNewPassword(t *testing.T) {
 	hashedPassword, _ := authService.HashPassword("oldpassword123")
 	now := time.Now()
 	user := &models.User{
-		ID:        "user-1",
+		ID:        testutil.ID("user-1"),
 		Email:     "test@example.com",
 		Name:      "Test User",
 		Password:  &hashedPassword,
@@ -200,11 +151,11 @@ func TestChangePassword_ShortNewPassword(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	createUserDirectly(t, db, user)
+	insertUser(t, db, user)
 
 	app := fiber.New()
 	app.Put("/change-password", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "user-1")
+		c.Locals("user_id", testutil.ID("user-1"))
 		c.Locals("email", "test@example.com")
 		c.Locals("role", "user")
 		return handler.ChangePassword(c)
@@ -237,8 +188,8 @@ func TestChangePassword_OAuthUser(t *testing.T) {
 	providerID := "google-123"
 	_, err := db.Exec(
 		`INSERT INTO users (id, email, name, password, role, provider, provider_id, email_verified, created_at, updated_at)
-		 VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
-		"user-oauth", "oauth@example.com", "OAuth User", "user", "google", providerID, true, now, now,
+		 VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9)`,
+		testutil.ID("user-oauth"), "oauth@example.com", "OAuth User", "user", "google", providerID, true, now, now,
 	)
 	if err != nil {
 		t.Fatalf("Failed to create OAuth user: %v", err)
@@ -246,7 +197,7 @@ func TestChangePassword_OAuthUser(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/change-password", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "user-oauth")
+		c.Locals("user_id", testutil.ID("user-oauth"))
 		c.Locals("email", "oauth@example.com")
 		c.Locals("role", "user")
 		return handler.ChangePassword(c)
@@ -279,13 +230,13 @@ func TestPassword_AccountWithProviderKeepsManagingIt(t *testing.T) {
 	hashedPassword, _ := authService.HashPassword("oldpassword123")
 	now := time.Now()
 	providerID := "google-123"
-	createUserDirectly(t, db, &models.User{
-		ID: "user-1", Email: "test@example.com", Name: "Test User", Password: &hashedPassword,
+	insertUser(t, db, &models.User{
+		ID: testutil.ID("user-1"), Email: "test@example.com", Name: "Test User", Password: &hashedPassword,
 		Role: "user", Provider: "google", ProviderID: &providerID, CreatedAt: now, UpdatedAt: now,
 	})
 	passwordIs := func(password string) bool {
 		var stored string
-		if err := db.QueryRow("SELECT password FROM users WHERE id = ?", "user-1").Scan(&stored); err != nil {
+		if err := db.QueryRow("SELECT password FROM users WHERE id = $1", testutil.ID("user-1")).Scan(&stored); err != nil {
 			t.Fatalf("Failed to query password: %v", err)
 		}
 		return authService.ComparePassword(stored, password) == nil
@@ -293,7 +244,7 @@ func TestPassword_AccountWithProviderKeepsManagingIt(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/change-password", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "user-1")
+		c.Locals("user_id", testutil.ID("user-1"))
 		return handler.ChangePassword(c)
 	})
 	app.Post("/reset-password", handler.ResetPassword)
@@ -318,8 +269,8 @@ func TestPassword_AccountWithProviderKeepsManagingIt(t *testing.T) {
 	rawToken := "abc123def456ghi789jkl012mno345pq"
 	hash := sha256.Sum256([]byte(rawToken))
 	if _, err := db.Exec(
-		`INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)`,
-		"token-1", "user-1", hex.EncodeToString(hash[:]), now.Add(time.Hour), now,
+		`INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4, $5)`,
+		testutil.ID("token-1"), testutil.ID("user-1"), hex.EncodeToString(hash[:]), now.Add(time.Hour), now,
 	); err != nil {
 		t.Fatalf("Failed to create token: %v", err)
 	}
@@ -339,7 +290,7 @@ func TestResetPassword_Success(t *testing.T) {
 	hashedPassword, _ := authService.HashPassword("oldpassword123")
 	now := time.Now()
 	user := &models.User{
-		ID:        "user-1",
+		ID:        testutil.ID("user-1"),
 		Email:     "test@example.com",
 		Name:      "Test User",
 		Password:  &hashedPassword,
@@ -348,7 +299,7 @@ func TestResetPassword_Success(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	createUserDirectly(t, db, user)
+	insertUser(t, db, user)
 
 	// Create a valid token
 	rawToken := "abc123def456ghi789jkl012mno345pq"
@@ -357,8 +308,8 @@ func TestResetPassword_Success(t *testing.T) {
 
 	_, err := db.Exec(
 		`INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		"token-1", "user-1", tokenHash, now.Add(1*time.Hour), now,
+		 VALUES ($1, $2, $3, $4, $5)`,
+		testutil.ID("token-1"), testutil.ID("user-1"), tokenHash, now.Add(1*time.Hour), now,
 	)
 	if err != nil {
 		t.Fatalf("Failed to create token: %v", err)
@@ -386,7 +337,7 @@ func TestResetPassword_Success(t *testing.T) {
 
 	// Verify password was changed
 	var dbPassword string
-	err = db.QueryRow("SELECT password FROM users WHERE id = ?", "user-1").Scan(&dbPassword)
+	err = db.QueryRow("SELECT password FROM users WHERE id = $1", testutil.ID("user-1")).Scan(&dbPassword)
 	if err != nil {
 		t.Fatalf("Failed to query password: %v", err)
 	}
@@ -397,7 +348,7 @@ func TestResetPassword_Success(t *testing.T) {
 
 	// Verify token is marked as used
 	var usedAt sql.NullTime
-	err = db.QueryRow("SELECT used_at FROM password_reset_tokens WHERE id = ?", "token-1").Scan(&usedAt)
+	err = db.QueryRow("SELECT used_at FROM password_reset_tokens WHERE id = $1", testutil.ID("token-1")).Scan(&usedAt)
 	if err != nil {
 		t.Fatalf("Failed to query token: %v", err)
 	}
@@ -414,7 +365,7 @@ func TestResetPassword_ExpiredToken(t *testing.T) {
 	hashedPassword, _ := authService.HashPassword("oldpassword123")
 	now := time.Now()
 	user := &models.User{
-		ID:        "user-1",
+		ID:        testutil.ID("user-1"),
 		Email:     "test@example.com",
 		Name:      "Test User",
 		Password:  &hashedPassword,
@@ -423,7 +374,7 @@ func TestResetPassword_ExpiredToken(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	createUserDirectly(t, db, user)
+	insertUser(t, db, user)
 
 	// Create an expired token
 	rawToken := "expired-token-value-32-chars-long"
@@ -432,8 +383,8 @@ func TestResetPassword_ExpiredToken(t *testing.T) {
 
 	_, err := db.Exec(
 		`INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		"token-expired", "user-1", tokenHash, now.Add(-1*time.Hour), now.Add(-2*time.Hour),
+		 VALUES ($1, $2, $3, $4, $5)`,
+		testutil.ID("token-expired"), testutil.ID("user-1"), tokenHash, now.Add(-1*time.Hour), now.Add(-2*time.Hour),
 	)
 	if err != nil {
 		t.Fatalf("Failed to create token: %v", err)
@@ -493,7 +444,7 @@ func TestResetPassword_UsedToken(t *testing.T) {
 	hashedPassword, _ := authService.HashPassword("oldpassword123")
 	now := time.Now()
 	user := &models.User{
-		ID:        "user-1",
+		ID:        testutil.ID("user-1"),
 		Email:     "test@example.com",
 		Name:      "Test User",
 		Password:  &hashedPassword,
@@ -502,7 +453,7 @@ func TestResetPassword_UsedToken(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	createUserDirectly(t, db, user)
+	insertUser(t, db, user)
 
 	// Create a used token
 	rawToken := "used-token-value-at-least-32-chars"
@@ -511,8 +462,8 @@ func TestResetPassword_UsedToken(t *testing.T) {
 
 	_, err := db.Exec(
 		`INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, used_at, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-		"token-used", "user-1", tokenHash, now.Add(1*time.Hour), now, now.Add(-30*time.Minute),
+		 VALUES ($1, $2, $3, $4, $5, $6)`,
+		testutil.ID("token-used"), testutil.ID("user-1"), tokenHash, now.Add(1*time.Hour), now, now.Add(-30*time.Minute),
 	)
 	if err != nil {
 		t.Fatalf("Failed to create token: %v", err)
@@ -624,7 +575,7 @@ func TestForgotPassword_EmptyEmail(t *testing.T) {
 func TestPasswordResetRepository_DeleteExpired(t *testing.T) {
 	os.Setenv("JWT_SECRET", "test-secret-key-for-testing-minimum-32-chars")
 
-	db := setupPasswordTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := repository.NewPasswordResetRepository(db)
@@ -632,38 +583,23 @@ func TestPasswordResetRepository_DeleteExpired(t *testing.T) {
 
 	now := time.Now()
 
+	addUser(t, db, testutil.ID("user-1"))
+
 	// Insert an expired token
 	_, err := db.Exec(
 		`INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		"expired-1", "user-1", "hash1", now.Add(-2*time.Hour), now.Add(-3*time.Hour),
+		 VALUES ($1, $2, $3, $4, $5)`,
+		testutil.ID("expired-1"), testutil.ID("user-1"), "hash1", now.Add(-2*time.Hour), now.Add(-3*time.Hour),
 	)
 	if err != nil {
-		// user-1 doesn't exist, create a dummy user first
-		_, err = db.Exec(
-			`INSERT INTO users (id, email, name, password, role, provider, email_verified, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			"user-1", "test@example.com", "Test", "hash", "user", "local", false, now, now,
-		)
-		if err != nil {
-			t.Fatalf("Failed to create test user: %v", err)
-		}
-
-		_, err = db.Exec(
-			`INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
-			 VALUES (?, ?, ?, ?, ?)`,
-			"expired-1", "user-1", "hash1", now.Add(-2*time.Hour), now.Add(-3*time.Hour),
-		)
-		if err != nil {
-			t.Fatalf("Failed to insert expired token: %v", err)
-		}
+		t.Fatalf("Failed to insert expired token: %v", err)
 	}
 
 	// Insert a valid token
 	_, err = db.Exec(
 		`INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		"valid-1", "user-1", "hash2", now.Add(1*time.Hour), now,
+		 VALUES ($1, $2, $3, $4, $5)`,
+		testutil.ID("valid-1"), testutil.ID("user-1"), "hash2", now.Add(1*time.Hour), now,
 	)
 	if err != nil {
 		t.Fatalf("Failed to insert valid token: %v", err)
@@ -697,7 +633,7 @@ func TestChangePassword_SamePassword(t *testing.T) {
 	hashedPassword, _ := authService.HashPassword("samepassword123")
 	now := time.Now()
 	user := &models.User{
-		ID:        "user-1",
+		ID:        testutil.ID("user-1"),
 		Email:     "test@example.com",
 		Name:      "Test User",
 		Password:  &hashedPassword,
@@ -706,11 +642,11 @@ func TestChangePassword_SamePassword(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	createUserDirectly(t, db, user)
+	insertUser(t, db, user)
 
 	app := fiber.New()
 	app.Put("/change-password", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "user-1")
+		c.Locals("user_id", testutil.ID("user-1"))
 		c.Locals("email", "test@example.com")
 		c.Locals("role", "user")
 		return handler.ChangePassword(c)
@@ -748,7 +684,7 @@ func TestChangePassword_MissingFields(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/change-password", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "user-1")
+		c.Locals("user_id", testutil.ID("user-1"))
 		c.Locals("email", "test@example.com")
 		c.Locals("role", "user")
 		return handler.ChangePassword(c)
@@ -779,7 +715,7 @@ func TestResetPassword_SamePassword(t *testing.T) {
 	hashedPassword, _ := authService.HashPassword("oldpassword123")
 	now := time.Now()
 	user := &models.User{
-		ID:        "user-1",
+		ID:        testutil.ID("user-1"),
 		Email:     "test@example.com",
 		Name:      "Test User",
 		Password:  &hashedPassword,
@@ -788,7 +724,7 @@ func TestResetPassword_SamePassword(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	createUserDirectly(t, db, user)
+	insertUser(t, db, user)
 
 	// Create a valid token
 	rawToken := "same-password-token-32-chars-lon"
@@ -797,8 +733,8 @@ func TestResetPassword_SamePassword(t *testing.T) {
 
 	_, err := db.Exec(
 		`INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		"token-same", "user-1", tokenHash, now.Add(1*time.Hour), now,
+		 VALUES ($1, $2, $3, $4, $5)`,
+		testutil.ID("token-same"), testutil.ID("user-1"), tokenHash, now.Add(1*time.Hour), now,
 	)
 	if err != nil {
 		t.Fatalf("Failed to create token: %v", err)
