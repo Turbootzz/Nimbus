@@ -17,15 +17,14 @@ import (
 	"github.com/nimbus/backend/internal/middleware"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
 // mcpTestServer runs the handler the way main.go mounts it: on a Fiber app,
-// with tokens checked against a real (SQLite) database
+// with tokens checked against a real (PostgreSQL) database
 type mcpTestServer struct {
 	url  string
 	db   *sql.DB
@@ -34,29 +33,9 @@ type mcpTestServer struct {
 
 func newMCPTestServer(t *testing.T) *mcpTestServer {
 	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	require.NoError(t, err)
-	// One connection: every connection to :memory: is its own database
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
-	_, err = db.Exec(`
-		CREATE TABLE users (
-			id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password TEXT,
-			role TEXT NOT NULL DEFAULT 'user', provider TEXT NOT NULL DEFAULT 'local', provider_id TEXT,
-			avatar_url TEXT, email_verified INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NOT NULL, last_activity_at TIMESTAMP
-		);
-		CREATE TABLE api_tokens (
-			id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
-			token_hash TEXT NOT NULL UNIQUE, token_prefix TEXT NOT NULL,
-			read_only INTEGER NOT NULL DEFAULT 1, scopes TEXT NOT NULL DEFAULT '',
-			expires_at TIMESTAMP, last_used_at TIMESTAMP,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-		INSERT INTO users (id, email, name, created_at, updated_at) VALUES
-			('user-alice', 'alice@example.com', 'Alice', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-			('user-bob', 'bob@example.com', 'Bob', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-	`)
+	db := testutil.DB(t)
+	_, err := db.Exec(`INSERT INTO users (id, email, name, password) VALUES
+		($1, 'alice@example.com', 'Alice', 'hash'), ($2, 'bob@example.com', 'Bob', 'hash')`, alice, bob)
 	require.NoError(t, err)
 
 	data := newFakeData()
@@ -76,7 +55,7 @@ func (s *mcpTestServer) token(t *testing.T, userID string, expiresAt *time.Time,
 	t.Helper()
 	token, hash, prefix, err := utils.GenerateAPIToken()
 	require.NoError(t, err)
-	_, err = s.db.Exec(`INSERT INTO api_tokens (id, user_id, name, token_hash, token_prefix, scopes, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	_, err = s.db.Exec(`INSERT INTO api_tokens (id, user_id, name, token_hash, token_prefix, scopes, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		uuid.New().String(), userID, "MCP", hash, prefix, strings.Join(scopes, " "), expiresAt)
 	require.NoError(t, err)
 	return token
@@ -262,6 +241,14 @@ func TestMCP_Authentication(t *testing.T) {
 	past := time.Now().Add(-time.Minute).UTC()
 	future := time.Now().Add(time.Hour).UTC()
 
+	// The schema deletes a user's tokens with the user
+	gone := testutil.ID("user-gone")
+	_, err := server.db.Exec(`INSERT INTO users (id, email, name, password) VALUES ($1, 'gone@example.com', 'Gone', 'hash')`, gone)
+	require.NoError(t, err)
+	goneToken := server.token(t, gone, nil, models.ScopeMCP)
+	_, err = server.db.Exec(`DELETE FROM users WHERE id = $1`, gone)
+	require.NoError(t, err)
+
 	tests := []struct {
 		name          string
 		authorization string
@@ -272,7 +259,7 @@ func TestMCP_Authentication(t *testing.T) {
 		{"unknown token", "Bearer nimbus_" + strings.Repeat("0", 64), http.StatusUnauthorized},
 		{"not an API token", "Bearer some.session.jwt", http.StatusUnauthorized},
 		{"expired token", "Bearer " + server.token(t, alice, &past, models.ScopeMCP), http.StatusUnauthorized},
-		{"token of a deleted user", "Bearer " + server.token(t, "user-gone", nil, models.ScopeMCP), http.StatusUnauthorized},
+		{"token of a deleted user", "Bearer " + goneToken, http.StatusUnauthorized},
 		{"token without the mcp scope", "Bearer " + server.token(t, alice, nil, models.LegacyScopes(false)...), http.StatusForbidden},
 		{"token with the mcp scope", "Bearer " + server.token(t, alice, nil, models.ScopeMCP), http.StatusOK},
 		{"token with a future expiry", "Bearer " + server.token(t, alice, &future, models.ScopeMCP), http.StatusOK},
