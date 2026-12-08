@@ -52,81 +52,7 @@ const discoveryContainers = `[
 	{"Id":"6","Names":["/backup"],"Image":"restic","State":"exited"}
 ]`
 
-// discoverySchema mirrors the tables discovery touches, for SQLite
-const discoverySchema = `
-	CREATE TABLE users (id TEXT PRIMARY KEY, role TEXT NOT NULL DEFAULT 'user');
-	CREATE TABLE integrations (
-		id TEXT PRIMARY KEY,
-		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-		kind TEXT NOT NULL,
-		name TEXT NOT NULL,
-		base_url TEXT NOT NULL,
-		auth_type TEXT NOT NULL DEFAULT 'none',
-		credentials_enc BLOB,
-		verify_tls INTEGER NOT NULL DEFAULT 1,
-		options TEXT NOT NULL DEFAULT '{}',
-		refresh_seconds INTEGER NOT NULL DEFAULT 60,
-		last_test_at TIMESTAMP,
-		last_test_ok INTEGER,
-		last_error TEXT,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	CREATE TABLE groups (
-		id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-		user_id TEXT NOT NULL,
-		name TEXT NOT NULL,
-		color TEXT,
-		position INTEGER DEFAULT 0,
-		is_default INTEGER DEFAULT 0,
-		monitoring_enabled INTEGER DEFAULT 1,
-		tile_style TEXT NOT NULL DEFAULT 'cards',
-		created_at TIMESTAMP NOT NULL,
-		updated_at TIMESTAMP NOT NULL
-	);
-	CREATE TABLE services (
-		id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-		integration_id TEXT,
-		user_id TEXT NOT NULL,
-		name TEXT NOT NULL,
-		url TEXT NOT NULL,
-		icon TEXT,
-		icon_type TEXT,
-		icon_image_path TEXT,
-		description TEXT,
-		status TEXT NOT NULL,
-		response_time INTEGER,
-		position INTEGER DEFAULT 0,
-		card_size TEXT,
-		group_id TEXT,
-		monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-		created_at TIMESTAMP NOT NULL,
-		updated_at TIMESTAMP NOT NULL
-	);
-	CREATE TABLE widgets (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, position INTEGER DEFAULT 0);
-	CREATE TABLE system_settings (
-		key TEXT PRIMARY KEY,
-		value TEXT NOT NULL,
-		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		updated_by TEXT
-	);
-	-- Mirrors migration 000037
-	CREATE TABLE discovered_containers (
-		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-		discovery_key TEXT NOT NULL,
-		service_id TEXT REFERENCES services(id) ON DELETE SET NULL,
-		pending BOOLEAN NOT NULL DEFAULT FALSE,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		PRIMARY KEY (user_id, discovery_key)
-	);
-	INSERT INTO system_settings (key, value) VALUES ('discovery_auto_add', 'false');
-	INSERT INTO users (id, role) VALUES
-		('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1', 'admin'),
-		('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee2', 'admin'),
-		('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee3', 'user');
-`
-
-// discoveryFixture is the discovery stack on one SQLite database. Building
+// discoveryFixture is the discovery stack on one database. Building
 // it again on the same database is what a server restart does.
 type discoveryFixture struct {
 	db           *sql.DB
@@ -136,13 +62,10 @@ type discoveryFixture struct {
 
 func setupDiscoveryDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite3", "file::memory:?_foreign_keys=on")
-	require.NoError(t, err)
-	db.SetMaxOpenConns(1) // every connection to :memory: is its own database
-	t.Cleanup(func() { db.Close() })
-	_, err = db.Exec(discoverySchema)
-	require.NoError(t, err)
-	testutil.AddBoards(t, db)
+	db := testutil.DB(t)
+	insertUser(t, db, &models.User{ID: discoveryAdminID, Role: "admin"})
+	insertUser(t, db, &models.User{ID: discoveryOtherID, Role: "admin"})
+	insertUser(t, db, &models.User{ID: discoveryUserID, Role: "user"})
 	return db
 }
 
@@ -392,8 +315,7 @@ func TestDiscoveryHandler_AddCreatesServiceWithIconAndGroup(t *testing.T) {
 	docker, _ := fakeDocker(t, discoveryContainers)
 	f.addDocker(t, discoveryAdminID, "Homelab", docker.URL)
 	app := f.app(discoveryAdminID, "admin")
-	_, err := f.db.Exec(`INSERT INTO groups (id, user_id, name, color, created_at, updated_at) VALUES ('g-media', $1, 'Media', '#0ea5e9', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, discoveryAdminID)
-	require.NoError(t, err)
+	insertGroup(t, f.db, &models.Group{ID: testutil.ID("g-media"), UserID: discoveryAdminID, Name: "Media", Color: "#0ea5e9"})
 
 	result := discover(t, app)
 	byName := map[string]models.DiscoveredContainer{}
@@ -412,7 +334,7 @@ func TestDiscoveryHandler_AddCreatesServiceWithIconAndGroup(t *testing.T) {
 	assert.Equal(t, discoveryIcons+"/sonarr.svg", sonarr.IconImagePath)
 	assert.Equal(t, "<b>Series</b>", sonarr.Description, "label text is stored as it is; the UI renders it as text")
 	require.NotNil(t, sonarr.GroupID)
-	assert.Equal(t, "g-media", *sonarr.GroupID)
+	assert.Equal(t, testutil.ID("g-media"), *sonarr.GroupID)
 
 	// A missing group is created; the admin may edit the values first
 	web := byName["web"]
@@ -429,7 +351,7 @@ func TestDiscoveryHandler_AddCreatesServiceWithIconAndGroup(t *testing.T) {
 	assert.Equal(t, fiber.StatusConflict, status)
 
 	// Renaming the service or changing its URL does not bring it back
-	_, err = f.db.Exec(`UPDATE services SET name = 'Renamed', url = 'http://elsewhere.lan' WHERE id = $1`, sonarr.ID)
+	_, err := f.db.Exec(`UPDATE services SET name = 'Renamed', url = 'http://elsewhere.lan' WHERE id = $1`, sonarr.ID)
 	require.NoError(t, err)
 	assert.NotContains(t, containerNames(discover(t, app), false), "sonarr")
 
@@ -708,8 +630,15 @@ func TestDiscoveryHandler_FailedAddReleasesTheContainer(t *testing.T) {
 	f := newDiscoveryFixture(t, db)
 	docker, _ := fakeDocker(t, discoveryContainers)
 	integration := f.addDocker(t, discoveryAdminID, "Homelab", docker.URL)
-	_, err := db.Exec(`CREATE TRIGGER services_fail BEFORE INSERT ON services BEGIN SELECT RAISE(ABORT, 'boom'); END`)
+	_, err := db.Exec(`
+		CREATE FUNCTION services_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$;
+		CREATE TRIGGER services_fail BEFORE INSERT ON services FOR EACH ROW EXECUTE FUNCTION services_fail()`)
 	require.NoError(t, err)
+	// The database is used again by later tests, which only empty its tables
+	t.Cleanup(func() {
+		_, err := db.Exec(`DROP TRIGGER services_fail ON services; DROP FUNCTION services_fail()`)
+		assert.NoError(t, err)
+	})
 
 	_, err = f.service.Add(context.Background(), discoveryAdminID, &models.DiscoveryAddRequest{
 		Key: integration.ID + "/web", Name: "Web", URL: "http://web.lan",
@@ -810,14 +739,12 @@ func TestDiscoveryService_UnignoreDuringAnAddKeepsItsClaim(t *testing.T) {
 	assert.ErrorIs(t, err, services.ErrDiscoveryHandled)
 
 	// The first add finishes
-	_, err = db.Exec(`INSERT INTO services (id, user_id, name, url, status, created_at, updated_at)
-		VALUES ('s-1', $1, 'Web', 'http://web.lan', 'unknown', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, discoveryAdminID)
-	require.NoError(t, err)
-	require.NoError(t, repo.SetService(ctx, discoveryAdminID, key, "s-1"))
+	insertService(t, db, &models.Service{ID: testutil.ID("s-1"), UserID: discoveryAdminID, Name: "Web", URL: "http://web.lan", Status: models.StatusUnknown})
+	require.NoError(t, repo.SetService(ctx, discoveryAdminID, key, testutil.ID("s-1")))
 
 	var count, linked int
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM services`).Scan(&count))
-	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM discovered_containers WHERE service_id = 's-1' AND NOT pending`).Scan(&linked))
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM discovered_containers WHERE service_id = $1 AND NOT pending`, testutil.ID("s-1")).Scan(&linked))
 	assert.Equal(t, 1, count, "the container became one service")
 	assert.Equal(t, 1, linked)
 }
