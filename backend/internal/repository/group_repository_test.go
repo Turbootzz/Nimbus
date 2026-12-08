@@ -3,81 +3,46 @@ package repository
 import (
 	"context"
 	"database/sql"
-	"github.com/nimbus/backend/internal/testutil"
+	"errors"
 	"testing"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupGroupTestDB creates an in-memory SQLite database for testing groups
-func setupGroupTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	// Create groups table with SQLite-compatible schema
-	schema := `
-		CREATE TABLE IF NOT EXISTS groups (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			color TEXT DEFAULT '#0ea5e9',
-			position INTEGER DEFAULT 0,
-			is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1,
-			tile_style TEXT NOT NULL DEFAULT 'cards',
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS idx_groups_user_id ON groups(user_id);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
-	return db
-}
-
-// createGroupDirectly inserts a group without using the repository's Create method
-// This bypasses the RETURNING clause issues in SQLite
+// createGroupDirectly inserts a group as given, for a test that needs its
+// position: Create gives the next one. An empty BoardID is the user's
+// default board.
 func createGroupDirectly(t *testing.T, db *sql.DB, group *models.Group) {
-	query := `
-		INSERT INTO groups (id, user_id, name, color, position, is_default, monitoring_enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`
-	isDefault := 0
-	if group.IsDefault {
-		isDefault = 1
+	t.Helper()
+	if group.BoardID == "" {
+		group.BoardID = defaultBoardOf(t, db, group.UserID)
 	}
-	monitoringEnabled := 1
-	if !group.MonitoringEnabled {
-		monitoringEnabled = 0
-	}
-
-	_, err := db.Exec(
-		query,
-		group.ID,
-		group.UserID,
-		group.Name,
-		group.Color,
-		group.Position,
-		isDefault,
-		monitoringEnabled,
-		group.CreatedAt,
-		group.UpdatedAt,
+	_, err := db.Exec(`
+		INSERT INTO groups (id, user_id, name, color, position, is_default, monitoring_enabled, created_at, updated_at, board_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		group.ID, group.UserID, group.Name, group.Color, group.Position,
+		group.IsDefault, group.MonitoringEnabled, group.CreatedAt, group.UpdatedAt, group.BoardID,
 	)
 	if err != nil {
 		t.Fatalf("Failed to create group directly: %v", err)
 	}
 }
 
+// createGroups stores the groups with the repository, which gives each the
+// next position of its user
+func createGroups(t *testing.T, repo *GroupRepository, groups ...*models.Group) {
+	t.Helper()
+	for _, g := range groups {
+		if err := repo.Create(context.Background(), g); err != nil {
+			t.Fatalf("Failed to create group: %v", err)
+		}
+	}
+}
+
 func TestGroupRepository_GetByID(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -85,17 +50,15 @@ func TestGroupRepository_GetByID(t *testing.T) {
 
 	// Create test group
 	testGroup := &models.Group{
-		ID:        "group-1",
-		UserID:    "user-1",
+		UserID:    testutil.ID("user-1"),
 		Name:      "Test Group",
 		Color:     "#ff0000",
-		Position:  0,
 		IsDefault: false,
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
 
-	createGroupDirectly(t, db, testGroup)
+	createGroups(t, repo, testGroup)
 
 	tests := []struct {
 		name      string
@@ -105,13 +68,13 @@ func TestGroupRepository_GetByID(t *testing.T) {
 	}{
 		{
 			name:      "Get existing group",
-			id:        "group-1",
+			id:        testGroup.ID,
 			wantErr:   false,
 			expectNil: false,
 		},
 		{
 			name:      "Get non-existent group",
-			id:        "non-existent",
+			id:        testutil.ID("non-existent"),
 			wantErr:   true,
 			expectNil: true,
 		},
@@ -120,7 +83,7 @@ func TestGroupRepository_GetByID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			group, err := repo.GetByID(ctx, tt.id)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("GetByID() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
@@ -146,7 +109,7 @@ func TestGroupRepository_GetByID(t *testing.T) {
 }
 
 func TestGroupRepository_GetAllByUserID(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -155,40 +118,32 @@ func TestGroupRepository_GetAllByUserID(t *testing.T) {
 	// Create test groups for different users
 	groups := []*models.Group{
 		{
-			ID:        "group-1",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Group 1",
 			Color:     "#ff0000",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "group-2",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Group 2",
 			Color:     "#00ff00",
-			Position:  1,
 			IsDefault: false,
 			CreatedAt: time.Now().Add(1 * time.Second),
 			UpdatedAt: time.Now().Add(1 * time.Second),
 		},
 		{
-			ID:        "group-3",
-			UserID:    "user-2",
+			UserID:    testutil.ID("user-2"),
 			Name:      "User 2 Group 1",
 			Color:     "#0000ff",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 	}
 
-	for _, g := range groups {
-		createGroupDirectly(t, db, g)
-	}
+	createGroups(t, repo, groups...)
 
 	tests := []struct {
 		name          string
@@ -197,17 +152,17 @@ func TestGroupRepository_GetAllByUserID(t *testing.T) {
 	}{
 		{
 			name:          "Get groups for user with 2 groups",
-			userID:        "user-1",
+			userID:        testutil.ID("user-1"),
 			expectedCount: 2,
 		},
 		{
 			name:          "Get groups for user with 1 group",
-			userID:        "user-2",
+			userID:        testutil.ID("user-2"),
 			expectedCount: 1,
 		},
 		{
 			name:          "Get groups for user with no groups",
-			userID:        "user-3",
+			userID:        testutil.ID("user-3"),
 			expectedCount: 0,
 		},
 	}
@@ -233,7 +188,7 @@ func TestGroupRepository_GetAllByUserID(t *testing.T) {
 }
 
 func TestGroupRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -241,8 +196,8 @@ func TestGroupRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
 
 	groups := []*models.Group{
 		{
-			ID:        "group-1",
-			UserID:    "user-1",
+			ID:        testutil.ID("group-1"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "Third",
 			Color:     "#ff0000",
 			Position:  2,
@@ -251,8 +206,8 @@ func TestGroupRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "group-2",
-			UserID:    "user-1",
+			ID:        testutil.ID("group-2"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "First",
 			Color:     "#00ff00",
 			Position:  0,
@@ -261,8 +216,8 @@ func TestGroupRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
 			UpdatedAt: time.Now().Add(1 * time.Second),
 		},
 		{
-			ID:        "group-3",
-			UserID:    "user-1",
+			ID:        testutil.ID("group-3"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "Second",
 			Color:     "#0000ff",
 			Position:  1,
@@ -276,7 +231,7 @@ func TestGroupRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
 		createGroupDirectly(t, db, g)
 	}
 
-	result, err := repo.GetAllByUserID(ctx, "user-1")
+	result, err := repo.GetAllByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("GetAllByUserID() error = %v", err)
 	}
@@ -300,7 +255,7 @@ func TestGroupRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
 }
 
 func TestGroupRepository_GetDefaultByUserID(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -309,30 +264,24 @@ func TestGroupRepository_GetDefaultByUserID(t *testing.T) {
 	// Create groups - one default, one not
 	groups := []*models.Group{
 		{
-			ID:        "group-1",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "Default Group",
 			Color:     "#6366f1",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "group-2",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "Regular Group",
 			Color:     "#ff0000",
-			Position:  1,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 	}
 
-	for _, g := range groups {
-		createGroupDirectly(t, db, g)
-	}
+	createGroups(t, repo, groups...)
 
 	tests := []struct {
 		name    string
@@ -342,13 +291,13 @@ func TestGroupRepository_GetDefaultByUserID(t *testing.T) {
 	}{
 		{
 			name:    "Get default group for user with default",
-			userID:  "user-1",
+			userID:  testutil.ID("user-1"),
 			wantErr: false,
-			wantID:  "group-1",
+			wantID:  groups[0].ID,
 		},
 		{
 			name:    "Get default group for user without default",
-			userID:  "user-2",
+			userID:  testutil.ID("user-2"),
 			wantErr: true,
 			wantID:  "",
 		},
@@ -357,7 +306,7 @@ func TestGroupRepository_GetDefaultByUserID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			group, err := repo.GetDefaultByUserID(ctx, tt.userID)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("GetDefaultByUserID() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
@@ -372,7 +321,7 @@ func TestGroupRepository_GetDefaultByUserID(t *testing.T) {
 }
 
 func TestGroupRepository_Update(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -380,17 +329,15 @@ func TestGroupRepository_Update(t *testing.T) {
 
 	// Create test group
 	testGroup := &models.Group{
-		ID:        "group-1",
-		UserID:    "user-1",
+		UserID:    testutil.ID("user-1"),
 		Name:      "Original Name",
 		Color:     "#ff0000",
-		Position:  0,
 		IsDefault: false,
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
 
-	createGroupDirectly(t, db, testGroup)
+	createGroups(t, repo, testGroup)
 
 	tests := []struct {
 		name    string
@@ -400,10 +347,11 @@ func TestGroupRepository_Update(t *testing.T) {
 		{
 			name: "Update existing group",
 			group: &models.Group{
-				ID:        "group-1",
-				UserID:    "user-1",
+				ID:        testGroup.ID,
+				UserID:    testutil.ID("user-1"),
 				Name:      "Updated Name",
 				Color:     "#00ff00",
+				TileStyle: models.TileStyleCards,
 				UpdatedAt: time.Now(),
 			},
 			wantErr: false,
@@ -411,10 +359,11 @@ func TestGroupRepository_Update(t *testing.T) {
 		{
 			name: "Update non-existent group",
 			group: &models.Group{
-				ID:        "non-existent",
-				UserID:    "user-1",
+				ID:        testutil.ID("non-existent"),
+				UserID:    testutil.ID("user-1"),
 				Name:      "Name",
 				Color:     "#0000ff",
+				TileStyle: models.TileStyleCards,
 				UpdatedAt: time.Now(),
 			},
 			wantErr: true,
@@ -422,10 +371,11 @@ func TestGroupRepository_Update(t *testing.T) {
 		{
 			name: "Update with wrong user ID (user isolation check)",
 			group: &models.Group{
-				ID:        "group-1",
-				UserID:    "wrong-user",
+				ID:        testGroup.ID,
+				UserID:    testutil.ID("wrong-user"),
 				Name:      "Hacked Name",
 				Color:     "#000000",
+				TileStyle: models.TileStyleCards,
 				UpdatedAt: time.Now(),
 			},
 			wantErr: true,
@@ -435,14 +385,15 @@ func TestGroupRepository_Update(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := repo.Update(ctx, tt.group)
-			if (err != nil) != tt.wantErr {
+			// A row that is not there, or not the user's, is not found
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("Update() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
 	}
 
 	// Verify update was applied
-	updated, err := repo.GetByID(ctx, "group-1")
+	updated, err := repo.GetByID(ctx, testGroup.ID)
 	if err != nil {
 		t.Fatalf("Failed to retrieve updated group: %v", err)
 	}
@@ -455,7 +406,7 @@ func TestGroupRepository_Update(t *testing.T) {
 }
 
 func TestGroupRepository_Delete(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -464,40 +415,32 @@ func TestGroupRepository_Delete(t *testing.T) {
 	// Create test groups
 	groups := []*models.Group{
 		{
-			ID:        "group-1",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "Regular Group",
 			Color:     "#ff0000",
-			Position:  1,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "group-2",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "Default Group",
 			Color:     "#6366f1",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "group-3",
-			UserID:    "user-2",
+			UserID:    testutil.ID("user-2"),
 			Name:      "Other User Group",
 			Color:     "#0000ff",
-			Position:  0,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 	}
 
-	for _, g := range groups {
-		createGroupDirectly(t, db, g)
-	}
+	createGroups(t, repo, groups...)
 
 	tests := []struct {
 		name    string
@@ -508,28 +451,30 @@ func TestGroupRepository_Delete(t *testing.T) {
 	}{
 		{
 			name:    "Delete regular group with correct user",
-			id:      "group-1",
-			userID:  "user-1",
+			id:      groups[0].ID,
+			userID:  testutil.ID("user-1"),
 			wantErr: false,
 		},
 		{
 			name:    "Delete default group (should fail)",
-			id:      "group-2",
-			userID:  "user-1",
+			id:      groups[1].ID,
+			userID:  testutil.ID("user-1"),
 			wantErr: true,
 			errType: ErrCannotDeleteDefaultGroup,
 		},
 		{
 			name:    "Delete group with wrong user (user isolation)",
-			id:      "group-3",
-			userID:  "user-1",
+			id:      groups[2].ID,
+			userID:  testutil.ID("user-1"),
 			wantErr: true,
+			errType: sql.ErrNoRows,
 		},
 		{
 			name:    "Delete non-existent group",
-			id:      "non-existent",
-			userID:  "user-1",
+			id:      testutil.ID("non-existent"),
+			userID:  testutil.ID("user-1"),
 			wantErr: true,
+			errType: sql.ErrNoRows,
 		},
 	}
 
@@ -539,20 +484,20 @@ func TestGroupRepository_Delete(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Delete() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if tt.errType != nil && err != tt.errType {
+			if tt.errType != nil && !errors.Is(err, tt.errType) {
 				t.Errorf("Delete() error = %v, want %v", err, tt.errType)
 			}
 		})
 	}
 
 	// Verify group-1 was deleted
-	_, err := repo.GetByID(ctx, "group-1")
+	_, err := repo.GetByID(ctx, groups[0].ID)
 	if err != sql.ErrNoRows {
 		t.Error("Delete() did not delete the group")
 	}
 
 	// Verify group-2 (default) still exists
-	group2, err := repo.GetByID(ctx, "group-2")
+	group2, err := repo.GetByID(ctx, groups[1].ID)
 	if err != nil {
 		t.Error("Delete() deleted default group that shouldn't have been deleted")
 	}
@@ -561,7 +506,7 @@ func TestGroupRepository_Delete(t *testing.T) {
 	}
 
 	// Verify group-3 still exists (wrong user tried to delete)
-	group3, err := repo.GetByID(ctx, "group-3")
+	group3, err := repo.GetByID(ctx, groups[2].ID)
 	if err != nil {
 		t.Error("Delete() deleted group that shouldn't have been deleted")
 	}
@@ -571,7 +516,7 @@ func TestGroupRepository_Delete(t *testing.T) {
 }
 
 func TestGroupRepository_UpdatePositions(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -580,50 +525,40 @@ func TestGroupRepository_UpdatePositions(t *testing.T) {
 	// Create test groups for multiple users
 	groups := []*models.Group{
 		{
-			ID:        "group-1",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Group 1",
 			Color:     "#ff0000",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "group-2",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Group 2",
 			Color:     "#00ff00",
-			Position:  1,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "group-3",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Group 3",
 			Color:     "#0000ff",
-			Position:  2,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "group-4",
-			UserID:    "user-2",
+			UserID:    testutil.ID("user-2"),
 			Name:      "User 2 Group 1",
 			Color:     "#ffff00",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 	}
 
-	for _, g := range groups {
-		createGroupDirectly(t, db, g)
-	}
+	createGroups(t, repo, groups...)
 
 	tests := []struct {
 		name      string
@@ -633,41 +568,41 @@ func TestGroupRepository_UpdatePositions(t *testing.T) {
 	}{
 		{
 			name:   "Reorder groups for user-1",
-			userID: "user-1",
+			userID: testutil.ID("user-1"),
 			positions: map[string]int{
-				"group-1": 2,
-				"group-2": 0,
-				"group-3": 1,
+				groups[0].ID: 2,
+				groups[1].ID: 0,
+				groups[2].ID: 1,
 			},
 			wantErr: false,
 		},
 		{
 			name:   "Update single group position",
-			userID: "user-1",
+			userID: testutil.ID("user-1"),
 			positions: map[string]int{
-				"group-1": 5,
+				groups[0].ID: 5,
 			},
 			wantErr: false,
 		},
 		{
 			name:   "Attempt to update another user's group (security check)",
-			userID: "user-1",
+			userID: testutil.ID("user-1"),
 			positions: map[string]int{
-				"group-4": 10,
+				groups[3].ID: 10,
 			},
 			wantErr: true,
 		},
 		{
 			name:   "Update non-existent group",
-			userID: "user-1",
+			userID: testutil.ID("user-1"),
 			positions: map[string]int{
-				"non-existent": 0,
+				testutil.ID("non-existent"): 0,
 			},
 			wantErr: true,
 		},
 		{
 			name:      "Empty positions map",
-			userID:    "user-1",
+			userID:    testutil.ID("user-1"),
 			positions: map[string]int{},
 			wantErr:   false,
 		},
@@ -676,7 +611,7 @@ func TestGroupRepository_UpdatePositions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := repo.UpdatePositions(ctx, tt.userID, tt.positions)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("UpdatePositions() error = %v, wantErr %v", err, tt.wantErr)
 			}
 
@@ -696,7 +631,7 @@ func TestGroupRepository_UpdatePositions(t *testing.T) {
 }
 
 func TestGroupRepository_UpdatePositions_Transaction(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -704,49 +639,44 @@ func TestGroupRepository_UpdatePositions_Transaction(t *testing.T) {
 
 	groups := []*models.Group{
 		{
-			ID:        "group-1",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "Group 1",
 			Color:     "#ff0000",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "group-2",
-			UserID:    "user-1",
+			UserID:    testutil.ID("user-1"),
 			Name:      "Group 2",
 			Color:     "#00ff00",
-			Position:  1,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
 	}
 
-	for _, g := range groups {
-		createGroupDirectly(t, db, g)
-	}
+	createGroups(t, repo, groups...)
 
 	// Test transaction rollback
 	positions := map[string]int{
-		"group-1":      10,
-		"non-existent": 20,
+		groups[0].ID:                10,
+		testutil.ID("non-existent"): 20,
 	}
 
-	err := repo.UpdatePositions(ctx, "user-1", positions)
-	if err == nil {
-		t.Error("UpdatePositions() expected error for partial invalid update, got nil")
+	err := repo.UpdatePositions(ctx, testutil.ID("user-1"), positions)
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("UpdatePositions() error = %v for partial invalid update, want sql.ErrNoRows", err)
 	}
 
 	// Verify rollback
-	group1, err := repo.GetByID(ctx, "group-1")
+	group1, err := repo.GetByID(ctx, groups[0].ID)
 	if err != nil {
 		t.Fatalf("Failed to retrieve group-1: %v", err)
 	}
-	if group1.Position != 0 {
-		t.Errorf("UpdatePositions() transaction rollback failed: position = %v, want %v", group1.Position, 0)
+	// Still the position Create gave it
+	if group1.Position != groups[0].Position {
+		t.Errorf("UpdatePositions() transaction rollback failed: position = %v, want %v", group1.Position, groups[0].Position)
 	}
 }
 
@@ -861,7 +791,7 @@ func TestGroup_ToResponse(t *testing.T) {
 }
 
 func TestGroupRepository_Update_MonitoringEnabled(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewGroupRepository(db)
@@ -869,18 +799,16 @@ func TestGroupRepository_Update_MonitoringEnabled(t *testing.T) {
 
 	// Create test group with monitoring enabled
 	testGroup := &models.Group{
-		ID:                "group-1",
-		UserID:            "user-1",
+		UserID:            testutil.ID("user-1"),
 		Name:              "Test Group",
 		Color:             "#ff0000",
-		Position:          0,
 		IsDefault:         false,
 		MonitoringEnabled: true,
 		CreatedAt:         time.Now(),
 		UpdatedAt:         time.Now(),
 	}
 
-	createGroupDirectly(t, db, testGroup)
+	createGroups(t, repo, testGroup)
 
 	// Update to disable monitoring
 	testGroup.MonitoringEnabled = false
@@ -892,7 +820,7 @@ func TestGroupRepository_Update_MonitoringEnabled(t *testing.T) {
 	}
 
 	// Verify monitoring_enabled was updated
-	updated, err := repo.GetByID(ctx, "group-1")
+	updated, err := repo.GetByID(ctx, testGroup.ID)
 	if err != nil {
 		t.Fatalf("Failed to retrieve updated group: %v", err)
 	}
@@ -910,7 +838,7 @@ func TestGroupRepository_Update_MonitoringEnabled(t *testing.T) {
 	}
 
 	// Verify monitoring_enabled was updated back
-	updated, err = repo.GetByID(ctx, "group-1")
+	updated, err = repo.GetByID(ctx, testGroup.ID)
 	if err != nil {
 		t.Fatalf("Failed to retrieve updated group: %v", err)
 	}
@@ -920,28 +848,31 @@ func TestGroupRepository_Update_MonitoringEnabled(t *testing.T) {
 }
 
 func TestGroupRepository_DeleteWithServicesAlsoDeletesWidgets(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	repo := NewGroupRepository(db)
 	ctx := context.Background()
 
-	_, err := db.Exec(`
-		CREATE TABLE services (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, group_id TEXT);
-		CREATE TABLE widgets (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, group_id TEXT);
-		INSERT INTO services VALUES ('s-in', 'user-1', 'group-1'), ('s-out', 'user-1', NULL);
-		INSERT INTO widgets VALUES ('w-in', 'user-1', 'group-1'), ('w-out', 'user-1', NULL);
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create tiles: %v", err)
+	user := testutil.ID("user-1")
+	group := &models.Group{UserID: user, Name: "Media", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	createGroups(t, repo, group)
+	for name, groupID := range map[string]*string{"s-in": &group.ID, "s-out": nil} {
+		createServiceDirectly(t, db, &models.Service{ID: testutil.ID(name), UserID: user, Name: name, URL: "http://" + name + ".lan", GroupID: groupID, CreatedAt: time.Now(), UpdatedAt: time.Now()})
 	}
-	testutil.AddBoards(t, db)
-	createGroupDirectly(t, db, &models.Group{ID: "group-1", UserID: "user-1", Name: "Media", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	widgets := NewWidgetRepository(db)
+	for name, groupID := range map[string]*string{"w-in": &group.ID, "w-out": nil} {
+		widget := newTestWidget(user, "clock")
+		widget.ID, widget.GroupID = testutil.ID(name), groupID
+		if err := widgets.Create(ctx, widget, 10); err != nil {
+			t.Fatalf("Failed to create widget: %v", err)
+		}
+	}
 
-	if err := repo.Delete(ctx, "group-1", "user-1", true); err != nil {
+	if err := repo.Delete(ctx, group.ID, user, true); err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
 
-	for table, want := range map[string]string{"services": "s-out", "widgets": "w-out"} {
+	for table, want := range map[string]string{"services": testutil.ID("s-out"), "widgets": testutil.ID("w-out")} {
 		var ids []string
 		rows, err := db.Query(`SELECT id FROM ` + table)
 		if err != nil {
