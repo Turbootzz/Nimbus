@@ -11,6 +11,8 @@ import (
 
 	"github.com/nimbus/backend/internal/dashdoc"
 	"github.com/nimbus/backend/internal/importers"
+	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -111,9 +113,8 @@ func TestTransfer_ImportRefusesCredentials(t *testing.T) {
 
 func TestTransfer_MatchGroups(t *testing.T) {
 	app, db := setupTransferTestApp(t, integrationOwnerID)
-	_, err := db.Exec(`INSERT INTO groups (id, user_id, name, color) VALUES ('g-media', ?, 'Media', '#ff0000'), ('g-other', ?, 'Tools', '#ff0000')`,
-		integrationOwnerID, integrationOtherID)
-	require.NoError(t, err)
+	insertGroup(t, db, &models.Group{ID: testutil.ID("g-media"), UserID: integrationOwnerID, Name: "Media", Color: "#ff0000", MonitoringEnabled: true})
+	insertGroup(t, db, &models.Group{ID: testutil.ID("g-other"), UserID: integrationOtherID, Name: "Tools", Color: "#ff0000", MonitoringEnabled: true})
 	doc := `{"version": 1, "groups": [{"ref": "a", "name": "Media"}, {"ref": "b", "name": "Tools"}],
 		"services": [{"name": "Plex", "url": "https://plex.example.com", "position": 0, "group_ref": "a"}]}`
 
@@ -125,5 +126,5 @@ func TestTransfer_MatchGroups(t *testing.T) {
 
 	var group string
 	require.NoError(t, db.QueryRow(`SELECT group_id FROM services WHERE name = 'Plex'`).Scan(&group))
-	assert.Equal(t, "g-media", group)
+	assert.Equal(t, testutil.ID("g-media"), group)
 }
