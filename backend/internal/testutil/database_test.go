@@ -159,6 +159,101 @@ func TestDB_EndsTheSessionsOfTheLastTest(t *testing.T) {
 	})
 }
 
+// Another process looks at a database this one holds just as this one resets
+// it, which ends the other's session: the other moves on to the next one.
+func TestTryClaim_ASessionEndedByAResetMeansTaken(t *testing.T) {
+	ctx := context.Background()
+	held := DB(t)
+	var name string
+	if err := held.QueryRow(`SELECT current_database()`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	_, dsn := testServer(t)
+	other, err := openDatabase(dsn, name, 5*time.Second, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	probe, err := other.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probe.Close()
+	var pid int
+	if err := probe.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	// What the holder's reset does to it (and only to it here: the claim's
+	// own session must stay)
+	if _, err := held.Exec(`SELECT pg_terminate_backend($1)`, pid); err != nil {
+		t.Fatal(err)
+	}
+
+	mine, err := tryClaim(ctx, probe)
+	if err != nil || mine {
+		t.Errorf("tryClaim on an ended session = %v, %v; want false, nil", mine, err)
+	}
+}
+
+// A claimed database whose session died (a restarted server) must not take
+// every later test down with it: the next test gets a working database.
+func TestDB_GivesUpADatabaseWhoseClaimDied(t *testing.T) {
+	t.Run("a test whose claim dies", func(t *testing.T) {
+		database := DB(t)
+		// Every other session in it, the claim's own included
+		if _, err := database.Exec(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, name := range []string{"the next test", "the one after"} {
+		t.Run(name, func(t *testing.T) {
+			probe := &stopped{TB: t}
+			var database *sql.DB
+			func() {
+				defer func() { recover() }()
+				database = DB(probe)
+			}()
+			if probe.how == "" && database != nil {
+				return // got a working one at once
+			}
+			// The dead one may fail one test, not every test after it
+			if name == "the one after" {
+				t.Errorf("still no database: %q", probe.how)
+			}
+		})
+	}
+	t.Run("and after that", func(t *testing.T) {
+		if err := DB(t).Ping(); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// A reset that fails on a session that is still alive (a statement timeout,
+// say) must release the claim too, or the database stays locked for the rest
+// of the run.
+func TestClaim_AFailedResetReleasesTheDatabase(t *testing.T) {
+	admin, dsn := testServer(t)
+	const prefix = "nimbus_test_resetfail"
+	first, err := claim(admin, dsn, prefix, "template0", dropTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.letGo()
+
+	if _, err := claim(admin, dsn, prefix, "template0", `SELECT 1/0`); err == nil {
+		t.Fatal("a reset that fails was accepted")
+	}
+	again, err := claim(admin, dsn, prefix, "template0", dropTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.letGo()
+	if again.name != first.name {
+		t.Errorf("got %s after the failed reset: %s was still locked", again.name, first.name)
+	}
+}
+
 func TestEmptyDB_HasNoTablesAlsoWhenUsedAgain(t *testing.T) {
 	tables := func(t *testing.T, database *sql.DB) int {
 		t.Helper()
@@ -201,7 +296,7 @@ func withoutSettings(t *testing.T) {
 	files := envFiles
 	t.Cleanup(func() { envFiles = files })
 	envFiles = nil
-	for _, key := range []string{"NIMBUS_TEST_POSTGRES_DSN", "DB_URL", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD"} {
+	for _, key := range []string{"NIMBUS_TEST_POSTGRES_DSN", "DB_URL", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"} {
 		t.Setenv(key, "")
 	}
 }
@@ -218,21 +313,22 @@ func TestServerDSN(t *testing.T) {
 		t.Fatal(err)
 	}
 	envFiles = []string{filepath.Join(t.TempDir(), "missing.env"), dotenv}
-	if got, want := serverDSN(), "postgres://fromfile:@file.lan:6543/postgres?sslmode=disable"; got != want {
+	if got, want := serverDSN(), "postgres://fromfile:@file.lan:6543/nimbus?sslmode=disable"; got != want {
 		t.Errorf("from the .env file: got %q, want %q", got, want)
 	}
 
 	envFiles = nil
 	// Some of it set: the rest gets the app's defaults
 	t.Setenv("DB_PASSWORD", "secret")
-	if got, want := serverDSN(), "postgres://nimbus:secret@db:5432/postgres?sslmode=disable"; got != want {
+	if got, want := serverDSN(), "postgres://nimbus:secret@db:5432/nimbus?sslmode=disable"; got != want {
 		t.Errorf("with the app's defaults: got %q, want %q", got, want)
 	}
 
 	t.Setenv("DB_HOST", "db.lan")
 	t.Setenv("DB_USER", "nimbus")
 	t.Setenv("DB_PASSWORD", "p@ss/word")
-	if got, want := serverDSN(), "postgres://nimbus:p%40ss%2Fword@db.lan:5432/postgres?sslmode=disable"; got != want {
+	t.Setenv("DB_NAME", "nimbus_dev")
+	if got, want := serverDSN(), "postgres://nimbus:p%40ss%2Fword@db.lan:5432/nimbus_dev?sslmode=disable"; got != want {
 		t.Errorf("from the app's settings: got %q, want %q", got, want)
 	}
 

@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -115,6 +117,7 @@ type claimed struct {
 	// hold is one session in the database with an advisory lock: the claim.
 	// It ends with the process, so nothing has to be given back.
 	hold *sql.Conn
+	pool *sql.DB // the pool hold comes from
 }
 
 // backendDir is the directory with go.mod, found from the working directory:
@@ -165,7 +168,7 @@ func serverDSN() string {
 	// Nothing set at all: no server. With some of it set, the rest gets the
 	// app's own defaults (config.LoadEnv).
 	host, user, port := appSetting("DB_HOST"), appSetting("DB_USER"), appSetting("DB_PORT")
-	if host == "" && user == "" && port == "" && appSetting("DB_PASSWORD") == "" {
+	if host == "" && user == "" && port == "" && appSetting("DB_PASSWORD") == "" && appSetting("DB_NAME") == "" {
 		return ""
 	}
 	if host == "" {
@@ -177,11 +180,17 @@ func serverDSN() string {
 	if port == "" {
 		port = "5432"
 	}
+	// The app's own database: a role may connect to nothing else, and
+	// CREATE DATABASE works from any of them
+	name := appSetting("DB_NAME")
+	if name == "" {
+		name = "nimbus"
+	}
 	dsn := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(user, appSetting("DB_PASSWORD")),
 		Host:     host + ":" + port,
-		Path:     "/postgres",
+		Path:     "/" + name,
 		RawQuery: "sslmode=disable",
 	}
 	return dsn.String()
@@ -345,12 +354,12 @@ func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error)
 		hold, err := pool.Conn(ctx)
 		if err != nil {
 			pool.Close()
+			if endedByAnother(err) {
+				continue
+			}
 			return nil, err
 		}
-		var mine bool
-		// Emptying waits for locks; a test that left a transaction open
-		// should make the next one fail, not hang
-		err = hold.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1), set_config('lock_timeout', '20s', false)`, claimLock).Scan(&mine, new(string))
+		mine, err := tryClaim(ctx, hold)
 		if err != nil || !mine {
 			hold.Close()
 			pool.Close()
@@ -359,17 +368,49 @@ func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error)
 			}
 			continue
 		}
-		database = &claimed{name: name, prefix: prefix, hold: hold}
+		database = &claimed{name: name, prefix: prefix, hold: hold, pool: pool}
 	}
 
 	// Always, also for one this process just made: between making it and
 	// claiming it another process may have claimed, used and left it
 	if _, err := database.hold.ExecContext(ctx, reset); err != nil {
-		// Still claimed, and still not empty: the next test tries again
-		release(database)
+		// Its session may be gone (a restarted server, a dropped database):
+		// let go of it, so the next test probes or makes a fresh one
+		database.letGo()
 		return nil, fmt.Errorf("empty %s: %w", database.name, err)
 	}
 	return database, nil
+}
+
+// tryClaim takes the claim lock on the session. While another process holds
+// the database, its reset ends every other session in it, this one too: a
+// session ended that way means the same as a lock that is taken.
+func tryClaim(ctx context.Context, hold *sql.Conn) (bool, error) {
+	var mine bool
+	// Emptying waits for locks; a test that left a transaction open should
+	// make the next one fail, not hang
+	err := hold.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1), set_config('lock_timeout', '20s', false)`, claimLock).Scan(&mine, new(string))
+	if endedByAnother(err) {
+		return false, nil
+	}
+	return mine, err
+}
+
+// endedByAnother reports whether the error is that of a session the server
+// ended: how lib/pq reports it depends on when the client notices.
+func endedByAnother(err error) bool {
+	var pqErr *pq.Error
+	var netErr net.Error
+	return errors.Is(err, driver.ErrBadConn) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.As(err, &netErr) || (errors.As(err, &pqErr) && pqErr.Code == "57P01") // 57P01: terminated
+}
+
+// letGo ends the claim: closing the session's pool really disconnects it,
+// which releases the lock. (Closing the *sql.Conn alone would only return the
+// session to its pool, lock and all.)
+func (c *claimed) letGo() {
+	c.hold.Close()
+	c.pool.Close()
 }
 
 // release makes the database available to the next test of this process

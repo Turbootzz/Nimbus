@@ -76,8 +76,7 @@ func (r *DiscoveryRepository) SetService(ctx context.Context, userID, key, servi
 // Release offers an ignored container again. A container that became a
 // service stays handled, and so does one an add is still creating.
 func (r *DiscoveryRepository) Release(ctx context.Context, userID, key string) error {
-	// UTC, so SQLite in the tests compares it as text with CURRENT_TIMESTAMP
-	staleBefore := time.Now().Add(-staleClaimAge).UTC()
+	staleBefore := time.Now().Add(-staleClaimAge)
 	_, err := r.db.ExecContext(ctx, `
 		DELETE FROM discovered_containers
 		WHERE user_id = $1 AND discovery_key = $2 AND service_id IS NULL AND (NOT pending OR created_at < $3)
