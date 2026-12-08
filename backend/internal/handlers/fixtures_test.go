@@ -67,9 +67,12 @@ func defaultBoard(t testing.TB, db *sql.DB, userID string) string {
 }
 
 // insertGroup inserts the group as given, on its user's default board when
-// it names no board
+// it names no board. Monitoring is on, the schema's default, whatever
+// MonitoringEnabled says: false can't be told from left out. A test of a
+// group with monitoring off switches it off with an UPDATE after this.
 func insertGroup(t testing.TB, db *sql.DB, group *models.Group) {
 	t.Helper()
+	group.MonitoringEnabled = true
 	if group.BoardID == "" {
 		group.BoardID = defaultBoard(t, db, group.UserID)
 	}
@@ -90,9 +93,12 @@ func insertGroup(t testing.TB, db *sql.DB, group *models.Group) {
 }
 
 // insertService inserts the service as given, on its user's default board
-// when it names no board
+// when it names no board. Monitoring is on, the schema's default, whatever
+// MonitoringEnabled says: false can't be told from left out. A test of a
+// service with monitoring off switches it off with an UPDATE after this.
 func insertService(t testing.TB, db *sql.DB, service *models.Service) {
 	t.Helper()
+	service.MonitoringEnabled = true
 	if service.BoardID == "" {
 		service.BoardID = defaultBoard(t, db, service.UserID)
 	}
