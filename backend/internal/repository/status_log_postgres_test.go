@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/utils"
@@ -19,13 +18,12 @@ import (
 
 // TestStatusLogURLScrubOnPostgres runs migration 000043 on status log rows
 // stored before health checks left the request URL out of their errors: they
-// end up as utils.WithoutURL stores them now, and nothing else changes. See
-// TestBoardsMigrationOnPostgres for how to run it.
+// end up as utils.WithoutURL stores them now, and nothing else changes.
 func TestStatusLogURLScrubOnPostgres(t *testing.T) {
-	database := testutil.Postgres(t)
+	database := testutil.DB(t)
 	ctx := context.Background()
+	// The migration file is read relative to the backend directory
 	t.Chdir("../..")
-	require.NoError(t, db.RunMigrations(database))
 
 	const user = "10000000-0000-0000-0000-000000000001"
 	_, err := database.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'logs@example.com', 'User', 'x', 'user')`, user)

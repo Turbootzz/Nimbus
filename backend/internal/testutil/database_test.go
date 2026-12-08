@@ -1,0 +1,251 @@
+package testutil
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/lib/pq"
+)
+
+func TestDB_HasTheRealSchemaAndIsItsOwn(t *testing.T) {
+	first, second := DB(t), DB(t)
+
+	files, err := filepath.Glob(filepath.Join(migrationsDir(), "*.up.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var applied int
+	if err := first.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil {
+		t.Fatal(err)
+	}
+	if applied != len(files) || applied == 0 {
+		t.Errorf("applied %d migrations, the directory has %d", applied, len(files))
+	}
+
+	// The real schema: a uuid id, and a row in one database is not in the other
+	id := ID("user-1")
+	if _, err := first.Exec(`INSERT INTO users (id, email, name, password) VALUES ($1, 'one@example.com', 'One', 'hash')`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.Exec(`INSERT INTO users (id, email, name, password) VALUES ('not-a-uuid', 'two@example.com', 'Two', 'hash')`); err == nil {
+		t.Error("a users.id that is not a uuid was accepted")
+	}
+	// A constraint the hand-written test schemas never had
+	if _, err := first.Exec(`INSERT INTO users (id, email, name) VALUES ($1, 'three@example.com', 'Three')`, ID("user-3")); err == nil {
+		t.Error("a user without a password or a provider id was accepted")
+	}
+	var users int
+	if err := second.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&users); err != nil {
+		t.Fatal(err)
+	}
+	if users != 0 {
+		t.Errorf("the second database has %d users of the first", users)
+	}
+}
+
+// A database is used again by the next test: empty, with the rows the
+// migrations insert back as they were, and whatever the last test did to its
+// handle.
+func TestDB_IsEmptiedBeforeTheNextTest(t *testing.T) {
+	var name string
+	t.Run("a test that leaves things behind", func(t *testing.T) {
+		database := DB(t)
+		if err := database.QueryRow(`SELECT current_database()`).Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		for _, statement := range []string{
+			`INSERT INTO users (id, email, name, password) VALUES ('` + ID("user-1") + `', 'left@example.com', 'Left', 'hash')`,
+			`UPDATE system_settings SET value = 'false' WHERE key = 'public_registration_enabled'`,
+			`DELETE FROM system_settings WHERE key <> 'public_registration_enabled'`,
+		} {
+			if _, err := database.Exec(statement); err != nil {
+				t.Fatal(err)
+			}
+		}
+		database.Close() // as many tests do
+	})
+	t.Run("the next test", func(t *testing.T) {
+		database := DB(t)
+		var again string
+		var users, settings int
+		var registration string
+		err := database.QueryRow(`
+			SELECT current_database(), (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM system_settings),
+				(SELECT value FROM system_settings WHERE key = 'public_registration_enabled')`).Scan(&again, &users, &settings, &registration)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again != name {
+			t.Errorf("got database %s, the last test had %s: nothing was reused", again, name)
+		}
+		if users != 0 || settings < 2 || registration != "true" {
+			t.Errorf("users = %d, settings = %d, registration = %q: not as the migrations leave it", users, settings, registration)
+		}
+	})
+}
+
+func TestEmptyDB_HasNoTables(t *testing.T) {
+	database := EmptyDB(t)
+	var tables int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public'`).Scan(&tables); err != nil {
+		t.Fatal(err)
+	}
+	if tables != 0 {
+		t.Errorf("an empty database has %d tables", tables)
+	}
+}
+
+func TestID(t *testing.T) {
+	if ID("user-1") != ID("user-1") || ID("user-1") == ID("user-2") {
+		t.Error("ID must be fixed per name and differ between names")
+	}
+	if _, err := uuid.Parse(ID("user-1")); err != nil {
+		t.Errorf("ID is not a uuid: %v", err)
+	}
+}
+
+func TestServerDSN(t *testing.T) {
+	files := envFiles
+	defer func() { envFiles = files }()
+	envFiles = nil
+	// CI and many shells export the app's settings
+	for _, key := range []string{"NIMBUS_TEST_POSTGRES_DSN", "DB_URL", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD"} {
+		t.Setenv(key, "")
+	}
+	if got := serverDSN(); got != "" {
+		t.Errorf("without settings: %q", got)
+	}
+
+	// The app's .env file counts, and the environment wins over it
+	dotenv := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(dotenv, []byte("DB_HOST=file.lan\nDB_USER=fromfile\nDB_PORT=6543\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	envFiles = []string{filepath.Join(t.TempDir(), "missing.env"), dotenv}
+	if got, want := serverDSN(), "postgres://fromfile:@file.lan:6543/postgres?sslmode=disable"; got != want {
+		t.Errorf("from the .env file: got %q, want %q", got, want)
+	}
+
+	envFiles = nil
+	t.Setenv("DB_HOST", "db.lan")
+	t.Setenv("DB_USER", "nimbus")
+	t.Setenv("DB_PASSWORD", "p@ss/word")
+	if got, want := serverDSN(), "postgres://nimbus:p%40ss%2Fword@db.lan:5432/postgres?sslmode=disable"; got != want {
+		t.Errorf("from the app's settings: got %q, want %q", got, want)
+	}
+
+	t.Setenv("DB_URL", "postgres://app@db.lan/nimbus")
+	if got := serverDSN(); got != "postgres://app@db.lan/nimbus" {
+		t.Errorf("DB_URL wins over the separate settings, as in the app: %q", got)
+	}
+
+	t.Setenv("NIMBUS_TEST_POSTGRES_DSN", "postgres://x@127.0.0.1:55432/postgres")
+	if got := serverDSN(); got != "postgres://x@127.0.0.1:55432/postgres" {
+		t.Errorf("the test DSN wins: %q", got)
+	}
+}
+
+// stopped records how a test without a server ends
+type stopped struct {
+	testing.TB
+	how string
+}
+
+func (s *stopped) Helper()                           {}
+func (s *stopped) Fatal(args ...any)                 { s.how = "fatal"; panic(s) }
+func (s *stopped) Fatalf(format string, args ...any) { s.how = "fatal"; panic(s) }
+func (s *stopped) Skip(args ...any)                  { s.how = "skip"; panic(s) }
+func (s *stopped) Skipf(format string, args ...any)  { s.how = "skip"; panic(s) }
+
+// Without a server a test is skipped on a developer's machine. In CI that
+// would hide every database test at once, so there it fails.
+func TestNoServerSkipsLocallyAndFailsInCI(t *testing.T) {
+	files := envFiles
+	defer func() { envFiles = files }()
+	envFiles = nil
+	t.Setenv("NIMBUS_TEST_POSTGRES_DSN", "")
+	t.Setenv("DB_URL", "")
+	t.Setenv("DB_HOST", "")
+	admin, serverErr := server.admin, server.err
+	defer func() { server.admin, server.err = admin, serverErr }()
+
+	for ci, want := range map[string]string{"": "skip", "true": "fatal"} {
+		t.Setenv("CI", ci)
+		probe := &stopped{TB: t}
+		func() {
+			defer func() { recover() }()
+			DB(probe)
+		}()
+		if probe.how != want {
+			t.Errorf("CI=%q: got %q, want %q", ci, probe.how, want)
+		}
+
+		// The same for a server that is named but does not answer, decided once
+		t.Setenv("NIMBUS_TEST_POSTGRES_DSN", "postgres://nobody@127.0.0.1:1/postgres?sslmode=disable")
+		server.admin, server.err = nil, errors.New("connection refused")
+		probe = &stopped{TB: t}
+		func() {
+			defer func() { recover() }()
+			DB(probe)
+		}()
+		if probe.how != want {
+			t.Errorf("CI=%q, server down: got %q, want %q", ci, probe.how, want)
+		}
+		t.Setenv("NIMBUS_TEST_POSTGRES_DSN", "")
+		server.admin, server.err = nil, nil
+	}
+}
+
+// The test DSN may be key=value pairs as well as a URL
+func TestOpenDatabaseTakesBothDSNForms(t *testing.T) {
+	_, dsn := testServer(t)
+	cfg, err := pq.NewConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairs := fmt.Sprintf("host=%s port=%d user=%s dbname=%s sslmode=disable", cfg.Host, cfg.Port, cfg.User, cfg.Database)
+	if cfg.Password != "" {
+		pairs += " password=" + cfg.Password
+	}
+	database, err := openDatabase(pairs, "template1", 5*time.Second, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	var name string
+	if err := database.QueryRow(`SELECT current_database()`).Scan(&name); err != nil || name != "template1" {
+		t.Errorf("connected to %q (%v), want template1", name, err)
+	}
+}
+
+// A role that may not create databases runs the app fine: its tests skip on
+// a developer's machine, and CI says so.
+func TestRoleWithoutCreateDBSkipsLocallyAndFailsInCI(t *testing.T) {
+	denied := &pq.Error{Code: "42501", Message: "permission denied to create database"}
+	for ci, want := range map[string]string{"": "skip", "true": "fatal"} {
+		t.Setenv("CI", ci)
+		probe := &stopped{TB: t}
+		func() {
+			defer func() { recover() }()
+			unusable(probe, "Failed to prepare the test template database", denied)
+		}()
+		if probe.how != want {
+			t.Errorf("CI=%q: got %q, want %q", ci, probe.how, want)
+		}
+	}
+	// Any other error is a failure everywhere
+	t.Setenv("CI", "")
+	probe := &stopped{TB: t}
+	func() {
+		defer func() { recover() }()
+		unusable(probe, "Failed to get a test database", errors.New("disk full"))
+	}()
+	if probe.how != "fatal" {
+		t.Errorf("another error: got %q, want fatal", probe.how)
+	}
+}

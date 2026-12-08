@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,15 +11,21 @@ import (
 	"strings"
 )
 
-// RunMigrations runs all pending SQL migrations
+// RunMigrations runs all pending SQL migrations. It reads them relative to
+// the backend directory, where the server starts.
 func RunMigrations(db *sql.DB) error {
+	return RunMigrationsFrom(db, filepath.Join("internal", "db", "migrations"), os.Stdout)
+}
+
+// RunMigrationsFrom runs all pending SQL migrations in migrationsDir and
+// writes a line per migration to progress
+func RunMigrationsFrom(db *sql.DB, migrationsDir string, progress io.Writer) error {
 	// Create migrations table if it doesn't exist
 	if err := createMigrationsTable(db); err != nil {
 		return fmt.Errorf("failed to create migrations table: %w", err)
 	}
 
 	// Get all migration files
-	migrationsDir := filepath.Join("internal", "db", "migrations")
 	files, err := os.ReadDir(migrationsDir)
 	if err != nil {
 		return fmt.Errorf("failed to read migrations directory: %w", err)
@@ -47,7 +54,7 @@ func RunMigrations(db *sql.DB) error {
 		}
 
 		if count > 0 {
-			fmt.Printf("Migration %s already applied, skipping\n", migrationName)
+			fmt.Fprintf(progress, "Migration %s already applied, skipping\n", migrationName)
 			continue
 		}
 
@@ -58,7 +65,7 @@ func RunMigrations(db *sql.DB) error {
 			return fmt.Errorf("failed to read migration file %s: %w", file.Name(), err)
 		}
 
-		fmt.Printf("Running migration: %s\n", migrationName)
+		fmt.Fprintf(progress, "Running migration: %s\n", migrationName)
 		if _, err := db.Exec(string(sqlBytes)); err != nil {
 			return fmt.Errorf("failed to execute migration %s: %w", migrationName, err)
 		}
@@ -68,7 +75,7 @@ func RunMigrations(db *sql.DB) error {
 			return fmt.Errorf("failed to record migration %s: %w", migrationName, err)
 		}
 
-		fmt.Printf("✓ Migration %s completed\n", migrationName)
+		fmt.Fprintf(progress, "✓ Migration %s completed\n", migrationName)
 	}
 
 	return nil

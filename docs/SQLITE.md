@@ -143,9 +143,9 @@ What follows from this:
 Checked by reading and grep on this branch, not executed like the rest of this section.
 
 - **New repository files:** `board_repository.go`, `dashboard_repository.go`, `dashboard_sync.go` and `discovery_repository.go` (19 non-test files now). None of the Postgres-only constructs from the table above appear in them (`FOR UPDATE`, `unnest`, `::` casts, `date_trunc` / `EXTRACT` / `interval`, `pq.*`, JSONB operators). They use `ON CONFLICT ... DO NOTHING` (2), `RETURNING` (2, timestamps only), transactions (7), `TRUE` / `FALSE`, `COALESCE` and `CAST(... AS TEXT)`.
-- **Changed repositories:** `GroupRepository.Create` now adds `FOR UPDATE` only on Postgres, so the one "needs a new branch" item is done. The new `GetHourlyUptimeByGroup` has a SQLite expression (`julianday`) next to the Postgres one (`EXTRACT(EPOCH ...)`). `GetAggregatedByInterval` still needs the rewrite.
+- **Changed repositories:** `GroupRepository.Create` no longer uses `FOR UPDATE`: it takes the user row lock that service creation already used, on both databases (#321), so the one "needs a new branch" item is gone. The new `GetHourlyUptimeByGroup` has a SQLite expression (`julianday`) next to the Postgres one (`EXTRACT(EPOCH ...)`). `GetAggregatedByInterval` still needs the rewrite.
 - **Migrations 035 to 039, 041 and 042** (040 is not on this branch; 41 in total). By inspection, not run: 036, 037, 038, 039 and 042 need only the regex rules, and 035 (`ALTER COLUMN ... SET DEFAULT`) and 041 (`ALTER COLUMN board_id SET NOT NULL` on `groups`, `services` and `widgets`) need a hand rewrite. That makes 9 of 41: the 7 measured above plus these 2. The prototype's SQLite baseline stops at migration 34.
-- **Tests:** `board_postgres_test.go` runs migration 041 and the board queries on a real Postgres, but only when `NIMBUS_TEST_POSTGRES_DSN` is set. CI does not set it.
+- **Tests:** since #321 `testutil.DB(t)` gives a test a PostgreSQL database with the real migrations, also in CI. `board_postgres_test.go` and the tests for the Postgres-only SQL run on it; the other tests still use their SQLite tables and move over step by step.
 
 The recommendation does not change. The new queries are portable; the schema side, already the main cost, has two more migrations to rewrite by hand.
 

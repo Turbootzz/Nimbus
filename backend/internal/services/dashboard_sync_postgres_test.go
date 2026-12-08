@@ -7,7 +7,6 @@ import (
 
 	"github.com/nimbus/backend/internal/configfile"
 	"github.com/nimbus/backend/internal/dashdoc"
-	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,18 +15,8 @@ import (
 // TestSyncOnPostgres runs a config file's life on a real PostgreSQL: create,
 // unchanged, update in place, prune. The other sync tests run on SQLite; this
 // one checks the SQL, the foreign keys and JSONB against the real schema.
-//
-// It only runs when NIMBUS_TEST_POSTGRES_DSN points at an EMPTY, throwaway
-// database, which it migrates and writes to:
-//
-//	docker run -d --name nimbus-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:18
-//	NIMBUS_TEST_POSTGRES_DSN='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable' \
-//	  go test ./internal/services/ -run TestSyncOnPostgres -v
 func TestSyncOnPostgres(t *testing.T) {
-	database := testutil.Postgres(t)
-	// The migration runner reads its files relative to the backend directory
-	t.Chdir("../..")
-	require.NoError(t, db.RunMigrations(database))
+	database := testutil.DB(t)
 	_, err := database.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'sync-admin@example.com', 'Admin', 'x', 'admin')
 		ON CONFLICT (id) DO NOTHING`, transferFresh)
 	require.NoError(t, err)

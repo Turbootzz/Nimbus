@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/nimbus/backend/internal/dashdoc"
-	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/testutil"
@@ -363,12 +362,9 @@ func TestSyncOnlyWorksOnTheBoardsOfTheDocument(t *testing.T) {
 
 // TestBoardsTransferOnPostgres syncs, exports and imports a dashboard with
 // boards on a real PostgreSQL: the SQL with board lists, the per-board
-// default group index and the foreign keys. See TestSyncOnPostgres for how
-// to run it (NIMBUS_TEST_POSTGRES_DSN, an EMPTY throwaway database).
+// default group index and the foreign keys.
 func TestBoardsTransferOnPostgres(t *testing.T) {
-	database := testutil.Postgres(t)
-	t.Chdir("../..")
-	require.NoError(t, db.RunMigrations(database))
+	database := testutil.DB(t)
 	_, err := database.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'boards-admin@example.com', 'Admin', 'x', 'admin')`, transferFresh)
 	require.NoError(t, err)
 

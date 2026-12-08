@@ -39,7 +39,12 @@ func (r *GroupRepository) Create(ctx context.Context, group *models.Group) error
 	}
 	defer tx.Rollback()
 
-	// Get the max position for this user
+	// Get the max position for this user. The user row lock keeps concurrent
+	// creates from getting the same position; a lock on the last group did
+	// not, since the request that waited for it still read the old position.
+	if err := lockUser(ctx, tx, group.UserID); err != nil {
+		return err
+	}
 	var maxPos sql.NullInt64
 	posQuery := `
 		SELECT position
@@ -48,9 +53,6 @@ func (r *GroupRepository) Create(ctx context.Context, group *models.Group) error
 		ORDER BY position DESC
 		LIMIT 1
 	`
-	if r.isPostgreSQL {
-		posQuery += " FOR UPDATE" // SQLite (tests) has no row locks
-	}
 	err = tx.QueryRowContext(ctx, posQuery, group.UserID).Scan(&maxPos)
 	if err != nil && err != sql.ErrNoRows {
 		return err

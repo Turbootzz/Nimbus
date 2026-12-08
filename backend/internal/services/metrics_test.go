@@ -95,14 +95,6 @@ func setupMetricsTestDB(t *testing.T) *sql.DB {
 	return db
 }
 
-func TestMetricsService_GetServiceMetrics(t *testing.T) {
-	// NOTE: This test is skipped because GetServiceMetrics relies on GetAggregatedByInterval
-	// which uses PostgreSQL-specific SQL functions (date_trunc, EXTRACT, interval).
-	// In production, this works fine with PostgreSQL. For SQLite testing, we test
-	// the individual components separately (GetUptimeStats, GetRecentStatusLogs, etc.)
-	t.Skip("Skipping due to PostgreSQL-specific SQL in GetAggregatedByInterval - tested in integration tests with real PostgreSQL")
-}
-
 func TestMetricsService_GetRecentStatusLogs(t *testing.T) {
 	db := setupMetricsTestDB(t)
 	defer db.Close()
@@ -342,11 +334,6 @@ func TestFormatPrometheusMetrics(t *testing.T) {
 			t.Errorf("Expected output to contain '%s'", expected)
 		}
 	}
-}
-
-func TestMetricsService_GetServiceMetrics_NoData(t *testing.T) {
-	// NOTE: Skipped for same reason as TestMetricsService_GetServiceMetrics
-	t.Skip("Skipping due to PostgreSQL-specific SQL in GetAggregatedByInterval - tested in integration tests with real PostgreSQL")
 }
 
 // TestMetricsService_GetPrometheusMetrics_FilterNonMonitored tests that services

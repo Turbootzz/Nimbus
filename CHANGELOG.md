@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- Groups created at the same moment could get the same position, which left their order to chance. (#321)
+
 ## [2.1.1] - 2026-12-08
 
 A security release. Update if you use Google, GitHub, Discord or OIDC sign-in and have public registration on (the default). Reported by [@KoseceMehmet](https://github.com/KoseceMehmet).
