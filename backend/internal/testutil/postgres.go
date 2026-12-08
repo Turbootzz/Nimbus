@@ -4,37 +4,38 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
-	"testing"
 	"time"
 
 	"github.com/lib/pq"
 )
 
-// Postgres opens the EMPTY, throwaway database NIMBUS_TEST_POSTGRES_DSN
-// points at, or skips the test when it is not set. A container that was just
-// started takes a few seconds to accept connections, so it waits for them.
-func Postgres(t testing.TB) *sql.DB {
-	t.Helper()
-	dsn := os.Getenv("NIMBUS_TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("NIMBUS_TEST_POSTGRES_DSN is not set")
-	}
-	database, err := OpenPostgres(dsn, 30*time.Second, 5*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { database.Close() })
-	return database
-}
-
 // OpenPostgres opens dsn and pings it until it answers, for about wait. lib/pq
 // has no connect timeout by default, and a context only bounds its dial, not
 // the handshake after it: each attempt gets connect_timeout = attempt.
 func OpenPostgres(dsn string, wait, attempt time.Duration) (*sql.DB, error) {
+	return openDatabase(dsn, "", wait, attempt)
+}
+
+// databaseConfig reads a DSN, a URL or key=value pairs, and puts another
+// database name in it; "" keeps the one it names. Everything else in the DSN
+// stays, TLS settings included.
+func databaseConfig(dsn, name string) (pq.Config, error) {
 	cfg, err := pq.NewConfig(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("invalid PostgreSQL DSN: %w", err)
+		return pq.Config{}, fmt.Errorf("invalid PostgreSQL DSN: %w", err)
+	}
+	if name != "" {
+		cfg.Database = name
+	}
+	return cfg, nil
+}
+
+// openDatabase is OpenPostgres on another database of the same server; ""
+// keeps the one the DSN names.
+func openDatabase(dsn, name string, wait, attempt time.Duration) (*sql.DB, error) {
+	cfg, err := databaseConfig(dsn, name)
+	if err != nil {
+		return nil, err
 	}
 	if cfg.ConnectTimeout == 0 || cfg.ConnectTimeout > attempt {
 		cfg.ConnectTimeout = attempt

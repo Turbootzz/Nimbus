@@ -44,7 +44,7 @@ func setupGroupTestDB(t *testing.T) *sql.DB {
 }
 
 // createGroupDirectly inserts a group without using the repository's Create method
-// This bypasses the RETURNING and FOR UPDATE clause issues in SQLite
+// This bypasses the RETURNING clause issues in SQLite
 func createGroupDirectly(t *testing.T, db *sql.DB, group *models.Group) {
 	query := `
 		INSERT INTO groups (id, user_id, name, color, position, is_default, monitoring_enabled, created_at, updated_at)

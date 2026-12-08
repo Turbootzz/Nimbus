@@ -22,16 +22,10 @@ const boardsMigration = "000041_add_boards"
 // TestBoardsMigrationOnPostgres runs migration 000041 on a real PostgreSQL
 // that already holds users, groups, services and widgets, and then the board
 // queries the SQLite tests can't check (ON CONFLICT targets, foreign keys,
-// uuid columns).
-//
-// It only runs when NIMBUS_TEST_POSTGRES_DSN points at an EMPTY, throwaway
-// database, which it migrates and writes to:
-//
-//	docker run -d --name nimbus-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:18
-//	NIMBUS_TEST_POSTGRES_DSN='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable' \
-//	  go test ./internal/repository/ -run TestBoardsMigrationOnPostgres -v
+// uuid columns). It starts from an empty database and runs the migrations
+// itself, in two parts.
 func TestBoardsMigrationOnPostgres(t *testing.T) {
-	database := testutil.Postgres(t)
+	database := testutil.EmptyDB(t)
 	ctx := context.Background()
 	exec := func(query string, args ...any) {
 		t.Helper()
