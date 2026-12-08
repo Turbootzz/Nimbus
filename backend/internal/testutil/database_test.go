@@ -1,6 +1,8 @@
 package testutil
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -89,15 +91,95 @@ func TestDB_IsEmptiedBeforeTheNextTest(t *testing.T) {
 	})
 }
 
-func TestEmptyDB_HasNoTables(t *testing.T) {
-	database := EmptyDB(t)
-	var tables int
-	if err := database.QueryRow(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public'`).Scan(&tables); err != nil {
-		t.Fatal(err)
+// Tests add a trigger to make a write fail. A run that is killed before the
+// test's cleanup must not leave it for the tests after it.
+func TestDB_DropsWhatTheLastTestAddedToTheSchema(t *testing.T) {
+	const extras = `
+		SELECT (SELECT COUNT(*) FROM pg_trigger WHERE NOT tgisinternal),
+			(SELECT COUNT(*) FROM pg_proc WHERE proname = 'refuse'),
+			(SELECT COUNT(*) FROM pg_tables WHERE schemaname = 'public' AND tablename = 'left_behind')`
+	t.Run("a test that never cleans up", func(t *testing.T) {
+		_, err := DB(t).Exec(`
+			CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+			CREATE TRIGGER refuse_users BEFORE INSERT ON users FOR EACH ROW EXECUTE FUNCTION refuse();
+			CREATE TABLE left_behind (id int)`)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the next test", func(t *testing.T) {
+		database := DB(t)
+		var triggers, functions, tables int
+		if err := database.QueryRow(extras).Scan(&triggers, &functions, &tables); err != nil {
+			t.Fatal(err)
+		}
+		if triggers+functions+tables != 0 {
+			t.Errorf("left from the last test: %d triggers, %d functions, %d tables", triggers, functions, tables)
+		}
+		if _, err := database.Exec(`INSERT INTO users (id, email, name, password) VALUES ($1, 'next@example.com', 'Next', 'hash')`, ID("next")); err != nil {
+			t.Errorf("the next test cannot insert a user: %v", err)
+		}
+		// What the migrations made is still there
+		if _, err := database.Exec(`SELECT gen_random_uuid()`); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// A goroutine that outlives its test keeps a connection that Close does not
+// end. It must not be able to write into the database once the next test has it.
+func TestDB_EndsTheSessionsOfTheLastTest(t *testing.T) {
+	ctx := context.Background()
+	var late *sql.Conn
+	t.Run("a test that leaks a connection", func(t *testing.T) {
+		var err error
+		if late, err = DB(t).Conn(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := late.PingContext(ctx); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the next test", func(t *testing.T) {
+		database := DB(t)
+		_, err := late.ExecContext(ctx, `INSERT INTO users (id, email, name, password) VALUES ($1, 'late@example.com', 'Late', 'hash')`, ID("late"))
+		if err == nil {
+			t.Error("the leaked connection of the last test still writes")
+		}
+		var users int
+		if err := database.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&users); err != nil {
+			t.Fatal(err)
+		}
+		if users != 0 {
+			t.Errorf("the next test sees %d rows of the last one", users)
+		}
+	})
+	late.Close()
+}
+
+func TestEmptyDB_HasNoTablesAlsoWhenUsedAgain(t *testing.T) {
+	tables := func(t *testing.T, database *sql.DB) int {
+		t.Helper()
+		var n int
+		if err := database.QueryRow(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema')`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	if tables != 0 {
-		t.Errorf("an empty database has %d tables", tables)
-	}
+	t.Run("a test that makes tables", func(t *testing.T) {
+		database := EmptyDB(t)
+		if n := tables(t, database); n != 0 {
+			t.Errorf("an empty database has %d tables", n)
+		}
+		if _, err := database.Exec(`CREATE TABLE left_behind (id int); CREATE SCHEMA extra; CREATE TABLE extra.more (id int)`); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the next test", func(t *testing.T) {
+		if n := tables(t, EmptyDB(t)); n != 0 {
+			t.Errorf("the next test finds %d tables of the last one", n)
+		}
+	})
 }
 
 func TestID(t *testing.T) {
