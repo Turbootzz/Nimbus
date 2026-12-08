@@ -6,10 +6,9 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
-	"github.com/nimbus/backend/internal/repository"
-
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -69,23 +68,23 @@ func TestPublicStatusService_Whitelist(t *testing.T) {
 }
 
 func TestStatusPageService_CacheExpiresAfter30Seconds(t *testing.T) {
-	db, err := sql.Open("sqlite3", ":memory:")
+	settingsRepo := repository.NewSettingsRepository(testutil.DB(t))
+	ctx := context.Background()
+	// The groups are read through a closed handle: every rebuild that gets
+	// to the group fails, so an answer proves the cache
+	closed, err := sql.Open("postgres", "")
 	require.NoError(t, err)
-	defer db.Close()
-	_, err = db.Exec(`CREATE TABLE system_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMP, updated_by TEXT)`)
-	require.NoError(t, err)
+	require.NoError(t, closed.Close())
 
 	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
-	service := NewStatusPageService(repository.NewSettingsRepository(db), nil, nil, nil, nil, t.TempDir())
+	service := NewStatusPageService(settingsRepo, repository.NewGroupRepository(closed), nil, nil, nil, t.TempDir())
 	service.now = func() time.Time { return now }
 
-	page, err := service.Public(context.Background())
+	page, err := service.Public(ctx)
 	require.NoError(t, err)
 	require.Nil(t, page, "off by default")
 
-	// Without the table every rebuild fails, so an answer proves the cache
-	_, err = db.Exec(`DROP TABLE system_settings`)
-	require.NoError(t, err)
+	require.NoError(t, settingsRepo.UpdateBatch(ctx, map[string]string{statusPageEnabledKey: "true", statusPageGroupKey: testutil.ID("group")}, nil))
 
 	now = now.Add(statusPageCacheTTL - time.Second)
 	_, err = service.Public(context.Background())
@@ -97,8 +96,7 @@ func TestStatusPageService_CacheExpiresAfter30Seconds(t *testing.T) {
 
 	// A failed build is kept for a moment, so a broken database gets one
 	// attempt per period and not one per visitor
-	_, err = db.Exec(`CREATE TABLE system_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMP, updated_by TEXT)`)
-	require.NoError(t, err)
+	require.NoError(t, settingsRepo.UpdateBatch(ctx, map[string]string{statusPageGroupKey: ""}, nil))
 	now = now.Add(statusPageErrorTTL - time.Second)
 	_, err = service.Public(context.Background())
 	assert.Error(t, err, "the failure is still cached")
@@ -117,11 +115,9 @@ func TestPublicURL(t *testing.T) {
 }
 
 func TestStatusPageService_UseGroupKeepsTheOtherSettings(t *testing.T) {
-	db, err := sql.Open("sqlite3", ":memory:")
-	require.NoError(t, err)
-	defer db.Close()
-	_, err = db.Exec(`CREATE TABLE system_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMP, updated_by TEXT)`)
-	require.NoError(t, err)
+	db := testutil.DB(t)
+	admin := testutil.ID("admin")
+	addUser(t, db, admin, "admin")
 	settingsRepo := repository.NewSettingsRepository(db)
 	require.NoError(t, settingsRepo.UpdateBatch(context.Background(), map[string]string{
 		statusPageEnabledKey: "true", statusPageGroupKey: "old", statusPageTitleKey: "Home lab",
@@ -129,7 +125,7 @@ func TestStatusPageService_UseGroupKeepsTheOtherSettings(t *testing.T) {
 	service := NewStatusPageService(settingsRepo, nil, nil, nil, nil, t.TempDir())
 	service.hasCache = true
 
-	require.NoError(t, service.UseGroup(context.Background(), "user", "new"))
+	require.NoError(t, service.UseGroup(context.Background(), admin, "new"))
 	settings, err := service.Settings(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, models.StatusPageSettings{Enabled: true, GroupID: "new", Title: "Home lab"}, settings)

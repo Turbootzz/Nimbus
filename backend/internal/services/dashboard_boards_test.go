@@ -8,7 +8,6 @@ import (
 	"github.com/nimbus/backend/internal/dashdoc"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
-	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,12 +27,12 @@ func (e *transferEnv) addBoard(t *testing.T, boards *repository.BoardRepository,
 	board := &models.Board{UserID: userID, Name: name, Slug: models.BoardSlug(name), IsShared: shared}
 	require.NoError(t, boards.Create(context.Background(), board, false))
 	group := e.addGroup(t, userID, name+" apps", 5, false)
-	_, err := e.db.Exec(`UPDATE groups SET board_id = ? WHERE id = ?`, board.ID, group)
+	_, err := e.db.Exec(`UPDATE groups SET board_id = $1 WHERE id = $2`, board.ID, group)
 	require.NoError(t, err)
 	e.addService(t, userID, models.Service{Name: name + " service", URL: "https://" + board.Slug + ".example.com", BoardID: board.ID, GroupID: &group})
 	e.addService(t, userID, models.Service{Name: "Plex", URL: "https://plex.example.com", BoardID: board.ID})
 	widget := e.addWidget(t, userID, models.WidgetRequest{Type: "markdown", Title: new(name + " notes"), Config: json.RawMessage(`{"content":"hi"}`)})
-	_, err = e.db.Exec(`UPDATE widgets SET board_id = ? WHERE id = ?`, board.ID, widget.ID)
+	_, err = e.db.Exec(`UPDATE widgets SET board_id = $1 WHERE id = $2`, board.ID, widget.ID)
 	require.NoError(t, err)
 	return board
 }
@@ -41,7 +40,7 @@ func (e *transferEnv) addBoard(t *testing.T, boards *repository.BoardRepository,
 func (e *transferEnv) countOn(t *testing.T, table, boardID string) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE board_id = ?`, boardID).Scan(&n))
+	require.NoError(t, e.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE board_id = $1`, boardID).Scan(&n))
 	return n
 }
 
@@ -140,7 +139,7 @@ func TestImportLeavesBoardsTheDocumentDoesNotListAlone(t *testing.T) {
 	lab := env.addBoard(t, boards, transferAdmin, "Lab", false)
 	// The lab board shows the Sonarr integration
 	sonarr := env.id(t, "integrations", "name", "Sonarr")
-	_, err := env.db.Exec(`UPDATE services SET integration_id = ? WHERE board_id = ? AND name = 'Lab service'`, sonarr, lab.ID)
+	_, err := env.db.Exec(`UPDATE services SET integration_id = $1 WHERE board_id = $2 AND name = 'Lab service'`, sonarr, lab.ID)
 	require.NoError(t, err)
 
 	// A document from before boards existed, and one that lists Family only
@@ -173,7 +172,7 @@ func TestImportLeavesBoardsTheDocumentDoesNotListAlone(t *testing.T) {
 	assert.Equal(t, 0, env.countOn(t, "services", defaultBoard.ID), "the default board is always part of a document")
 	assert.Equal(t, 2, env.countOn(t, "services", lab.ID))
 	var defaults int
-	require.NoError(t, env.db.QueryRow(`SELECT COUNT(*) FROM groups WHERE board_id = ? AND is_default = 1`, family.ID).Scan(&defaults))
+	require.NoError(t, env.db.QueryRow(`SELECT COUNT(*) FROM groups WHERE board_id = $1 AND is_default`, family.ID).Scan(&defaults))
 	assert.Equal(t, 1, defaults, "the emptied board gets its default group back")
 	renamed, err := boards.GetByID(ctx, family.ID)
 	require.NoError(t, err)
@@ -196,7 +195,7 @@ func TestReplaceUsesAnIntegrationAnotherBoardKeeps(t *testing.T) {
 	env.seedDashboard(t)
 	lab := env.addBoard(t, boards, transferAdmin, "Lab", false)
 	sonarr := env.id(t, "integrations", "name", "Sonarr")
-	_, err := env.db.Exec(`UPDATE services SET integration_id = ? WHERE board_id = ? AND name = 'Lab service'`, sonarr, lab.ID)
+	_, err := env.db.Exec(`UPDATE services SET integration_id = $1 WHERE board_id = $2 AND name = 'Lab service'`, sonarr, lab.ID)
 	require.NoError(t, err)
 
 	// A file from before boards with the same Sonarr, at another address
@@ -219,7 +218,7 @@ func TestReplaceUsesAnIntegrationAnotherBoardKeeps(t *testing.T) {
 	assert.Equal(t, 1, count)
 	require.NoError(t, env.db.QueryRow(`SELECT integration_id FROM services WHERE name = 'Series'`).Scan(&linked))
 	assert.Equal(t, sonarr, linked)
-	require.NoError(t, env.db.QueryRow(`SELECT base_url FROM integrations WHERE id = ?`, sonarr).Scan(&baseURL))
+	require.NoError(t, env.db.QueryRow(`SELECT base_url FROM integrations WHERE id = $1`, sonarr).Scan(&baseURL))
 	assert.Equal(t, "http://192.168.1.10:8989", baseURL, "the file doesn't move its credentials elsewhere")
 }
 
@@ -230,7 +229,7 @@ func TestReplaceKeepsAnIntegrationACalendarElsewhereLists(t *testing.T) {
 	lab := env.addBoard(t, boards, transferAdmin, "Lab", false)
 	sonarr := env.id(t, "integrations", "name", "Sonarr")
 	// Only the config of the calendar, now on the lab board, names Sonarr
-	_, err := env.db.Exec(`UPDATE widgets SET board_id = ? WHERE title = 'Upcoming'`, lab.ID)
+	_, err := env.db.Exec(`UPDATE widgets SET board_id = $1 WHERE title = 'Upcoming'`, lab.ID)
 	require.NoError(t, err)
 
 	doc := &dashdoc.Document{
@@ -332,11 +331,11 @@ func TestSyncOnlyWorksOnTheBoardsOfTheDocument(t *testing.T) {
 		Integrations: []dashdoc.Integration{},
 	}
 	familyPlex := ""
-	require.NoError(t, env.db.QueryRow(`SELECT id FROM services WHERE board_id = ? AND name = 'Plex'`, family.ID).Scan(&familyPlex))
+	require.NoError(t, env.db.QueryRow(`SELECT id FROM services WHERE board_id = $1 AND name = 'Plex'`, family.ID).Scan(&familyPlex))
 	summary = env.sync(t, transferAdmin, withFamily, true)
 	assert.Equal(t, dashdoc.Count{Created: 1, Updated: 1, Removed: 1}, summary.Services)
 	var url string
-	require.NoError(t, env.db.QueryRow(`SELECT url FROM services WHERE id = ?`, familyPlex).Scan(&url))
+	require.NoError(t, env.db.QueryRow(`SELECT url FROM services WHERE id = $1`, familyPlex).Scan(&url))
 	assert.Equal(t, "https://plex.example.com/web", url, "the service on the family board kept its row")
 	assert.Equal(t, 1, env.countOn(t, "services", family.ID))
 	assert.Equal(t, 0, env.countOn(t, "widgets", family.ID))
@@ -361,16 +360,11 @@ func TestSyncOnlyWorksOnTheBoardsOfTheDocument(t *testing.T) {
 }
 
 // TestBoardsTransferOnPostgres syncs, exports and imports a dashboard with
-// boards on a real PostgreSQL: the SQL with board lists, the per-board
+// boards into an empty account: the SQL with board lists, the per-board
 // default group index and the foreign keys.
 func TestBoardsTransferOnPostgres(t *testing.T) {
-	database := testutil.DB(t)
-	_, err := database.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'boards-admin@example.com', 'Admin', 'x', 'admin')`, transferFresh)
-	require.NoError(t, err)
-
-	env := newTransferEnvOn(t, database)
-	boards := repository.NewBoardRepository(database)
-	env.svc.Boards = boards
+	env, boards := newBoardTransferEnv(t)
+	database := env.db
 	ctx := context.Background()
 	count := func(query string, args ...any) int {
 		t.Helper()
@@ -447,7 +441,7 @@ func TestReplaceMovesTheStatusPageOnlyOnItsBoard(t *testing.T) {
 	defaultOnly := env.export(t, transferAdmin)
 	lab := env.addBoard(t, boards, transferAdmin, "Lab", false)
 	var labGroup string
-	require.NoError(t, env.db.QueryRow(`SELECT id FROM groups WHERE board_id = ? AND name = 'Lab apps'`, lab.ID).Scan(&labGroup))
+	require.NoError(t, env.db.QueryRow(`SELECT id FROM groups WHERE board_id = $1 AND name = 'Lab apps'`, lab.ID).Scan(&labGroup))
 	page := &fakeStatusPage{StatusPageSettings: models.StatusPageSettings{Enabled: true, GroupID: labGroup}}
 	env.svc.SetStatusPage(page)
 
@@ -464,7 +458,7 @@ func TestReplaceMovesTheStatusPageOnlyOnItsBoard(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, &dashdoc.StatusPageImpact{Group: "Lab apps", Kept: true}, summary.StatusPage)
 	var recreated string
-	require.NoError(t, env.db.QueryRow(`SELECT id FROM groups WHERE board_id = ? AND name = 'Lab apps'`, lab.ID).Scan(&recreated))
+	require.NoError(t, env.db.QueryRow(`SELECT id FROM groups WHERE board_id = $1 AND name = 'Lab apps'`, lab.ID).Scan(&recreated))
 	assert.NotEqual(t, labGroup, recreated)
 	assert.Equal(t, recreated, page.GroupID)
 }

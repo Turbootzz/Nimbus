@@ -18,8 +18,7 @@ func newMetricsOnPostgres(t *testing.T) (*MetricsService, *repository.StatusLogR
 	t.Helper()
 	database := testutil.DB(t)
 	user := testutil.ID("user-1")
-	_, err := database.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'metrics@example.com', 'User', 'hash', 'user')`, user)
-	require.NoError(t, err)
+	addUser(t, database, user, "user")
 
 	services := repository.NewServiceRepository(database)
 	service := &models.Service{UserID: user, Name: "NAS", URL: "http://nas.lan", Status: models.StatusUnknown, IconType: models.IconTypeEmoji, CardSize: "2x1", CreatedAt: time.Now(), UpdatedAt: time.Now()}

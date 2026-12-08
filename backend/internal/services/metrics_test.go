@@ -3,100 +3,41 @@ package services
 import (
 	"context"
 	"database/sql"
-	"github.com/nimbus/backend/internal/testutil"
 	"testing"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/testutil"
+	"github.com/stretchr/testify/require"
 )
 
-// setupMetricsTestDB creates an in-memory SQLite database for testing
-func setupMetricsTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to create test database: %v", err)
-	}
+// setupMetricsTestDB gives a user with two monitored services, one online
+// and one offline, and returns their ids
+func setupMetricsTestDB(t *testing.T) (db *sql.DB, online, offline string) {
+	t.Helper()
+	db = testutil.DB(t)
+	user := testutil.ID("user-1")
+	addUser(t, db, user, "user")
+	services := repository.NewServiceRepository(db)
+	online = addMetricsService(t, services, user, "Test Service 1", models.StatusOnline, true, nil)
+	offline = addMetricsService(t, services, user, "Test Service 2", models.StatusOffline, true, nil)
+	return db, online, offline
+}
 
-	// Create services table
-	_, err = db.Exec(`
-		CREATE TABLE services (
-			id TEXT PRIMARY KEY,
-			integration_id TEXT,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT DEFAULT '🔗',
-			icon_type TEXT DEFAULT 'emoji',
-			icon_image_path TEXT DEFAULT '',
-			description TEXT,
-			status TEXT DEFAULT 'unknown',
-			response_time INTEGER,
-			position INTEGER,
-			card_size TEXT DEFAULT '2x1',
-			group_id TEXT,
-			monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create services table: %v", err)
+// addMetricsService creates a service through the repository, as the API does
+func addMetricsService(t *testing.T, services *repository.ServiceRepository, userID, name, status string, monitored bool, groupID *string) string {
+	t.Helper()
+	service := &models.Service{
+		UserID: userID, Name: name, URL: "http://example.com", Status: status, IconType: models.IconTypeEmoji,
+		CardSize: models.CardSize2x1, GroupID: groupID, MonitoringEnabled: monitored, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
-	testutil.AddBoards(t, db)
-
-	// Create groups table (needed for GetAllForMonitoring join)
-	_, err = db.Exec(`
-		CREATE TABLE groups (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			color TEXT DEFAULT '#0ea5e9',
-			position INTEGER DEFAULT 0,
-			is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create groups table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
-	// Create service_status_logs table
-	_, err = db.Exec(`
-		CREATE TABLE service_status_logs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			service_id TEXT NOT NULL,
-			status TEXT NOT NULL CHECK(status IN ('online', 'offline', 'unknown')),
-			response_time INTEGER,
-			error_message TEXT,
-			checked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY(service_id) REFERENCES services(id) ON DELETE CASCADE
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create service_status_logs table: %v", err)
-	}
-
-	// Insert test services with all required fields
-	_, err = db.Exec(`
-		INSERT INTO services (id, user_id, name, url, description, status, position)
-		VALUES
-			('test-service-1', 'user-1', 'Test Service 1', 'http://example.com', 'Test description', 'online', 0),
-			('test-service-2', 'user-1', 'Test Service 2', 'http://example2.com', 'Test description 2', 'offline', 1)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to insert test services: %v", err)
-	}
-
-	return db
+	require.NoError(t, services.Create(context.Background(), service))
+	return service.ID
 }
 
 func TestMetricsService_GetRecentStatusLogs(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db, service1, _ := setupMetricsTestDB(t)
 	defer db.Close()
 
 	statusLogRepo := repository.NewStatusLogRepository(db)
@@ -109,7 +50,7 @@ func TestMetricsService_GetRecentStatusLogs(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		responseTime := 100 + i*10
 		log := &models.StatusLog{
-			ServiceID:    "test-service-1",
+			ServiceID:    service1,
 			Status:       models.StatusOnline,
 			ResponseTime: &responseTime,
 			CheckedAt:    time.Now().Add(time.Duration(i) * time.Minute),
@@ -120,7 +61,7 @@ func TestMetricsService_GetRecentStatusLogs(t *testing.T) {
 	}
 
 	// Get recent logs
-	logs, err := metricsService.GetRecentStatusLogs(ctx, "test-service-1", 5)
+	logs, err := metricsService.GetRecentStatusLogs(ctx, service1, 5)
 	if err != nil {
 		t.Fatalf("Failed to get recent status logs: %v", err)
 	}
@@ -138,7 +79,7 @@ func TestMetricsService_GetRecentStatusLogs(t *testing.T) {
 }
 
 func TestMetricsService_GetLast24HoursUptime(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db, service1, _ := setupMetricsTestDB(t)
 	defer db.Close()
 
 	statusLogRepo := repository.NewStatusLogRepository(db)
@@ -157,7 +98,7 @@ func TestMetricsService_GetLast24HoursUptime(t *testing.T) {
 
 		responseTime := 100
 		log := &models.StatusLog{
-			ServiceID:    "test-service-1",
+			ServiceID:    service1,
 			Status:       status,
 			ResponseTime: &responseTime,
 			CheckedAt:    now.Add(time.Duration(-i) * time.Hour),
@@ -168,7 +109,7 @@ func TestMetricsService_GetLast24HoursUptime(t *testing.T) {
 	}
 
 	// Get last 24 hours uptime
-	uptime, err := metricsService.GetLast24HoursUptime(ctx, "test-service-1")
+	uptime, err := metricsService.GetLast24HoursUptime(ctx, service1)
 	if err != nil {
 		t.Fatalf("Failed to get last 24 hours uptime: %v", err)
 	}
@@ -180,7 +121,7 @@ func TestMetricsService_GetLast24HoursUptime(t *testing.T) {
 }
 
 func TestMetricsService_CleanupOldLogs(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db, service1, _ := setupMetricsTestDB(t)
 	defer db.Close()
 
 	statusLogRepo := repository.NewStatusLogRepository(db)
@@ -196,7 +137,7 @@ func TestMetricsService_CleanupOldLogs(t *testing.T) {
 		checkedAt := now.Add(time.Duration(-i) * 24 * time.Hour)
 
 		log := &models.StatusLog{
-			ServiceID:    "test-service-1",
+			ServiceID:    service1,
 			Status:       models.StatusOnline,
 			ResponseTime: &responseTime,
 			CheckedAt:    checkedAt,
@@ -217,7 +158,7 @@ func TestMetricsService_CleanupOldLogs(t *testing.T) {
 	}
 
 	// Verify remaining logs
-	count, err := statusLogRepo.CountByServiceID(ctx, "test-service-1")
+	count, err := statusLogRepo.CountByServiceID(ctx, service1)
 	if err != nil {
 		t.Fatalf("Failed to count logs: %v", err)
 	}
@@ -229,7 +170,7 @@ func TestMetricsService_CleanupOldLogs(t *testing.T) {
 }
 
 func TestMetricsService_GetPrometheusMetrics(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db, service1, _ := setupMetricsTestDB(t)
 	defer db.Close()
 
 	statusLogRepo := repository.NewStatusLogRepository(db)
@@ -240,7 +181,7 @@ func TestMetricsService_GetPrometheusMetrics(t *testing.T) {
 
 	// Update service with response time
 	responseTime := 150
-	_, err := db.Exec(`UPDATE services SET response_time = ? WHERE id = ?`, responseTime, "test-service-1")
+	_, err := db.Exec(`UPDATE services SET response_time = $1 WHERE id = $2`, responseTime, service1)
 	if err != nil {
 		t.Fatalf("Failed to update service: %v", err)
 	}
@@ -267,7 +208,7 @@ func TestMetricsService_GetPrometheusMetrics(t *testing.T) {
 	// Verify service metric details
 	foundOnlineService := false
 	for _, metric := range metrics.ServiceMetrics {
-		if metric.ServiceID == "test-service-1" {
+		if metric.ServiceID == service1 {
 			foundOnlineService = true
 			if metric.Status != "online" {
 				t.Errorf("Expected status 'online', got '%s'", metric.Status)
@@ -339,88 +280,17 @@ func TestFormatPrometheusMetrics(t *testing.T) {
 // TestMetricsService_GetPrometheusMetrics_FilterNonMonitored tests that services
 // with monitoring disabled are NOT included in Prometheus metrics output
 func TestMetricsService_GetPrometheusMetrics_FilterNonMonitored(t *testing.T) {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to create test database: %v", err)
-	}
-	defer db.Close()
+	db := testutil.DB(t)
+	user := testutil.ID("user-1")
+	addUser(t, db, user, "user")
+	serviceRepo := repository.NewServiceRepository(db)
 
-	// Create groups table (needed for GetAllForMonitoring join)
-	_, err = db.Exec(`
-		CREATE TABLE groups (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			color TEXT DEFAULT '#0ea5e9',
-			position INTEGER DEFAULT 0,
-			is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create groups table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
-	// Create services table
-	_, err = db.Exec(`
-		CREATE TABLE services (
-			id TEXT PRIMARY KEY,
-			integration_id TEXT,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT DEFAULT '🔗',
-			icon_type TEXT DEFAULT 'emoji',
-			icon_image_path TEXT DEFAULT '',
-			description TEXT,
-			status TEXT DEFAULT 'unknown',
-			response_time INTEGER,
-			position INTEGER,
-			card_size TEXT DEFAULT '2x1',
-			group_id TEXT,
-			monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create services table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
-	// Create service_status_logs table
-	_, err = db.Exec(`
-		CREATE TABLE service_status_logs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			service_id TEXT NOT NULL,
-			status TEXT NOT NULL,
-			response_time INTEGER,
-			error_message TEXT,
-			checked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY(service_id) REFERENCES services(id) ON DELETE CASCADE
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create service_status_logs table: %v", err)
-	}
-
-	// Insert test services - mix of monitored and non-monitored
-	_, err = db.Exec(`
-		INSERT INTO services (id, user_id, name, url, description, status, response_time, monitoring_enabled, position)
-		VALUES
-			('monitored-1', 'user-1', 'Monitored Service', 'http://example.com', 'Test', 'online', 100, 1, 0),
-			('non-monitored', 'user-1', 'External Bookmark', 'http://google.com', 'Bookmark', 'unknown', NULL, 0, 1),
-			('monitored-2', 'user-1', 'Another Monitored', 'http://example2.com', 'Test 2', 'offline', 200, 1, 2)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to insert test services: %v", err)
-	}
+	// A mix of monitored and non-monitored services
+	monitored1 := addMetricsService(t, serviceRepo, user, "Monitored Service", models.StatusOnline, true, nil)
+	nonMonitored := addMetricsService(t, serviceRepo, user, "External Bookmark", models.StatusUnknown, false, nil)
+	monitored2 := addMetricsService(t, serviceRepo, user, "Another Monitored", models.StatusOffline, true, nil)
 
 	statusLogRepo := repository.NewStatusLogRepository(db)
-	serviceRepo := repository.NewServiceRepository(db)
 	metricsService := NewMetricsService(statusLogRepo, serviceRepo)
 
 	ctx := context.Background()
@@ -448,7 +318,7 @@ func TestMetricsService_GetPrometheusMetrics_FilterNonMonitored(t *testing.T) {
 
 	// Verify non-monitored service is NOT in the metrics
 	for _, metric := range metrics.ServiceMetrics {
-		if metric.ServiceID == "non-monitored" {
+		if metric.ServiceID == nonMonitored {
 			t.Error("Non-monitored service should NOT appear in Prometheus metrics")
 		}
 	}
@@ -457,10 +327,10 @@ func TestMetricsService_GetPrometheusMetrics_FilterNonMonitored(t *testing.T) {
 	foundMonitored1 := false
 	foundMonitored2 := false
 	for _, metric := range metrics.ServiceMetrics {
-		if metric.ServiceID == "monitored-1" {
+		if metric.ServiceID == monitored1 {
 			foundMonitored1 = true
 		}
-		if metric.ServiceID == "monitored-2" {
+		if metric.ServiceID == monitored2 {
 			foundMonitored2 = true
 		}
 	}
@@ -477,106 +347,30 @@ func TestMetricsService_GetPrometheusMetrics_FilterNonMonitored(t *testing.T) {
 // in groups with monitoring disabled are NOT included in Prometheus metrics,
 // even if the service itself has monitoring enabled
 func TestMetricsService_GetPrometheusMetrics_FilterByGroupMonitoring(t *testing.T) {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to create test database: %v", err)
-	}
-	defer db.Close()
+	db := testutil.DB(t)
+	user := testutil.ID("user-1")
+	addUser(t, db, user, "user")
+	ctx := context.Background()
 
-	// Create groups table
-	_, err = db.Exec(`
-		CREATE TABLE groups (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			color TEXT DEFAULT '#0ea5e9',
-			position INTEGER DEFAULT 0,
-			is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create groups table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
-	// Create services table
-	_, err = db.Exec(`
-		CREATE TABLE services (
-			id TEXT PRIMARY KEY,
-			integration_id TEXT,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT DEFAULT '🔗',
-			icon_type TEXT DEFAULT 'emoji',
-			icon_image_path TEXT DEFAULT '',
-			description TEXT,
-			status TEXT DEFAULT 'unknown',
-			response_time INTEGER,
-			position INTEGER,
-			card_size TEXT DEFAULT '2x1',
-			group_id TEXT,
-			monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create services table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
-	// Create service_status_logs table
-	_, err = db.Exec(`
-		CREATE TABLE service_status_logs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			service_id TEXT NOT NULL,
-			status TEXT NOT NULL,
-			response_time INTEGER,
-			error_message TEXT,
-			checked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY(service_id) REFERENCES services(id) ON DELETE CASCADE
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create service_status_logs table: %v", err)
-	}
-
-	// Insert groups - one with monitoring enabled, one disabled
+	// Groups - one with monitoring enabled, one disabled
+	groups := repository.NewGroupRepository(db)
 	now := time.Now()
-	_, err = db.Exec(`
-		INSERT INTO groups (id, user_id, name, color, monitoring_enabled, created_at, updated_at)
-		VALUES
-			('group-monitored', 'user-1', 'Monitored Group', '#00ff00', 1, ?, ?),
-			('group-not-monitored', 'user-1', 'Non-Monitored Group', '#ff0000', 0, ?, ?)
-	`, now, now, now, now)
-	if err != nil {
-		t.Fatalf("Failed to insert groups: %v", err)
-	}
+	monitoredGroup := &models.Group{UserID: user, Name: "Monitored Group", Color: "#00ff00", MonitoringEnabled: true, CreatedAt: now, UpdatedAt: now}
+	require.NoError(t, groups.Create(ctx, monitoredGroup))
+	notMonitoredGroup := &models.Group{UserID: user, Name: "Non-Monitored Group", Color: "#ff0000", MonitoringEnabled: false, CreatedAt: now, UpdatedAt: now}
+	require.NoError(t, groups.Create(ctx, notMonitoredGroup))
 
-	// Insert services:
+	// Services:
 	// - service-1: in monitored group, monitoring enabled -> INCLUDED
 	// - service-2: in NON-monitored group, monitoring enabled -> EXCLUDED (group disables it)
 	// - service-3: no group, monitoring enabled -> INCLUDED
-	_, err = db.Exec(`
-		INSERT INTO services (id, user_id, name, url, description, status, response_time, group_id, monitoring_enabled, position)
-		VALUES
-			('service-1', 'user-1', 'In Monitored Group', 'http://example1.com', 'Test 1', 'online', 100, 'group-monitored', 1, 0),
-			('service-2', 'user-1', 'In Non-Monitored Group', 'http://example2.com', 'Test 2', 'online', 150, 'group-not-monitored', 1, 1),
-			('service-3', 'user-1', 'No Group Service', 'http://example3.com', 'Test 3', 'online', 200, NULL, 1, 2)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to insert services: %v", err)
-	}
+	serviceRepo := repository.NewServiceRepository(db)
+	service1 := addMetricsService(t, serviceRepo, user, "In Monitored Group", models.StatusOnline, true, &monitoredGroup.ID)
+	service2 := addMetricsService(t, serviceRepo, user, "In Non-Monitored Group", models.StatusOnline, true, &notMonitoredGroup.ID)
+	service3 := addMetricsService(t, serviceRepo, user, "No Group Service", models.StatusOnline, true, nil)
 
 	statusLogRepo := repository.NewStatusLogRepository(db)
-	serviceRepo := repository.NewServiceRepository(db)
 	metricsService := NewMetricsService(statusLogRepo, serviceRepo)
-
-	ctx := context.Background()
 
 	// Get Prometheus metrics
 	metrics, err := metricsService.GetPrometheusMetrics(ctx)
@@ -602,17 +396,17 @@ func TestMetricsService_GetPrometheusMetrics_FilterByGroupMonitoring(t *testing.
 	}
 
 	// service-1 (in monitored group) should be included
-	if !returnedIDs["service-1"] {
+	if !returnedIDs[service1] {
 		t.Error("Expected service-1 (in monitored group) to be in metrics")
 	}
 
 	// service-2 (in non-monitored group) should be EXCLUDED
-	if returnedIDs["service-2"] {
+	if returnedIDs[service2] {
 		t.Error("Expected service-2 (in non-monitored group) to NOT be in metrics")
 	}
 
 	// service-3 (no group) should be included
-	if !returnedIDs["service-3"] {
+	if !returnedIDs[service3] {
 		t.Error("Expected service-3 (no group) to be in metrics")
 	}
 }
@@ -632,7 +426,7 @@ func contains(s, substr string) bool {
 }
 
 func TestMetricsService_LastCheckAndError(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db, service1, service2 := setupMetricsTestDB(t)
 	defer db.Close()
 
 	statusLogRepo := repository.NewStatusLogRepository(db)
@@ -659,19 +453,19 @@ func TestMetricsService_LastCheckAndError(t *testing.T) {
 	message := func(s string) *string { return &s }
 
 	// Never checked: nothing to report
-	if response := lastCheck("test-service-1"); response.LastCheckedAt != nil || response.LastError != nil || response.LastErrorAt != nil {
+	if response := lastCheck(service1); response.LastCheckedAt != nil || response.LastError != nil || response.LastErrorAt != nil {
 		t.Errorf("unchecked service: got %+v, want no last check and no error", response)
 	}
 
-	addLog("test-service-1", models.StatusOffline, message("too old to matter"), 30*time.Hour)
-	addLog("test-service-1", models.StatusOffline, message("connection refused"), 3*time.Hour)
-	addLog("test-service-1", models.StatusOffline, message("timeout"), 2*time.Hour)
-	addLog("test-service-1", models.StatusOffline, message(""), time.Hour)
-	addLog("test-service-1", models.StatusOnline, nil, time.Minute)
+	addLog(service1, models.StatusOffline, message("too old to matter"), 30*time.Hour)
+	addLog(service1, models.StatusOffline, message("connection refused"), 3*time.Hour)
+	addLog(service1, models.StatusOffline, message("timeout"), 2*time.Hour)
+	addLog(service1, models.StatusOffline, message(""), time.Hour)
+	addLog(service1, models.StatusOnline, nil, time.Minute)
 	// Another service's errors stay out
-	addLog("test-service-2", models.StatusOffline, message("other service"), time.Second)
+	addLog(service2, models.StatusOffline, message("other service"), time.Second)
 
-	response := lastCheck("test-service-1")
+	response := lastCheck(service1)
 	if response.LastCheckedAt == nil || now.Sub(*response.LastCheckedAt).Round(time.Minute) != time.Minute {
 		t.Errorf("LastCheckedAt = %v, want the check of a minute ago", response.LastCheckedAt)
 	}
@@ -683,7 +477,7 @@ func TestMetricsService_LastCheckAndError(t *testing.T) {
 	}
 
 	// An error before the time range is not reported, the last check still is
-	response = &MetricsResponse{ServiceID: "test-service-1", TimeRange: TimeRange{Start: now.Add(-90 * time.Minute), End: now}}
+	response = &MetricsResponse{ServiceID: service1, TimeRange: TimeRange{Start: now.Add(-90 * time.Minute), End: now}}
 	if err := metricsService.addLastCheck(ctx, response); err != nil {
 		t.Fatalf("addLastCheck() error = %v", err)
 	}
@@ -692,7 +486,7 @@ func TestMetricsService_LastCheckAndError(t *testing.T) {
 	}
 
 	// An error after the time range is not reported either, the last check still is
-	response = &MetricsResponse{ServiceID: "test-service-1", TimeRange: TimeRange{Start: dayAgo, End: now.Add(-150 * time.Minute)}}
+	response = &MetricsResponse{ServiceID: service1, TimeRange: TimeRange{Start: dayAgo, End: now.Add(-150 * time.Minute)}}
 	if err := metricsService.addLastCheck(ctx, response); err != nil {
 		t.Fatalf("addLastCheck() error = %v", err)
 	}
