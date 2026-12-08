@@ -7,7 +7,7 @@ Every listing runs the unified image `turboot/nimbus` with PostgreSQL, and follo
 - The database is set with `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME` and `DB_PASSWORD`. Not `DB_URL`: the entrypoint waits for the database and checks it with the separate variables.
 - `/app/backend/uploads` is persistent. `JWT_SECRET` and `ENCRYPTION_KEY` are left empty, so Nimbus generates them into `uploads/.secrets/`. A store-generated secret would not do: `ENCRYPTION_KEY` has to be base64 of 32 bytes.
 - Only the database password comes from the store, and only letters and digits.
-- The image tag is pinned to `2.0.0` where the store asks for a pinned version.
+- The image tag is pinned to `2.1.1` where the store asks for a pinned version.
 
 | Target | Files | Checked with | Installed on the real platform |
 |---|---|---|---|
