@@ -14,6 +14,8 @@ func TestIsPostgreSQL_NilDB(t *testing.T) {
 	}
 }
 
+// SQLite on purpose: this checks that another driver is not taken for
+// PostgreSQL. The PostgreSQL case is in utils_postgres_test.go.
 func TestIsPostgreSQL_SQLite(t *testing.T) {
 	db, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
