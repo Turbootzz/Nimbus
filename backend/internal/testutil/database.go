@@ -46,16 +46,24 @@ func DB(t testing.TB) *sql.DB {
 	if err != nil {
 		unusable(t, "Failed to prepare the test template database", err)
 	}
-	database, err := claim(admin, dsn, template)
+	return handOut(t, admin, dsn, strings.Replace(template, "_template_", "_", 1), template, emptyTables)
+}
+
+// handOut claims a database and gives the test a handle of its own on it:
+// tests close what they are given.
+func handOut(t testing.TB, admin *sql.DB, dsn, prefix, template, reset string) *sql.DB {
+	t.Helper()
+	database, err := claim(admin, dsn, prefix, template, reset)
 	if err != nil {
 		unusable(t, "Failed to get a test database", err)
 	}
-	// A handle of its own: tests close what they are given
 	handle, err := openDatabase(dsn, database.name, 30*time.Second, 5*time.Second)
 	if err != nil {
 		release(database)
 		t.Fatalf("Failed to open the test database: %v", err)
 	}
+	// Many packages test at once on one server: leave it room
+	handle.SetMaxOpenConns(10)
 	t.Cleanup(func() {
 		handle.Close()
 		release(database)
@@ -63,31 +71,13 @@ func DB(t testing.TB) *sql.DB {
 	return handle
 }
 
-// EmptyDB gives the test its own PostgreSQL database without any tables, for
-// a test that runs migrations itself. It is created and dropped, so keep it
-// to the few tests that need it. See DB for where the server is.
+// EmptyDB gives the test a PostgreSQL database without any tables, for a test
+// that runs migrations itself. Kept and used again like the others. See DB
+// for where the server is.
 func EmptyDB(t testing.TB) *sql.DB {
 	t.Helper()
 	admin, dsn := testServer(t)
-	name := "nimbus_test_empty_" + uuid.NewString()[:13]
-	if _, err := admin.Exec(`CREATE DATABASE ` + pq.QuoteIdentifier(name) + ` TEMPLATE template0`); err != nil {
-		unusable(t, "Failed to create the test database", err)
-	}
-	drop := func() {
-		if _, err := admin.Exec(`DROP DATABASE IF EXISTS ` + pq.QuoteIdentifier(name) + ` WITH (FORCE)`); err != nil {
-			t.Logf("Could not drop test database %s: %v", name, err)
-		}
-	}
-	database, err := openDatabase(dsn, name, 30*time.Second, 5*time.Second)
-	if err != nil {
-		drop()
-		t.Fatalf("Failed to open the test database: %v", err)
-	}
-	t.Cleanup(func() {
-		database.Close()
-		drop()
-	})
-	return database
+	return handOut(t, admin, dsn, "nimbus_test_empty", "template0", dropTables)
 }
 
 // unusable ends a test that could not get its database. A role that may not
@@ -116,12 +106,12 @@ var server struct {
 	admin    *sql.DB
 	err      error // why there is no admin; decided once
 	template string
-	free     []*claimed
+	free     map[string][]*claimed // by name prefix
 }
 
 // claimed is a test database this process holds
 type claimed struct {
-	name string
+	name, prefix string
 	// hold is one session in the database with an advisory lock: the claim.
 	// It ends with the process, so nothing has to be given back.
 	hold *sql.Conn
@@ -219,7 +209,9 @@ func testServer(t testing.TB) (*sql.DB, string) {
 			wait = 30 * time.Second
 		}
 		// The pool lives as long as the test binary
-		server.admin, server.err = OpenPostgres(dsn, wait, wait)
+		if server.admin, server.err = OpenPostgres(dsn, wait, wait); server.err == nil {
+			server.admin.SetMaxOpenConns(2)
+		}
 	}
 	if server.err != nil {
 		missing(fmt.Sprintf("the PostgreSQL for the tests does not answer: %v", server.err))
@@ -317,20 +309,21 @@ func whileInUse(run func() error) error {
 // claim it. Advisory locks count per database.
 const claimLock = 1
 
-// claim returns an emptied test database that nobody else is using: one this
-// process already holds, or the first of nimbus_test_<migrations>_0, _1, ...
-// that is free, created from the template when it does not exist yet.
-func claim(admin *sql.DB, dsn, template string) (*claimed, error) {
+// claim returns a test database that nobody else is using, put back the way
+// reset leaves it: one this process already holds, or the first of
+// <prefix>_0, _1, ... that is free, created from the template when it does not
+// exist yet.
+func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error) {
 	ctx := context.Background()
 	server.Lock()
 	var database *claimed
-	if last := len(server.free) - 1; last >= 0 {
-		database, server.free = server.free[last], server.free[:last]
+	if free := server.free[prefix]; len(free) > 0 {
+		database, server.free[prefix] = free[len(free)-1], free[:len(free)-1]
 	}
 	server.Unlock()
 
 	for n := 0; database == nil; n++ {
-		name := strings.Replace(template, "_template_", "_", 1) + "_" + strconv.Itoa(n)
+		name := prefix + "_" + strconv.Itoa(n)
 		create := `CREATE DATABASE ` + pq.QuoteIdentifier(name) + ` TEMPLATE ` + pq.QuoteIdentifier(template)
 		err := whileInUse(func() error { _, err := admin.Exec(create); return err })
 		var pqErr *pq.Error
@@ -363,11 +356,11 @@ func claim(admin *sql.DB, dsn, template string) (*claimed, error) {
 			continue
 		}
 		// One that was there may hold what an earlier run left behind
-		database = &claimed{name: name, hold: hold, used: !fresh}
+		database = &claimed{name: name, prefix: prefix, hold: hold, used: !fresh}
 	}
 
 	if database.used {
-		if _, err := database.hold.ExecContext(ctx, emptyTables); err != nil {
+		if _, err := database.hold.ExecContext(ctx, reset); err != nil {
 			// Still claimed, and still not empty: the next test tries again
 			release(database)
 			return nil, fmt.Errorf("empty %s: %w", database.name, err)
@@ -381,7 +374,10 @@ func claim(admin *sql.DB, dsn, template string) (*claimed, error) {
 func release(database *claimed) {
 	server.Lock()
 	defer server.Unlock()
-	server.free = append(server.free, database)
+	if server.free == nil {
+		server.free = map[string][]*claimed{}
+	}
+	server.free[database.prefix] = append(server.free[database.prefix], database)
 }
 
 // seedSchema keeps a copy of the rows the migrations insert (settings), so a
@@ -402,11 +398,29 @@ BEGIN
 	END LOOP;
 END $$`
 
+// endSessions ends the sessions the last test left in the database: closing
+// a *sql.DB does not close a connection that a goroutine still holds, and what
+// that goroutine writes next would land in this test.
+const endSessions = `
+	PERFORM pg_terminate_backend(pid) FROM pg_stat_activity
+	WHERE datname = current_database() AND pid <> pg_backend_pid();`
+
+// dropTables leaves a database without anything in it
+const dropTables = `
+DO $$
+DECLARE s text;
+BEGIN` + endSessions + `
+	FOR s IN SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' LOOP
+		EXECUTE format('DROP SCHEMA %I CASCADE', s);
+	END LOOP;
+	CREATE SCHEMA public;
+END $$`
+
 // emptyTables removes every row and puts the saved ones back
 const emptyTables = `
 DO $$
 DECLARE tables text; t text;
-BEGIN
+BEGIN` + endSessions + `
 	SELECT string_agg(format('public.%I', tablename), ', ') INTO tables
 	FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations';
 	EXECUTE 'TRUNCATE ' || tables || ' RESTART IDENTITY CASCADE';

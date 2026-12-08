@@ -1,6 +1,8 @@
 package testutil
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -89,15 +91,60 @@ func TestDB_IsEmptiedBeforeTheNextTest(t *testing.T) {
 	})
 }
 
-func TestEmptyDB_HasNoTables(t *testing.T) {
-	database := EmptyDB(t)
-	var tables int
-	if err := database.QueryRow(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public'`).Scan(&tables); err != nil {
-		t.Fatal(err)
+// A goroutine that outlives its test keeps a connection that Close does not
+// end. It must not be able to write into the database once the next test has it.
+func TestDB_EndsTheSessionsOfTheLastTest(t *testing.T) {
+	ctx := context.Background()
+	var late *sql.Conn
+	t.Run("a test that leaks a connection", func(t *testing.T) {
+		var err error
+		if late, err = DB(t).Conn(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := late.PingContext(ctx); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the next test", func(t *testing.T) {
+		database := DB(t)
+		_, err := late.ExecContext(ctx, `INSERT INTO users (id, email, name, password) VALUES ($1, 'late@example.com', 'Late', 'hash')`, ID("late"))
+		if err == nil {
+			t.Error("the leaked connection of the last test still writes")
+		}
+		var users int
+		if err := database.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&users); err != nil {
+			t.Fatal(err)
+		}
+		if users != 0 {
+			t.Errorf("the next test sees %d rows of the last one", users)
+		}
+	})
+	late.Close()
+}
+
+func TestEmptyDB_HasNoTablesAlsoWhenUsedAgain(t *testing.T) {
+	tables := func(t *testing.T, database *sql.DB) int {
+		t.Helper()
+		var n int
+		if err := database.QueryRow(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema')`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	if tables != 0 {
-		t.Errorf("an empty database has %d tables", tables)
-	}
+	t.Run("a test that makes tables", func(t *testing.T) {
+		database := EmptyDB(t)
+		if n := tables(t, database); n != 0 {
+			t.Errorf("an empty database has %d tables", n)
+		}
+		if _, err := database.Exec(`CREATE TABLE left_behind (id int); CREATE SCHEMA extra; CREATE TABLE extra.more (id int)`); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the next test", func(t *testing.T) {
+		if n := tables(t, EmptyDB(t)); n != 0 {
+			t.Errorf("the next test finds %d tables of the last one", n)
+		}
+	})
 }
 
 func TestID(t *testing.T) {
