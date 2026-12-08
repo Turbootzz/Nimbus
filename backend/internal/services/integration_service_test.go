@@ -411,6 +411,50 @@ func TestIntegrationService_UpdateKeepsCredentialsWhenOmitted(t *testing.T) {
 	assert.Equal(t, blobBefore, repo.blobs[created.ID], "credentials untouched")
 }
 
+// Stored credentials stay with the app they were entered for: an update that
+// sends the integration to another host or port has to bring them along.
+func TestIntegrationService_UpdateToAnotherServiceNeedsCredentials(t *testing.T) {
+	svc, repo := newTestIntegrationService(t)
+	ctx := context.Background()
+	created, err := svc.Create(ctx, "user-1", false, apiKeyRequest("http://nas.lan"))
+	require.NoError(t, err)
+	blobBefore := repo.blobs[created.ID]
+
+	for _, elsewhere := range []string{"http://collector.example", "http://nas.lan:8080", "https://nas.lan:8443"} {
+		_, err = svc.Update(ctx, created.ID, "user-1", false, &models.IntegrationRequest{BaseURL: elsewhere})
+		assert.ErrorContains(t, err, "enter the credentials again", elsewhere)
+	}
+	stored, err := svc.Get(ctx, created.ID, "user-1")
+	require.NoError(t, err)
+	assert.Equal(t, "http://nas.lan", stored.BaseURL)
+	assert.Equal(t, blobBefore, repo.blobs[created.ID], "credentials untouched")
+
+	// The same app at another path, or its https upgrade, keeps them
+	for _, same := range []string{"http://nas.lan/sonarr", "https://nas.lan"} {
+		updated, err := svc.Update(ctx, created.ID, "user-1", false, &models.IntegrationRequest{BaseURL: same})
+		require.NoError(t, err, same)
+		assert.Equal(t, same, updated.BaseURL)
+		assert.Equal(t, blobBefore, repo.blobs[created.ID])
+	}
+
+	// With the credentials entered again, anywhere
+	moved, err := svc.Update(ctx, created.ID, "user-1", false, &models.IntegrationRequest{
+		BaseURL:     "http://other.lan",
+		Credentials: &models.IntegrationCredentials{APIKey: "key-of-the-other-app"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "http://other.lan", moved.BaseURL)
+	assert.Equal(t, "key-of-the-other-app", decryptStored(t, svc, repo, created.ID).APIKey)
+
+	// Nothing to protect without authentication
+	open, err := svc.Create(ctx, "user-1", false, &models.IntegrationRequest{
+		Kind: "svc-fake", Name: "Open", BaseURL: "http://10.0.0.5", AuthType: models.IntegrationAuthNone,
+	})
+	require.NoError(t, err)
+	_, err = svc.Update(ctx, open.ID, "user-1", false, &models.IntegrationRequest{BaseURL: "http://10.0.0.6"})
+	require.NoError(t, err)
+}
+
 func TestIntegrationService_UpdateReplacesAndClearsCredentials(t *testing.T) {
 	svc, repo := newTestIntegrationService(t)
 	ctx := context.Background()
@@ -442,7 +486,10 @@ func TestIntegrationService_UpdateClearsStaleTestResult(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, renamed.LastTestOK, "a rename keeps the test result")
 
-	moved, err := svc.Update(ctx, created.ID, "user-1", false, &models.IntegrationRequest{BaseURL: "http://10.0.0.99"})
+	moved, err := svc.Update(ctx, created.ID, "user-1", false, &models.IntegrationRequest{
+		BaseURL:     "http://10.0.0.99",
+		Credentials: apiKeyRequest("").Credentials, // another host: entered again
+	})
 	require.NoError(t, err)
 	assert.Nil(t, moved.LastTestOK, "a new URL invalidates the test result")
 	assert.Nil(t, moved.LastTestAt)
@@ -786,7 +833,7 @@ func TestIntegrationService_SessionIsClosed(t *testing.T) {
 	require.NoError(t, err)
 
 	// Moving it logs out at the old address
-	_, err = svc.Update(ctx, busy.ID, "user-1", false, &models.IntegrationRequest{BaseURL: "http://new.lan"})
+	_, err = svc.Update(ctx, busy.ID, "user-1", false, &models.IntegrationRequest{BaseURL: "http://new.lan", Credentials: req.Credentials})
 	require.NoError(t, err)
 	assert.Equal(t, "s-1 at http://app.lan", closed())
 

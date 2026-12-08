@@ -9,6 +9,8 @@ export interface User {
   provider: 'local' | 'google' | 'github' | 'discord' | 'oidc'
   avatar_url?: string
   email_verified: boolean
+  // The account signs in with a password, also next to a provider
+  has_password?: boolean
   last_activity_at?: string
   created_at: string
   updated_at?: string

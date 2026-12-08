@@ -182,7 +182,7 @@ func TestSameService(t *testing.T) {
 		require.NoError(t, err)
 		next, err := url.Parse(c.next)
 		require.NoError(t, err)
-		assert.Equal(t, c.want, sameService(first, next), "%s to %s", c.first, c.next)
+		assert.Equal(t, c.want, SameService(first, next), "%s to %s", c.first, c.next)
 	}
 }
 

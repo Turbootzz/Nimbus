@@ -1028,6 +1028,14 @@
       "updateIn": "Update your picture in your {provider} account",
       "signInMethod": "Sign-in Method",
       "emailPassword": "Email & Password",
+      "connect": "Connect {provider}",
+      "connectHint": "An account has one provider: connecting another replaces the current one. A password keeps working.",
+      "connected": "{provider} is connected. You can sign in with it from now on.",
+      "connectErrors": {
+        "in_use": "That provider account is already connected to another Nimbus account.",
+        "session": "Your session changed along the way. Try again.",
+        "failed": "Connecting failed. Try again."
+      },
       "name": "Name",
       "email": "Email",
       "role": "Role",

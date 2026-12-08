@@ -215,6 +215,17 @@ DISCORD_CLIENT_SECRET=your-client-secret
 DISCORD_REDIRECT_URL=http://localhost:3000/api/v1/auth/oauth/discord/callback
 ```
 
+### Existing accounts
+
+Signing in with a provider opens the account that provider made, or makes a new one. It does not open an existing account with the same email address, unless a provider made that account with a verified address. Nimbus does not check who owns the address of an account made with a password, so it cannot tell that the account is yours.
+
+- **The account has a password.** Sign in with the password, go to **Settings → Profile** and click **Connect** for the provider. An account has one provider; connecting another replaces the current one. The password keeps working and can still be changed, and the account keeps its own profile picture.
+- **The account has no password.** A provider made it without a verified address (some OIDC providers do not send `email_verified`). Only an admin can connect it: check that it belongs to the same person, then mark the address as verified with `UPDATE users SET email_verified = TRUE WHERE email = '...';`. The next sign-in with a provider that verifies the address opens it.
+
+If "an account with this email already exists" and you never made one, someone else registered your address. Ask an admin to delete that account and sign in again. Taking it over with "Forgot password" is not enough: that person's session stays valid for up to 30 days, and so do the API tokens and webhooks they made.
+
+Start the sign-in, and the connecting, on the address the redirect URL uses. The flow is tied to the browser with a cookie on that host; started on another address (the server's IP, say) it ends with "Sign-in could not be verified".
+
 ### OAuth State Secret (Optional)
 
 For additional CSRF protection:

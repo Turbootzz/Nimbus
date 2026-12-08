@@ -91,11 +91,11 @@ var redirectSafeHeaders = map[string]bool{
 	"User-Agent":      true,
 }
 
-// sameService reports whether a redirect stays with the app the first
+// SameService reports whether a redirect stays with the app the first
 // request went to: the same scheme, host and port, like curl and browsers
 // (another port can be another app), or the standard upgrade from http on
 // port 80 to https on port 443 of the same host.
-func sameService(first, next *url.URL) bool {
+func SameService(first, next *url.URL) bool {
 	if !strings.EqualFold(next.Hostname(), first.Hostname()) {
 		return false
 	}
@@ -117,12 +117,12 @@ func effectivePort(u *url.URL) string {
 }
 
 // dropCredentialsOnRedirect keeps a redirect from carrying the first
-// request's credentials to another app (see sameService). Go only strips
+// request's credentials to another app (see SameService). Go only strips
 // Authorization and Cookie itself, only for another domain, and re-adds the
 // first request's other headers on every hop, hence the compare with the
 // first request.
 func dropCredentialsOnRedirect(req, first *http.Request) error {
-	if sameService(first.URL, req.URL) {
+	if SameService(first.URL, req.URL) {
 		return nil
 	}
 	// A 307 or 308 would send the body (a login form) along, also on a GET:

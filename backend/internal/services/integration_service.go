@@ -203,6 +203,13 @@ func (s *IntegrationService) Update(ctx context.Context, id, userID string, isAd
 		return nil, err
 	}
 
+	// Stored credentials only go to the app they were entered for: whoever
+	// sends the integration elsewhere enters them again. Otherwise a moment in
+	// someone's session is enough to collect their keys on another host.
+	if in.creds == nil && in.integration.AuthType != models.IntegrationAuthNone && movedToAnotherService(current.BaseURL, in.integration.BaseURL) {
+		return nil, invalid("The URL points to another host or port: enter the credentials again")
+	}
+
 	var blob []byte
 	if in.creds == nil {
 		blob, err = s.repo.GetCredentials(ctx, id, userID)
@@ -481,6 +488,21 @@ func connectionChanged(before, after *models.Integration) bool {
 		before.AuthType != after.AuthType ||
 		before.VerifyTLS != after.VerifyTLS ||
 		!sameJSON(before.Options, after.Options)
+}
+
+// movedToAnotherService reports whether the new base URL is another app than
+// the old one, by the rule redirects follow (utils.SameService). A URL that
+// does not parse counts as moved.
+func movedToAnotherService(before, after string) bool {
+	if before == after {
+		return false
+	}
+	from, err := url.Parse(before)
+	if err != nil {
+		return true
+	}
+	to, err := url.Parse(after)
+	return err != nil || !utils.SameService(from, to)
 }
 
 // sameJSON compares decoded values: the database returns JSON with its

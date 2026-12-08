@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -190,15 +191,17 @@ func discoverOIDCEndpoints(issuerURL string) (oauth2.Endpoint, string, error) {
 	}, doc.UserinfoEndpoint, nil
 }
 
-// GetAuthURL generates the OAuth authorization URL with state token
-func (s *OAuthService) GetAuthURL(provider models.OAuthProvider, redirectTo string, rememberMe bool) (string, error) {
+// GetAuthURL generates the OAuth authorization URL with state token. nonce is
+// the value the caller also stored in the browser's cookie. linkUserID is set
+// when a signed-in user connects the provider to their account.
+func (s *OAuthService) GetAuthURL(provider models.OAuthProvider, redirectTo string, rememberMe bool, nonce, linkUserID string) (string, error) {
 	config, ok := s.config(provider)
 	if !ok {
 		return "", fmt.Errorf("%w: %s", ErrInvalidProvider, provider)
 	}
 
 	// Generate state token for CSRF protection (includes rememberMe preference)
-	stateToken, err := s.generateStateToken(provider, redirectTo, rememberMe)
+	stateToken, err := s.generateStateToken(provider, redirectTo, rememberMe, nonce, linkUserID)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate state token: %w", err)
 	}
@@ -208,10 +211,11 @@ func (s *OAuthService) GetAuthURL(provider models.OAuthProvider, redirectTo stri
 	return authURL, nil
 }
 
-// ExchangeCode exchanges the authorization code for user information
-func (s *OAuthService) ExchangeCode(ctx context.Context, provider models.OAuthProvider, code string, state string) (*models.OAuthUserInfo, error) {
+// ExchangeCode exchanges the authorization code for user information. nonce is
+// the value from the browser's cookie.
+func (s *OAuthService) ExchangeCode(ctx context.Context, provider models.OAuthProvider, code, state, nonce string) (*models.OAuthUserInfo, error) {
 	// Validate state token
-	if err := s.validateStateToken(state, provider); err != nil {
+	if err := s.validateStateToken(state, provider, nonce); err != nil {
 		return nil, err
 	}
 
@@ -237,61 +241,78 @@ func (s *OAuthService) ExchangeCode(ctx context.Context, provider models.OAuthPr
 }
 
 // generateStateToken creates a JWT state token for CSRF protection
-func (s *OAuthService) generateStateToken(provider models.OAuthProvider, redirectTo string, rememberMe bool) (string, error) {
+func (s *OAuthService) generateStateToken(provider models.OAuthProvider, redirectTo string, rememberMe bool, nonce, linkUserID string) (string, error) {
 	claims := jwt.MapClaims{
 		"provider":    string(provider),
 		"redirect_to": redirectTo,
 		"remember_me": rememberMe,
+		"nonce":       nonce,
 		"created_at":  time.Now().Unix(),
 		"exp":         time.Now().Add(5 * time.Minute).Unix(), // 5 minute expiry
+	}
+	// Not "user_id": with JWT_SECRET as the state secret, that would make the
+	// state a valid session token.
+	if linkUserID != "" {
+		claims["link_user_id"] = linkUserID
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString([]byte(s.stateSecret))
 }
 
-// GetRememberMeFromState extracts the remember_me preference from the state token
-func (s *OAuthService) GetRememberMeFromState(stateToken string) bool {
+// stateClaims returns the claims of a state token signed by this server.
+func (s *OAuthService) stateClaims(stateToken string, options ...jwt.ParserOption) (jwt.MapClaims, error) {
 	token, err := jwt.Parse(stateToken, func(token *jwt.Token) (interface{}, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
 		}
 		return []byte(s.stateSecret), nil
-	})
-
+	}, options...)
 	if err != nil {
-		return false
+		return nil, err
 	}
 
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok || !token.Valid {
+		return nil, errors.New("invalid state claims")
+	}
+	return claims, nil
+}
+
+// GetRememberMeFromState extracts the remember_me preference from the state token
+func (s *OAuthService) GetRememberMeFromState(stateToken string) bool {
+	claims, err := s.stateClaims(stateToken)
+	if err != nil {
 		return false
 	}
-
-	rememberMe, ok := claims["remember_me"].(bool)
-	if !ok {
-		return false
-	}
-
+	rememberMe, _ := claims["remember_me"].(bool)
 	return rememberMe
 }
 
-// validateStateToken validates the state token and extracts provider
-func (s *OAuthService) validateStateToken(stateToken string, expectedProvider models.OAuthProvider) error {
-	token, err := jwt.Parse(stateToken, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-		}
-		return []byte(s.stateSecret), nil
-	})
-
+// GetLinkUserFromState returns the user who started the flow to connect the
+// provider to their account, or "" for a sign-in. Also for an expired state,
+// so the callback knows where to send the user; ExchangeCode is what checks
+// that the flow is still good.
+func (s *OAuthService) GetLinkUserFromState(stateToken string) string {
+	claims, err := s.stateClaims(stateToken, jwt.WithoutClaimsValidation())
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidState, err)
+		return ""
 	}
+	userID, _ := claims["link_user_id"].(string)
+	return userID
+}
 
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok || !token.Valid {
-		return ErrInvalidState
+// validateStateToken checks the signature, provider and expiry of the state,
+// and that it comes back in the browser that started the flow: browserNonce is
+// the cookie set at the start. Without that check a callback link made in one
+// browser would sign whoever opens it in to the link maker's account.
+func (s *OAuthService) validateStateToken(stateToken string, expectedProvider models.OAuthProvider, browserNonce string) error {
+	claims, err := s.stateClaims(stateToken)
+	if err != nil {
+		if errors.Is(err, jwt.ErrTokenExpired) {
+			return ErrExpiredState
+		}
+		return fmt.Errorf("%w: %v", ErrInvalidState, err)
 	}
 
 	// Check provider matches
@@ -300,10 +321,9 @@ func (s *OAuthService) validateStateToken(stateToken string, expectedProvider mo
 		return ErrInvalidState
 	}
 
-	// Check expiration
-	exp, ok := claims["exp"].(float64)
-	if !ok || time.Unix(int64(exp), 0).Before(time.Now()) {
-		return ErrExpiredState
+	nonce, _ := claims["nonce"].(string)
+	if browserNonce == "" || subtle.ConstantTimeCompare([]byte(nonce), []byte(browserNonce)) != 1 {
+		return ErrInvalidState
 	}
 
 	return nil

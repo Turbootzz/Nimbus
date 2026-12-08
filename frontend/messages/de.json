@@ -1028,6 +1028,14 @@
       "updateIn": "Ändere dein Bild in deinem {provider}-Konto",
       "signInMethod": "Anmeldemethode",
       "emailPassword": "E-Mail und Passwort",
+      "connect": "{provider} verbinden",
+      "connectHint": "Ein Konto hat einen Anbieter: Ein weiterer ersetzt den aktuellen. Ein Passwort funktioniert weiterhin.",
+      "connected": "{provider} ist verbunden. Du kannst dich ab jetzt damit anmelden.",
+      "connectErrors": {
+        "in_use": "Dieses Anbieterkonto ist bereits mit einem anderen Nimbus-Konto verbunden.",
+        "session": "Deine Sitzung hat sich unterwegs geändert. Versuche es erneut.",
+        "failed": "Das Verbinden ist fehlgeschlagen. Versuche es erneut."
+      },
       "name": "Name",
       "email": "E-Mail",
       "role": "Rolle",
