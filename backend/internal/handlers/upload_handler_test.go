@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"bytes"
-	"database/sql"
 	"io"
 	"mime/multipart"
 	"net/http/httptest"
@@ -13,46 +12,13 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
-
-	_ "github.com/mattn/go-sqlite3"
 )
-
-// setupUploadTestDB creates an in-memory SQLite database for upload testing
-func setupUploadTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY,
-			email TEXT UNIQUE NOT NULL,
-			name TEXT NOT NULL,
-			password TEXT,
-			role TEXT NOT NULL DEFAULT 'user',
-			provider TEXT NOT NULL DEFAULT 'local',
-			provider_id TEXT,
-			avatar_url TEXT,
-			email_verified INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL,
-			last_activity_at TIMESTAMP,
-			UNIQUE(provider, provider_id)
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test table: %v", err)
-	}
-
-	return db
-}
 
 func TestUploadServiceIcon_Success(t *testing.T) {
 	// Setup
-	db := setupUploadTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -108,7 +74,7 @@ func TestUploadServiceIcon_Success(t *testing.T) {
 
 func TestUploadServiceIcon_NoFile(t *testing.T) {
 	// Setup
-	db := setupUploadTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -130,7 +96,7 @@ func TestUploadServiceIcon_NoFile(t *testing.T) {
 
 func TestUploadServiceIcon_FileTooLarge(t *testing.T) {
 	// Setup
-	db := setupUploadTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -167,7 +133,7 @@ func TestUploadServiceIcon_FileTooLarge(t *testing.T) {
 
 func TestUploadServiceIcon_InvalidFileType(t *testing.T) {
 	// Setup
-	db := setupUploadTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -327,7 +293,7 @@ func TestServeServiceIcon_DirectoryTraversal(t *testing.T) {
 // connected a provider. Without a file such an account gets as far as "No file
 // uploaded"; an account a provider made is refused before that.
 func TestUploadAvatar_ForAccountsWithAPassword(t *testing.T) {
-	db := setupUploadTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	previous := AvatarUploadDir
 	AvatarUploadDir = t.TempDir()
@@ -343,8 +309,8 @@ func TestUploadAvatar_ForAccountsWithAPassword(t *testing.T) {
 		{"provider-only", "github", nil},
 	} {
 		_, err := db.Exec(
-			`INSERT INTO users (id, email, name, password, provider, provider_id, created_at, updated_at) VALUES (?, ?, 'Test', ?, ?, ?, ?, ?)`,
-			user.id, user.id+"@example.com", user.password, user.provider, user.id, now, now,
+			`INSERT INTO users (id, email, name, password, provider, provider_id, created_at, updated_at) VALUES ($1, $2, 'Test', $3, $4, $5, $6, $7)`,
+			testutil.ID(user.id), user.id+"@example.com", user.password, user.provider, user.id, now, now,
 		)
 		assert.NoError(t, err)
 	}
@@ -361,7 +327,7 @@ func TestUploadAvatar_ForAccountsWithAPassword(t *testing.T) {
 		"password-and-provider": fiber.StatusBadRequest,
 		"provider-only":         fiber.StatusForbidden,
 	} {
-		resp, err := app.Test(httptest.NewRequest("PUT", "/avatar/"+user, nil))
+		resp, err := app.Test(httptest.NewRequest("PUT", "/avatar/"+testutil.ID(user), nil))
 		assert.NoError(t, err)
 		assert.Equal(t, want, resp.StatusCode, user)
 	}
