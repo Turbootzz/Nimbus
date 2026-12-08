@@ -796,12 +796,12 @@ func TestFailedImportLeavesEverythingAsItWas(t *testing.T) {
 	env.seedDashboard(t)
 	before := toJSON(t, env.export(t, transferAdmin))
 	files := len(env.images.files)
-	// The last insert of the transaction fails. The database is used again
-	// by later tests, so the trigger goes when the test does.
+	// The last insert of the transaction fails
 	_, err := env.db.Exec(`
-		CREATE OR REPLACE FUNCTION fail_widget() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$;
-		CREATE OR REPLACE TRIGGER fail_widget BEFORE INSERT ON widgets FOR EACH ROW WHEN (NEW.title = 'boom') EXECUTE FUNCTION fail_widget();`)
+		CREATE FUNCTION fail_widget() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$;
+		CREATE TRIGGER fail_widget BEFORE INSERT ON widgets FOR EACH ROW WHEN (NEW.title = 'boom') EXECUTE FUNCTION fail_widget();`)
 	require.NoError(t, err)
+	// Tidiness only: the next test's reset drops what a test added anyway
 	t.Cleanup(func() {
 		if _, err := env.db.Exec(`DROP FUNCTION fail_widget() CASCADE`); err != nil {
 			t.Errorf("Failed to drop the trigger: %v", err)
