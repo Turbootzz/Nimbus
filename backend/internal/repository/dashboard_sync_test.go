@@ -123,8 +123,9 @@ func TestDashboardSyncIsAllOrNothingAndOnlyTouchesTheUser(t *testing.T) {
 	newGroup := func() *models.Group {
 		return &models.Group{ID: testutil.ID("new-group"), Name: "New", Color: "#0ea5e9", MonitoringEnabled: true, TileStyle: models.TileStyleCards, CreatedAt: now, UpdatedAt: now}
 	}
+	// Each change is valid for the schema, so it can only fail on the row:
+	// gone, or not the user's. The create before it must be rolled back with it.
 	cases := map[string]func(*DashboardChanges){
-		// The create before it must be rolled back with it
 		"an update of a row that is gone": func(c *DashboardChanges) {
 			c.Update.Services = []*models.Service{{ID: testutil.ID("gone"), Name: "X", URL: "http://x.lan", IconType: models.IconTypeEmoji, CardSize: models.CardSize2x1, UpdatedAt: now}}
 		},
@@ -133,10 +134,10 @@ func TestDashboardSyncIsAllOrNothingAndOnlyTouchesTheUser(t *testing.T) {
 			c.Update.Groups = []*models.Group{{ID: testutil.ID("other-tools"), Name: "Stolen", Color: "#000000", TileStyle: models.TileStyleCards, UpdatedAt: now}}
 		},
 		"an update of another user's integration": func(c *DashboardChanges) {
-			c.Update.Integrations = []*models.Integration{{ID: testutil.ID("other-integration"), Name: "Stolen", BaseURL: "http://evil.lan", AuthType: models.IntegrationAuthNone}}
+			c.Update.Integrations = []*models.Integration{{ID: testutil.ID("other-integration"), Name: "Stolen", BaseURL: "http://evil.lan", AuthType: models.IntegrationAuthNone, RefreshSeconds: 60}}
 		},
 		"an update of another user's widget": func(c *DashboardChanges) {
-			c.Update.Widgets = []*models.Widget{{ID: testutil.ID("other-widget"), Title: "Stolen", Config: json.RawMessage(`{}`), CardSize: models.CardSize2x1}}
+			c.Update.Widgets = []*models.Widget{{ID: testutil.ID("other-widget"), Title: "Stolen", Config: json.RawMessage(`{}`), CardSize: models.CardSize2x1, RefreshSeconds: 300}}
 		},
 		"credentials for another user's integration": func(c *DashboardChanges) {
 			c.Credentials = map[string][]byte{testutil.ID("other-integration"): []byte("x")}
@@ -148,7 +149,7 @@ func TestDashboardSyncIsAllOrNothingAndOnlyTouchesTheUser(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			changes := &DashboardChanges{Create: DashboardRows{Groups: []*models.Group{newGroup()}}}
 			change(changes)
-			require.Error(t, repo.Sync(ctx, testutil.ID("user-1"), changes, testDashboardLimits))
+			require.ErrorIs(t, repo.Sync(ctx, testutil.ID("user-1"), changes, testDashboardLimits), sql.ErrNoRows)
 			assert.Equal(t, before, dump())
 		})
 	}
