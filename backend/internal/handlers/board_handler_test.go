@@ -695,13 +695,24 @@ func TestBoards_ViewerStream(t *testing.T) {
 	_, err = f.hub.Subscribe(boardAdminID)
 	assert.NoError(t, err)
 
-	// A tile that leaves the board stops arriving after the next ping
+	// A tile that leaves the board stops arriving once the stream has looked
+	// at the board again, which it does at every ping: until then its
+	// snapshot may still come, ahead of the status sent after it
 	_, err = f.db.Exec(`UPDATE widgets SET board_id = $1 WHERE id = $2`, privateBoardID, sharedWidgetID)
 	require.NoError(t, err)
-	time.Sleep(300 * time.Millisecond)
-	f.live.Record(widget(sharedWidgetID), map[string]int{"moved": 1}, nil)
-	f.live.PublishServiceStatus(boardAdminID, sharedServiceID, models.StatusOffline, &ms)
-	assert.Contains(t, nextEvent(), `"status":"offline"`, "the widget's snapshot was skipped")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		f.live.Record(widget(sharedWidgetID), map[string]int{"moved": 1}, nil)
+		f.live.PublishServiceStatus(boardAdminID, sharedServiceID, models.StatusOffline, &ms)
+		event := nextEvent()
+		if !strings.Contains(event, `"source_id":"`+sharedWidgetID+`"`) {
+			assert.Contains(t, event, `"status":"offline"`, "the widget's snapshot was skipped")
+			break
+		}
+		require.Contains(t, nextEvent(), `"status":"offline"`)
+		require.True(t, time.Now().Before(deadline), "the moved widget still arrives")
+		time.Sleep(20 * time.Millisecond)
+	}
 
 	// Unsharing ends the stream
 	_, err = f.db.Exec(`UPDATE boards SET is_shared = FALSE WHERE id = $1`, sharedBoardID)
