@@ -6,77 +6,24 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
-// setupAdminTestDB creates an in-memory SQLite database for admin handler testing
-func setupAdminTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY,
-			email TEXT UNIQUE NOT NULL,
-			name TEXT NOT NULL,
-			password TEXT,
-			role TEXT NOT NULL DEFAULT 'user',
-			provider TEXT NOT NULL DEFAULT 'local',
-			provider_id TEXT,
-			avatar_url TEXT,
-			email_verified INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL,
-			last_activity_at TIMESTAMP,
-			UNIQUE(provider, provider_id)
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test table: %v", err)
-	}
-
-	return db
-}
-
-// createAdminTestUser inserts a test user directly into the database
+// createAdminTestUser inserts a user with a random id
 func createAdminTestUser(t *testing.T, db *sql.DB, email, name, role string) *models.User {
-	hashedPassword := "hashedpassword"
-	user := &models.User{
-		ID:        uuid.New().String(),
-		Email:     email,
-		Name:      name,
-		Password:  &hashedPassword,
-		Role:      role,
-		Provider:  "local",
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
-	}
-
-	query := `
-		INSERT INTO users (id, email, name, password, role, provider, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`
-	_, err := db.Exec(query, user.ID, user.Email, user.Name, user.Password, user.Role, user.Provider, user.CreatedAt, user.UpdatedAt)
-	if err != nil {
-		t.Fatalf("Failed to create test user: %v", err)
-	}
-
+	user := &models.User{ID: uuid.New().String(), Email: email, Name: name, Role: role}
+	insertUser(t, db, user)
 	return user
 }
 
 func TestAdminHandler_GetAllUsers(t *testing.T) {
-	db := setupAdminTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	// Create test users
@@ -159,7 +106,7 @@ func TestAdminHandler_GetAllUsers(t *testing.T) {
 }
 
 func TestAdminHandler_GetUserStats(t *testing.T) {
-	db := setupAdminTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	// Create test users
@@ -187,7 +134,7 @@ func TestAdminHandler_GetUserStats(t *testing.T) {
 }
 
 func TestAdminHandler_UpdateUserRole(t *testing.T) {
-	db := setupAdminTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	admin := createAdminTestUser(t, db, "admin@example.com", "Admin User", "admin")
@@ -277,7 +224,7 @@ func TestAdminHandler_UpdateUserRole(t *testing.T) {
 }
 
 func TestAdminHandler_DeleteUser(t *testing.T) {
-	db := setupAdminTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	admin := createAdminTestUser(t, db, "admin@example.com", "Admin User", "admin")
