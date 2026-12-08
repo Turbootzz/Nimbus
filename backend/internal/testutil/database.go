@@ -117,6 +117,7 @@ type claimed struct {
 	// hold is one session in the database with an advisory lock: the claim.
 	// It ends with the process, so nothing has to be given back.
 	hold *sql.Conn
+	pool *sql.DB // the pool hold comes from
 }
 
 // backendDir is the directory with go.mod, found from the working directory:
@@ -367,7 +368,7 @@ func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error)
 			}
 			continue
 		}
-		database = &claimed{name: name, prefix: prefix, hold: hold}
+		database = &claimed{name: name, prefix: prefix, hold: hold, pool: pool}
 	}
 
 	// Always, also for one this process just made: between making it and
@@ -375,7 +376,7 @@ func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error)
 	if _, err := database.hold.ExecContext(ctx, reset); err != nil {
 		// Its session may be gone (a restarted server, a dropped database):
 		// let go of it, so the next test probes or makes a fresh one
-		database.hold.Close()
+		database.letGo()
 		return nil, fmt.Errorf("empty %s: %w", database.name, err)
 	}
 	return database, nil
@@ -402,6 +403,14 @@ func endedByAnother(err error) bool {
 	var netErr net.Error
 	return errors.Is(err, driver.ErrBadConn) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
 		errors.As(err, &netErr) || (errors.As(err, &pqErr) && pqErr.Code == "57P01") // 57P01: terminated
+}
+
+// letGo ends the claim: closing the session's pool really disconnects it,
+// which releases the lock. (Closing the *sql.Conn alone would only return the
+// session to its pool, lock and all.)
+func (c *claimed) letGo() {
+	c.hold.Close()
+	c.pool.Close()
 }
 
 // release makes the database available to the next test of this process

@@ -229,6 +229,31 @@ func TestDB_GivesUpADatabaseWhoseClaimDied(t *testing.T) {
 	})
 }
 
+// A reset that fails on a session that is still alive (a statement timeout,
+// say) must release the claim too, or the database stays locked for the rest
+// of the run.
+func TestClaim_AFailedResetReleasesTheDatabase(t *testing.T) {
+	admin, dsn := testServer(t)
+	const prefix = "nimbus_test_resetfail"
+	first, err := claim(admin, dsn, prefix, "template0", dropTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.letGo()
+
+	if _, err := claim(admin, dsn, prefix, "template0", `SELECT 1/0`); err == nil {
+		t.Fatal("a reset that fails was accepted")
+	}
+	again, err := claim(admin, dsn, prefix, "template0", dropTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.letGo()
+	if again.name != first.name {
+		t.Errorf("got %s after the failed reset: %s was still locked", again.name, first.name)
+	}
+}
+
 func TestEmptyDB_HasNoTablesAlsoWhenUsedAgain(t *testing.T) {
 	tables := func(t *testing.T, database *sql.DB) int {
 		t.Helper()
