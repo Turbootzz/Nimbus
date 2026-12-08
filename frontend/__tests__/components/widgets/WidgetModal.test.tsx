@@ -37,8 +37,12 @@ describe('WidgetModal', () => {
 
     finish()
     expect(await screen.findByText('nope')).toBeInTheDocument()
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(onClose).toHaveBeenCalledTimes(1)
+    // The layer learns in an effect that saving ended, a moment after the
+    // error shows: on a slow machine the first Esc can still come too early
+    await waitFor(() => {
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('picks a type, then creates the widget in the given group', async () => {
