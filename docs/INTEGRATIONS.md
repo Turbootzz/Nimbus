@@ -26,6 +26,8 @@ Some apps have settings of their own, such as the Proxmox node. They show in the
 
 **Verify TLS certificate** is on by default. Turning it off makes a self-signed certificate work, but Nimbus then can't tell the app from an impostor on the network, who would get the credentials. Only turn it off on a network you trust. If the app redirects Nimbus to another host or port, the credentials are not sent along (only an upgrade from `http://` on port 80 to `https://` on port 443 of the same host keeps them). An app that redirects from one non-standard port to another, for example `http://nas.lan:5000` to `https://nas.lan:5001`, therefore fails to connect: enter its final `https://` URL.
 
+For the same reason, changing the URL of a saved integration to another host or port asks for the credentials again: saved credentials only go to the app they were entered for.
+
 ### Proxmox VE
 
 By default the tile counts the whole cluster. Enter a node name (as shown in the Proxmox tree, for example `pve`) under **Node** to count only the VMs, containers, CPU and memory of that node. A name the cluster doesn't have fails the connection test.

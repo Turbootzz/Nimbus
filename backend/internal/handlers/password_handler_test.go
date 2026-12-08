@@ -270,6 +270,67 @@ func TestChangePassword_OAuthUser(t *testing.T) {
 	}
 }
 
+// An account that has a password keeps managing it after connecting a
+// provider: the password still signs in, so it must stay changeable.
+func TestPassword_AccountWithProviderKeepsManagingIt(t *testing.T) {
+	handler, db, authService := setupPasswordHandler(t)
+	defer db.Close()
+
+	hashedPassword, _ := authService.HashPassword("oldpassword123")
+	now := time.Now()
+	providerID := "google-123"
+	createUserDirectly(t, db, &models.User{
+		ID: "user-1", Email: "test@example.com", Name: "Test User", Password: &hashedPassword,
+		Role: "user", Provider: "google", ProviderID: &providerID, CreatedAt: now, UpdatedAt: now,
+	})
+	passwordIs := func(password string) bool {
+		var stored string
+		if err := db.QueryRow("SELECT password FROM users WHERE id = ?", "user-1").Scan(&stored); err != nil {
+			t.Fatalf("Failed to query password: %v", err)
+		}
+		return authService.ComparePassword(stored, password) == nil
+	}
+
+	app := fiber.New()
+	app.Put("/change-password", func(c *fiber.Ctx) error {
+		c.Locals("user_id", "user-1")
+		return handler.ChangePassword(c)
+	})
+	app.Post("/reset-password", handler.ResetPassword)
+	send := func(method, path string, fields map[string]string) int {
+		body, _ := json.Marshal(fields)
+		req := httptest.NewRequest(method, path, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := app.Test(req, -1)
+		if err != nil {
+			t.Fatalf("Request failed: %v", err)
+		}
+		return resp.StatusCode
+	}
+
+	if status := send(http.MethodPut, "/change-password", map[string]string{"current_password": "oldpassword123", "new_password": "changedpassword123"}); status != http.StatusOK {
+		t.Errorf("Change: expected status 200, got %d", status)
+	}
+	if !passwordIs("changedpassword123") {
+		t.Error("The changed password should be valid")
+	}
+
+	rawToken := "abc123def456ghi789jkl012mno345pq"
+	hash := sha256.Sum256([]byte(rawToken))
+	if _, err := db.Exec(
+		`INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)`,
+		"token-1", "user-1", hex.EncodeToString(hash[:]), now.Add(time.Hour), now,
+	); err != nil {
+		t.Fatalf("Failed to create token: %v", err)
+	}
+	if status := send(http.MethodPost, "/reset-password", map[string]string{"token": rawToken, "new_password": "resetpassword123"}); status != http.StatusOK {
+		t.Errorf("Reset: expected status 200, got %d", status)
+	}
+	if !passwordIs("resetpassword123") {
+		t.Error("The reset password should be valid")
+	}
+}
+
 func TestResetPassword_Success(t *testing.T) {
 	handler, db, authService := setupPasswordHandler(t)
 	defer db.Close()

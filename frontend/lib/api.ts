@@ -681,6 +681,14 @@ class ApiClient {
   }
 
   /**
+   * Start connecting an OAuth provider to the current user's account.
+   * Returns the provider URL to send the browser to.
+   */
+  async linkOAuthProvider(provider: OAuthProvider): Promise<ApiResponse<{ url: string }>> {
+    return this.request<{ url: string }>(`/auth/oauth/link/${provider}`, { method: 'POST' })
+  }
+
+  /**
    * Unlink an OAuth provider from the current user's account
    */
   async unlinkOAuthProvider(

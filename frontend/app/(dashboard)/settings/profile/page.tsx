@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import type { User } from '@/types'
 import UserAvatar from '@/components/UserAvatar'
 import ChangePasswordSection from '@/components/ChangePasswordSection'
+import ConnectProviders from '@/components/ConnectProviders'
 import DangerZoneSection from '@/components/DangerZoneSection'
 import LanguageSettings from '@/components/LanguageSettings'
 import GoogleIcon from '@/components/icons/GoogleIcon'
@@ -146,7 +147,8 @@ export default function ProfilePage() {
                 className="h-20 w-20"
               />
 
-              {user?.provider === 'local' ? (
+              {/* An account with a password keeps its own picture, also next to a provider */}
+              {(user?.has_password ?? user?.provider === 'local') ? (
                 <div className="flex-1">
                   <label
                     htmlFor="avatar-upload"
@@ -205,6 +207,7 @@ export default function ProfilePage() {
                 {getProviderName(user?.provider || 'local')}
               </p>
             </div>
+            {user && <ConnectProviders current={user.provider} />}
           </div>
 
           {/* Name */}
@@ -249,8 +252,8 @@ export default function ProfilePage() {
           <div className="border-t" style={{ borderColor: 'var(--color-card-border)' }} />
           <LanguageSettings />
 
-          {/* Change Password (local auth only) */}
-          {user?.provider === 'local' && (
+          {/* Change Password: for an account that has one, also next to a provider */}
+          {(user?.has_password ?? user?.provider === 'local') && (
             <>
               <div className="border-t" style={{ borderColor: 'var(--color-card-border)' }} />
               <ChangePasswordSection />

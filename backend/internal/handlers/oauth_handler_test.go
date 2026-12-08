@@ -4,13 +4,17 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/services"
 	"github.com/stretchr/testify/assert"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -332,6 +336,15 @@ func seedResolveUser(t *testing.T, db *sql.DB, id, email, provider, providerID, 
 	}
 }
 
+// verifyResolveUser marks the user's email as verified, as for an account a
+// provider made with a verified address.
+func verifyResolveUser(t *testing.T, db *sql.DB, id string) {
+	t.Helper()
+	if _, err := db.Exec(`UPDATE users SET email_verified = 1 WHERE id = ?`, id); err != nil {
+		t.Fatalf("Failed to verify user: %v", err)
+	}
+}
+
 func setRegistration(t *testing.T, db *sql.DB, enabled bool) {
 	t.Helper()
 	value := "true"
@@ -346,12 +359,14 @@ func setRegistration(t *testing.T, db *sql.DB, enabled bool) {
 }
 
 // TestResolveOAuthUser_VerifiedEmail_Links is the positive case for #167: a
-// provider-verified email may link into a matching pre-existing account.
+// provider-verified email may link into a matching pre-existing account whose
+// own address was verified too.
 func TestResolveOAuthUser_VerifiedEmail_Links(t *testing.T) {
 	db := setupOAuthTestDB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
-	seedResolveUser(t, db, "victim-1", "victim@example.com", "local", "", "")
+	seedResolveUser(t, db, "victim-1", "victim@example.com", "github", "gh1", "")
+	verifyResolveUser(t, db, "victim-1")
 
 	user, err := h.resolveOAuthUser(context.Background(), models.ProviderGoogle, &models.OAuthUserInfo{
 		ProviderID:    "g1",
@@ -391,6 +406,53 @@ func TestResolveOAuthUser_UnverifiedEmail_DoesNotLink(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "local", unchanged.Provider)
 	assert.Nil(t, unchanged.ProviderID)
+}
+
+// TestResolveOAuthUser_UnprovenAccount_DoesNotLink: someone registers the
+// victim's address with a password of their own, and waits. The victim's first
+// sign-in with a provider must not land in that account, where the password
+// still works.
+func TestResolveOAuthUser_UnprovenAccount_DoesNotLink(t *testing.T) {
+	tests := []struct {
+		name     string
+		password bool
+		verified bool
+		want     error
+	}{
+		{"password account", true, false, errAccountHasPassword},
+		// Migration 000011 and INITIAL_ADMIN_EMAIL set the flag without a check
+		{"password account flagged as verified", true, true, errAccountHasPassword},
+		{"account of a provider that did not verify the address", false, false, errAccountNotVerified},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := setupOAuthTestDB(t)
+			defer db.Close()
+			h := newResolveTestHandler(db)
+			seedResolveUser(t, db, "squatter-1", "victim@example.com", "local", "", "")
+			if tt.password {
+				if _, err := db.Exec(`UPDATE users SET password = 'hash-of-the-squatters-password' WHERE id = 'squatter-1'`); err != nil {
+					t.Fatalf("Failed to set password: %v", err)
+				}
+			}
+			if tt.verified {
+				verifyResolveUser(t, db, "squatter-1")
+			}
+
+			user, err := h.resolveOAuthUser(context.Background(), models.ProviderGoogle, &models.OAuthUserInfo{
+				ProviderID:    "g1",
+				Email:         "victim@example.com",
+				EmailVerified: true,
+			})
+			assert.Nil(t, user)
+			assert.ErrorIs(t, err, tt.want)
+
+			unchanged, err := h.userRepo.GetByID("squatter-1")
+			assert.NoError(t, err)
+			assert.Equal(t, "local", unchanged.Provider)
+			assert.Nil(t, unchanged.ProviderID)
+		})
+	}
 }
 
 // TestResolveOAuthUser_EmptyEmail_DoesNotLink covers the defense-in-depth guard:
@@ -527,6 +589,7 @@ func TestResolveOAuthUser_EmailLink_PreservesLocalAvatar(t *testing.T) {
 	defer db.Close()
 	h := newResolveTestHandler(db)
 	seedResolveUser(t, db, "user-1", "linker@example.com", "local", "", "/uploads/avatars/custom.png")
+	verifyResolveUser(t, db, "user-1")
 
 	_, err := h.resolveOAuthUser(context.Background(), models.ProviderDiscord, &models.OAuthUserInfo{
 		ProviderID:    "d1",
@@ -588,4 +651,264 @@ func TestShouldRefreshAvatar(t *testing.T) {
 			assert.Equal(t, tt.want, shouldRefreshAvatar(tt.current, tt.providerURL))
 		})
 	}
+}
+
+// newFlowTestHandler builds an OAuthHandler with a real state service and a
+// Google provider that is configured but never called: every test here stops
+// before the code exchange.
+func newFlowTestHandler(t *testing.T, db *sql.DB) *OAuthHandler {
+	t.Helper()
+	t.Setenv("JWT_SECRET", "test-jwt-secret-of-at-least-32-characters")
+	t.Setenv("FRONTEND_URL", "http://nimbus.test")
+	google := models.OAuthConfig{ClientID: "id", ClientSecret: "secret", RedirectURL: "http://nimbus.test/api/v1/auth/oauth/google/callback"}
+	oauthService := services.NewOAuthService(google, models.OAuthConfig{}, models.OAuthConfig{}, models.OAuthConfig{}, "test-state-secret-of-32-characters")
+	return NewOAuthHandler(oauthService, services.NewAuthService(), repository.NewUserRepository(db), repository.NewSettingsRepository(db))
+}
+
+func stateCookieOf(resp *http.Response) *http.Cookie {
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == oauthStateCookie {
+			return cookie
+		}
+	}
+	return nil
+}
+
+// stateOf returns the state parameter of the provider URL and its claims.
+func stateOf(t *testing.T, providerURL string) (string, jwt.MapClaims) {
+	t.Helper()
+	parsed, err := url.Parse(providerURL)
+	assert.NoError(t, err)
+	state := parsed.Query().Get("state")
+	claims := jwt.MapClaims{}
+	_, _, err = jwt.NewParser().ParseUnverified(state, claims)
+	assert.NoError(t, err)
+	return state, claims
+}
+
+// Starting a flow puts the same nonce in the browser's cookie and in the state.
+func TestOAuthHandler_Start_SetsStateCookie(t *testing.T) {
+	db := setupOAuthTestDB(t)
+	defer db.Close()
+	h := newFlowTestHandler(t, db)
+	app := fiber.New()
+	app.Get("/oauth/:provider", h.InitiateOAuth)
+
+	resp, err := app.Test(httptest.NewRequest("GET", "/oauth/google", nil))
+	assert.NoError(t, err)
+	assert.Equal(t, fiber.StatusTemporaryRedirect, resp.StatusCode)
+
+	cookie := stateCookieOf(resp)
+	if assert.NotNil(t, cookie) {
+		assert.True(t, cookie.HttpOnly)
+		assert.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
+		assert.GreaterOrEqual(t, len(cookie.Value), 26, "128 bits of randomness")
+		_, claims := stateOf(t, resp.Header.Get("Location"))
+		assert.Equal(t, cookie.Value, claims["nonce"])
+		assert.NotContains(t, claims, "link_user_id")
+	}
+}
+
+// A callback link made in another browser has a valid state but no matching
+// cookie here: it must be refused before the code is exchanged, and must not
+// sign anyone in.
+func TestOAuthHandler_Callback_RefusesStateFromAnotherBrowser(t *testing.T) {
+	db := setupOAuthTestDB(t)
+	defer db.Close()
+	h := newFlowTestHandler(t, db)
+	app := fiber.New()
+	app.Get("/oauth/:provider", h.InitiateOAuth)
+	app.Get("/oauth/:provider/callback", h.HandleCallback)
+
+	// The attacker starts a flow in their own browser
+	start, err := app.Test(httptest.NewRequest("GET", "/oauth/google", nil))
+	assert.NoError(t, err)
+	state, _ := stateOf(t, start.Header.Get("Location"))
+
+	for name, cookie := range map[string]*http.Cookie{
+		"no cookie":      nil,
+		"another cookie": {Name: oauthStateCookie, Value: "nonce-of-the-victims-own-flow"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/oauth/google/callback?code=attackers-code&state="+url.QueryEscape(state), nil)
+			if cookie != nil {
+				req.AddCookie(cookie)
+			}
+			resp, err := app.Test(req)
+			assert.NoError(t, err)
+			assert.Equal(t, fiber.StatusTemporaryRedirect, resp.StatusCode)
+			assert.Equal(t, "http://nimbus.test/login?error=Sign-in+could+not+be+verified.+Try+again.", resp.Header.Get("Location"))
+			// Nobody is signed in, and the victim's own flow keeps its cookie
+			assert.Empty(t, resp.Cookies())
+		})
+	}
+}
+
+// An old callback link from someone else gets "expired", and leaves the cookie
+// of a flow in progress alone too.
+func TestOAuthHandler_Callback_ExpiredStateKeepsTheCookie(t *testing.T) {
+	db := setupOAuthTestDB(t)
+	defer db.Close()
+	h := newFlowTestHandler(t, db)
+	app := fiber.New()
+	app.Get("/oauth/:provider/callback", h.HandleCallback)
+
+	expired, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"provider": "google",
+		"nonce":    "attackers-nonce",
+		"exp":      time.Now().Add(-time.Minute).Unix(),
+	}).SignedString([]byte("test-state-secret-of-32-characters"))
+	assert.NoError(t, err)
+
+	req := httptest.NewRequest("GET", "/oauth/google/callback?code=x&state="+url.QueryEscape(expired), nil)
+	req.AddCookie(&http.Cookie{Name: oauthStateCookie, Value: "nonce-of-the-victims-own-flow"})
+	resp, err := app.Test(req)
+	assert.NoError(t, err)
+	assert.Equal(t, "http://nimbus.test/login?error=OAuth+session+expired", resp.Header.Get("Location"))
+	assert.Empty(t, resp.Cookies())
+}
+
+// Connecting a provider starts from the signed-in user, and the state carries
+// who that was.
+func TestOAuthHandler_LinkProvider_StartsFlowForSessionUser(t *testing.T) {
+	db := setupOAuthTestDB(t)
+	defer db.Close()
+	h := newFlowTestHandler(t, db)
+	app := fiber.New()
+	app.Post("/oauth/link/:provider", func(c *fiber.Ctx) error {
+		c.Locals("user_id", "user-1")
+		return h.LinkProvider(c)
+	})
+
+	resp, err := app.Test(httptest.NewRequest("POST", "/oauth/link/google", nil))
+	assert.NoError(t, err)
+	assert.Equal(t, fiber.StatusOK, resp.StatusCode)
+
+	var body struct {
+		URL string `json:"url"`
+	}
+	assert.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	_, claims := stateOf(t, body.URL)
+	assert.Equal(t, "user-1", claims["link_user_id"])
+	if cookie := stateCookieOf(resp); assert.NotNil(t, cookie) {
+		assert.Equal(t, cookie.Value, claims["nonce"])
+	}
+
+	// Not configured: no flow
+	resp, err = app.Test(httptest.NewRequest("POST", "/oauth/link/github", nil))
+	assert.NoError(t, err)
+	assert.Equal(t, fiber.StatusBadRequest, resp.StatusCode)
+}
+
+// Pressing Cancel at the provider while connecting brings the user back to
+// the profile page, not to the login page.
+func TestOAuthHandler_Callback_FailedConnectGoesToProfile(t *testing.T) {
+	db := setupOAuthTestDB(t)
+	defer db.Close()
+	h := newFlowTestHandler(t, db)
+	app := fiber.New()
+	app.Post("/oauth/link/:provider", func(c *fiber.Ctx) error {
+		c.Locals("user_id", "user-1")
+		return h.LinkProvider(c)
+	})
+	app.Get("/oauth/:provider/callback", h.HandleCallback)
+
+	start, err := app.Test(httptest.NewRequest("POST", "/oauth/link/google", nil))
+	assert.NoError(t, err)
+	var body struct {
+		URL string `json:"url"`
+	}
+	assert.NoError(t, json.NewDecoder(start.Body).Decode(&body))
+	state, _ := stateOf(t, body.URL)
+
+	req := httptest.NewRequest("GET", "/oauth/google/callback?error=access_denied&state="+url.QueryEscape(state), nil)
+	req.AddCookie(stateCookieOf(start))
+	resp, err := app.Test(req)
+	assert.NoError(t, err)
+	assert.Equal(t, "http://nimbus.test/settings/profile?link_error=failed", resp.Header.Get("Location"))
+
+	// A sign-in that fails the same way goes to the login page
+	resp, err = app.Test(httptest.NewRequest("GET", "/oauth/google/callback?error=access_denied", nil))
+	assert.NoError(t, err)
+	assert.Equal(t, "http://nimbus.test/login?error=Missing+OAuth+parameters", resp.Header.Get("Location"))
+}
+
+// The link only goes through while the browser is still signed in as the user
+// who asked for it.
+func TestOAuthHandler_FinishLink_NeedsTheSameSession(t *testing.T) {
+	db := setupOAuthTestDB(t)
+	defer db.Close()
+	h := newFlowTestHandler(t, db)
+	seedResolveUser(t, db, "user-1", "one@example.com", "local", "", "")
+	identity := &models.OAuthUserInfo{ProviderID: "g1", Email: "other@example.com", AvatarURL: "https://example.com/a.png"}
+	app := fiber.New()
+	app.Get("/finish", func(c *fiber.Ctx) error {
+		return h.finishLink(c, models.ProviderGoogle, identity, "user-1")
+	})
+	finish := func(sessionUser string) string {
+		req := httptest.NewRequest("GET", "/finish", nil)
+		if sessionUser != "" {
+			token, err := h.authService.GenerateToken(sessionUser, "x@example.com", "user")
+			assert.NoError(t, err)
+			req.AddCookie(&http.Cookie{Name: "auth_token", Value: token})
+		}
+		resp, err := app.Test(req)
+		assert.NoError(t, err)
+		return resp.Header.Get("Location")
+	}
+
+	for _, sessionUser := range []string{"", "user-2"} {
+		assert.Equal(t, "http://nimbus.test/settings/profile?link_error=session", finish(sessionUser))
+		unchanged, err := h.userRepo.GetByID("user-1")
+		assert.NoError(t, err)
+		assert.Equal(t, "local", unchanged.Provider)
+	}
+
+	assert.Equal(t, "http://nimbus.test/settings/profile?linked=google", finish("user-1"))
+
+	// The identity now belongs to user-1: another account cannot take it
+	seedResolveUser(t, db, "user-3", "three@example.com", "local", "", "")
+	app.Get("/finish-other", func(c *fiber.Ctx) error {
+		return h.finishLink(c, models.ProviderGoogle, identity, "user-3")
+	})
+	token, err := h.authService.GenerateToken("user-3", "three@example.com", "user")
+	assert.NoError(t, err)
+	req := httptest.NewRequest("GET", "/finish-other", nil)
+	req.AddCookie(&http.Cookie{Name: "auth_token", Value: token})
+	resp, err := app.Test(req)
+	assert.NoError(t, err)
+	assert.Equal(t, "http://nimbus.test/settings/profile?link_error=in_use", resp.Header.Get("Location"))
+	linked, err := h.userRepo.GetByID("user-1")
+	assert.NoError(t, err)
+	assert.Equal(t, "google", linked.Provider)
+	if assert.NotNil(t, linked.ProviderID) {
+		assert.Equal(t, "g1", *linked.ProviderID)
+	}
+}
+
+func TestLinkOAuthUser(t *testing.T) {
+	db := setupOAuthTestDB(t)
+	defer db.Close()
+	h := newResolveTestHandler(db)
+	seedResolveUser(t, db, "owner-1", "owner@example.com", "google", "g1", "")
+	seedResolveUser(t, db, "user-1", "user@example.com", "local", "", "/uploads/avatars/custom.png")
+
+	// An identity another account signs in with stays there
+	err := h.linkOAuthUser("user-1", models.ProviderGoogle, &models.OAuthUserInfo{ProviderID: "g1"})
+	assert.ErrorIs(t, err, errIdentityInUse)
+	unchanged, err := h.userRepo.GetByID("user-1")
+	assert.NoError(t, err)
+	assert.Equal(t, "local", unchanged.Provider)
+
+	// A free identity links, whatever its email, and an uploaded picture stays
+	err = h.linkOAuthUser("user-1", models.ProviderGoogle, &models.OAuthUserInfo{ProviderID: "g2", Email: "else@example.com", AvatarURL: "https://example.com/a.png"})
+	assert.NoError(t, err)
+	linked, err := h.userRepo.GetByID("user-1")
+	assert.NoError(t, err)
+	assert.Equal(t, "google", linked.Provider)
+	assert.Equal(t, "g2", *linked.ProviderID)
+	assert.Equal(t, "/uploads/avatars/custom.png", *linked.AvatarURL)
+
+	// Connecting the same identity again is fine
+	assert.NoError(t, h.linkOAuthUser("user-1", models.ProviderGoogle, &models.OAuthUserInfo{ProviderID: "g2"}))
 }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/nimbus/backend/internal/repository"
@@ -320,4 +321,48 @@ func TestServeServiceIcon_DirectoryTraversal(t *testing.T) {
 
 	// Assert - should not find file because filepath.Base prevents traversal
 	assert.Equal(t, fiber.StatusNotFound, resp.StatusCode)
+}
+
+// Who may upload a profile picture: an account with a password, also after it
+// connected a provider. Without a file such an account gets as far as "No file
+// uploaded"; an account a provider made is refused before that.
+func TestUploadAvatar_ForAccountsWithAPassword(t *testing.T) {
+	db := setupUploadTestDB(t)
+	defer db.Close()
+	previous := AvatarUploadDir
+	AvatarUploadDir = t.TempDir()
+	defer func() { AvatarUploadDir = previous }()
+
+	now := time.Now()
+	for _, user := range []struct {
+		id, provider string
+		password     any
+	}{
+		{"password-only", "local", "hash"},
+		{"password-and-provider", "google", "hash"},
+		{"provider-only", "github", nil},
+	} {
+		_, err := db.Exec(
+			`INSERT INTO users (id, email, name, password, provider, provider_id, created_at, updated_at) VALUES (?, ?, 'Test', ?, ?, ?, ?, ?)`,
+			user.id, user.id+"@example.com", user.password, user.provider, user.id, now, now,
+		)
+		assert.NoError(t, err)
+	}
+
+	handler := NewUploadHandler(repository.NewUserRepository(db))
+	app := fiber.New()
+	app.Put("/avatar/:user", func(c *fiber.Ctx) error {
+		c.Locals("user_id", c.Params("user"))
+		return handler.UploadAvatar(c)
+	})
+
+	for user, want := range map[string]int{
+		"password-only":         fiber.StatusBadRequest,
+		"password-and-provider": fiber.StatusBadRequest,
+		"provider-only":         fiber.StatusForbidden,
+	} {
+		resp, err := app.Test(httptest.NewRequest("PUT", "/avatar/"+user, nil))
+		assert.NoError(t, err)
+		assert.Equal(t, want, resp.StatusCode, user)
+	}
 }

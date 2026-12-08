@@ -20,13 +20,15 @@ type User struct {
 
 // UserResponse is the safe user data to return to clients
 type UserResponse struct {
-	ID             string     `json:"id"`
-	Email          string     `json:"email"`
-	Name           string     `json:"name"`
-	Role           string     `json:"role"`
-	Provider       string     `json:"provider"`
-	AvatarURL      *string    `json:"avatar_url,omitempty"`
-	EmailVerified  bool       `json:"email_verified"`
+	ID            string  `json:"id"`
+	Email         string  `json:"email"`
+	Name          string  `json:"name"`
+	Role          string  `json:"role"`
+	Provider      string  `json:"provider"`
+	AvatarURL     *string `json:"avatar_url,omitempty"`
+	EmailVerified bool    `json:"email_verified"`
+	// HasPassword: the account signs in with a password, also next to a provider
+	HasPassword    bool       `json:"has_password"`
 	LastActivityAt *time.Time `json:"last_activity_at,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
@@ -53,6 +55,7 @@ func (u *User) ToResponse() UserResponse {
 		Provider:       u.Provider,
 		AvatarURL:      u.AvatarURL,
 		EmailVerified:  u.EmailVerified,
+		HasPassword:    u.Password != nil,
 		LastActivityAt: u.LastActivityAt,
 		CreatedAt:      u.CreatedAt,
 		UpdatedAt:      u.UpdatedAt,

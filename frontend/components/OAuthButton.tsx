@@ -16,7 +16,7 @@ interface OAuthButtonProps {
   className?: string
 }
 
-const providerConfig = {
+export const providerConfig = {
   google: {
     name: 'Google',
     icon: GoogleIcon,
