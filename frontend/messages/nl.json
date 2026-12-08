@@ -1028,6 +1028,14 @@
       "updateIn": "Wijzig je foto in je {provider}-account",
       "signInMethod": "Inlogmethode",
       "emailPassword": "E-mailadres en wachtwoord",
+      "connect": "{provider} koppelen",
+      "connectHint": "Een account heeft één provider: een andere koppelen vervangt de huidige. Een wachtwoord blijft werken.",
+      "connected": "{provider} is gekoppeld. Je kunt er voortaan mee inloggen.",
+      "connectErrors": {
+        "in_use": "Dat provideraccount is al gekoppeld aan een ander Nimbus-account.",
+        "session": "Je sessie is onderweg veranderd. Probeer het opnieuw.",
+        "failed": "Koppelen is mislukt. Probeer het opnieuw."
+      },
       "name": "Naam",
       "email": "E-mailadres",
       "role": "Rol",

@@ -150,9 +150,11 @@ func (h *UploadHandler) UploadAvatar(c *fiber.Ctx) error {
 		})
 	}
 
-	if user.Provider != "local" {
+	// An account with a password keeps its own picture, also after connecting
+	// a provider. One a provider made follows the provider's.
+	if user.Password == nil {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
-			"error": "Avatar uploads are only allowed for local accounts. Your profile picture is synced from " + user.Provider,
+			"error": "Avatar uploads are only allowed for accounts with a password. Your profile picture is synced from " + user.Provider,
 		})
 	}
 

@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+
+- Signing in with Google, GitHub, Discord or OIDC no longer opens an existing account just because the email address matches. Anyone could register an address with a password of their own before its owner arrived; the owner's first sign-in with a provider then landed in that account, where the other person's password, sessions and API tokens kept working. An account is now only matched by email when a provider made it with a verified address. This needed public registration (on by default) and at least one provider.
+- An OAuth sign-in only completes in the browser that started it. A callback link made in one browser could sign whoever opened it in to the link maker's account.
+
+### Added
+
+- **Connect a provider** under Settings → Profile: an account with a password connects Google, GitHub, Discord or OIDC while signed in, and signs in with it from then on. See [Existing accounts](docs/CONFIGURATION.md#existing-accounts).
+
+### Changed
+
+- An account with a password can change and reset it, and upload a profile picture, while a provider is connected. Before, the password kept signing in but could not be changed.
+
+### Upgrading from 2.1.0
+
+- **Password accounts and providers.** Signing in with a provider for the first time on an account that has a password now gives "An account with this email already exists". Sign in with the password and connect the provider under Settings → Profile. Accounts that already sign in with a provider are not affected. An account without a password whose address no provider verified needs an admin; see [Existing accounts](docs/CONFIGURATION.md#existing-accounts).
+- **Start the sign-in on the address of the redirect URL.** The sign-in is tied to the browser with a cookie, so it has to start on the host that `GOOGLE_REDIRECT_URL` (or the one of your provider) names. Started on another address, such as the server's IP, it ends on the login page with "Sign-in could not be verified"; trying again from there works.
+- **Check accounts that were matched by email before.** If public registration was on, an account with both a provider and a password may have been made by someone else than its owner. An admin lists them with `SELECT email FROM users WHERE provider <> 'local' AND password IS NOT NULL;`. When in doubt, delete the account and let its owner sign in again: a new password alone leaves the other person's session (up to 30 days), API tokens and webhooks in place. For an account you trust, the owner sets a new password with "Forgot password", or an admin clears it, after which only the provider signs in: `UPDATE users SET password = NULL WHERE id = '...';`.
+
 ## [2.1.0] - 2026-12-07
 
 Boards, sections, discovery, importers, a public status page, theming, translations, more notification targets, scoped API tokens and an MCP endpoint. Existing users keep their layout, groups and theme until they change them; the language follows their browser (see [Upgrading from 2.0](#upgrading-from-20)).

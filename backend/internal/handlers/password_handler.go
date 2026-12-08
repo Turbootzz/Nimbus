@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"log"
 	"net/mail"
-	"os"
 	"sync"
 	"time"
 
@@ -109,8 +108,9 @@ func (h *PasswordHandler) processForgotPassword(email string) {
 		return // User not found — silently ignore
 	}
 
-	// Skip OAuth users (they don't have passwords)
-	if user.Provider != "local" || user.Password == nil {
+	// Skip accounts without a password (made by an OAuth provider). An account
+	// that has one keeps it after connecting a provider, and it still signs in.
+	if user.Password == nil {
 		return
 	}
 
@@ -143,12 +143,7 @@ func (h *PasswordHandler) processForgotPassword(email string) {
 	}
 
 	// Send password reset email
-	frontendURL := os.Getenv("FRONTEND_URL")
-	if frontendURL == "" {
-		frontendURL = "http://localhost:3000"
-	}
-
-	if err := h.emailService.SendPasswordResetEmail(ctx, user.Email, rawTokenHex, user.Name, frontendURL); err != nil {
+	if err := h.emailService.SendPasswordResetEmail(ctx, user.Email, rawTokenHex, user.Name, frontendURL()); err != nil {
 		log.Printf("Failed to send password reset email for user %s: %v", user.ID, err)
 	}
 }
@@ -194,7 +189,7 @@ func (h *PasswordHandler) ResetPassword(c *fiber.Ctx) error {
 		})
 	}
 
-	if user.Provider != "local" {
+	if user.Password == nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"error": "This account uses OAuth login. Password reset is not available.",
 		})
@@ -272,8 +267,8 @@ func (h *PasswordHandler) ChangePassword(c *fiber.Ctx) error {
 		})
 	}
 
-	// Only local auth users can change passwords
-	if user.Provider != "local" || user.Password == nil {
+	// Only accounts with a password can change it
+	if user.Password == nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"error": "Password change is not available for OAuth accounts",
 		})

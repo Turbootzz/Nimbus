@@ -1028,6 +1028,14 @@
       "updateIn": "Cambia tu foto en tu cuenta de {provider}",
       "signInMethod": "Método de inicio de sesión",
       "emailPassword": "Correo electrónico y contraseña",
+      "connect": "Conectar {provider}",
+      "connectHint": "Una cuenta tiene un solo proveedor: conectar otro sustituye al actual. La contraseña sigue funcionando.",
+      "connected": "{provider} está conectado. A partir de ahora puedes iniciar sesión con él.",
+      "connectErrors": {
+        "in_use": "Esa cuenta del proveedor ya está conectada a otra cuenta de Nimbus.",
+        "session": "Tu sesión cambió por el camino. Inténtalo de nuevo.",
+        "failed": "No se pudo conectar. Inténtalo de nuevo."
+      },
       "name": "Nombre",
       "email": "Correo electrónico",
       "role": "Rol",

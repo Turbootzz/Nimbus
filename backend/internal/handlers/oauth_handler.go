@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log"
@@ -67,7 +68,7 @@ func (h *OAuthHandler) InitiateOAuth(c *fiber.Ctx) error {
 	rememberMe := c.Query("remember_me", "false") == "true"
 
 	// Generate authorization URL (includes rememberMe in state token)
-	authURL, err := h.oauthService.GetAuthURL(provider, redirectTo, rememberMe)
+	authURL, err := h.startOAuth(c, provider, redirectTo, rememberMe, "")
 	if err != nil {
 		log.Printf("Failed to generate OAuth URL: %v", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
@@ -79,11 +80,42 @@ func (h *OAuthHandler) InitiateOAuth(c *fiber.Ctx) error {
 	return c.Redirect(authURL, fiber.StatusTemporaryRedirect)
 }
 
+// oauthStateCookie holds the nonce that ties an OAuth flow to the browser that
+// started it.
+const oauthStateCookie = "oauth_state"
+
+func (h *OAuthHandler) stateCookie(value string, maxAge int) *fiber.Cookie {
+	return &fiber.Cookie{
+		Name:     oauthStateCookie,
+		Value:    value,
+		Path:     "/",
+		Domain:   h.cookieConfig.Domain,
+		HTTPOnly: true,
+		Secure:   h.cookieConfig.Secure,
+		SameSite: "Lax", // sent on the provider's redirect back, a top-level GET
+		MaxAge:   maxAge,
+	}
+}
+
+// startOAuth sets the state cookie and returns the provider URL to send the
+// browser to. linkUserID is the signed-in user who connects the provider, ""
+// for a sign-in.
+func (h *OAuthHandler) startOAuth(c *fiber.Ctx, provider models.OAuthProvider, redirectTo string, rememberMe bool, linkUserID string) (string, error) {
+	// ponytail: one cookie, so a second start in the same browser ends the
+	// first flow. A cookie per flow if two tabs signing in at once matters.
+	nonce := rand.Text()
+	c.Cookie(h.stateCookie(nonce, 5*60)) // as long as the state token lives
+	return h.oauthService.GetAuthURL(provider, redirectTo, rememberMe, nonce, linkUserID)
+}
+
 // Sentinel errors returned by resolveOAuthUser. HandleCallback maps each to a
 // user-facing redirect message; the underlying error (if any) is logged at the
 // failure site.
 var (
 	errEmailNotVerified     = errors.New("oauth email not verified")
+	errAccountHasPassword   = errors.New("oauth existing account has a password")
+	errAccountNotVerified   = errors.New("oauth existing account not verified")
+	errIdentityInUse        = errors.New("oauth identity linked to another account")
 	errMissingEmail         = errors.New("oauth missing email")
 	errRegistrationDisabled = errors.New("oauth registration disabled")
 	errLinkFailed           = errors.New("oauth link failed")
@@ -108,24 +140,47 @@ func (h *OAuthHandler) HandleCallback(c *fiber.Ctx) error {
 	code := c.Query("code")
 	state := c.Query("state")
 
+	// A signed-in user connecting a provider goes back to the profile page,
+	// also when the flow fails (they pressed Cancel at the provider)
+	linkUserID := h.oauthService.GetLinkUserFromState(state)
+	fail := func(message string) error {
+		if linkUserID != "" {
+			return h.redirectToProfile(c, "link_error", "failed")
+		}
+		return h.redirectWithError(c, message)
+	}
+
 	if code == "" || state == "" {
-		return h.redirectWithError(c, "Missing OAuth parameters")
+		return fail("Missing OAuth parameters")
 	}
 
 	// Extract remember_me preference from state token before validation
 	rememberMe := h.oauthService.GetRememberMeFromState(state)
 
 	// Exchange code for user info
-	userInfo, err := h.oauthService.ExchangeCode(c.Context(), provider, code, state)
+	userInfo, err := h.oauthService.ExchangeCode(c.Context(), provider, code, state, c.Cookies(oauthStateCookie))
+	// The nonce is good for one callback. A state that is not this browser's
+	// leaves it alone, so a link from someone else cannot end a flow in
+	// progress; with an expired state the cookie has run out too.
+	if !errors.Is(err, services.ErrInvalidState) && !errors.Is(err, services.ErrExpiredState) {
+		c.Cookie(h.stateCookie("", -1))
+	}
 	if err != nil {
 		log.Printf("OAuth exchange failed: %v", err)
 		if errors.Is(err, services.ErrInvalidState) {
-			return h.redirectWithError(c, "Invalid OAuth state")
+			// Also what a flow started on another address than the redirect
+			// URL's gets: the cookie is not there. The login page it lands on
+			// is on the right address, so trying again works.
+			return fail("Sign-in could not be verified. Try again.")
 		}
 		if errors.Is(err, services.ErrExpiredState) {
-			return h.redirectWithError(c, "OAuth session expired")
+			return fail("OAuth session expired")
 		}
-		return h.redirectWithError(c, "OAuth authentication failed")
+		return fail("OAuth authentication failed")
+	}
+
+	if linkUserID != "" {
+		return h.finishLink(c, provider, userInfo, linkUserID)
 	}
 
 	user, err := h.resolveOAuthUser(c.Context(), provider, userInfo)
@@ -133,6 +188,10 @@ func (h *OAuthHandler) HandleCallback(c *fiber.Ctx) error {
 		switch {
 		case errors.Is(err, errEmailNotVerified):
 			return h.redirectWithError(c, "Email not verified with provider; cannot link to an existing account")
+		case errors.Is(err, errAccountHasPassword):
+			return h.redirectWithError(c, "An account with this email already exists. Sign in to it with your password, then connect this provider under Settings → Profile.")
+		case errors.Is(err, errAccountNotVerified):
+			return h.redirectWithError(c, "An account with this email already exists, and its address was never verified. Ask an admin to connect it.")
 		case errors.Is(err, errMissingEmail):
 			return h.redirectWithError(c, "No email address provided by the identity provider")
 		case errors.Is(err, errRegistrationDisabled):
@@ -186,12 +245,20 @@ func (h *OAuthHandler) resolveOAuthUser(
 		if userInfo.Email == "" || !userInfo.EmailVerified {
 			return nil, errEmailNotVerified
 		}
-		// Preserve a locally-uploaded avatar; otherwise adopt the provider's.
-		avatarToStore := &userInfo.AvatarURL
-		if isLocalAvatarUpload(existingUser.AvatarURL) {
-			avatarToStore = existingUser.AvatarURL
+		// The other half: nobody checked who owns the address of an account
+		// made with a password, or by a provider that did not verify it.
+		// Whoever made it first may not be this person, and would keep their
+		// password, sessions and API tokens after a link. The password is the
+		// test, not email_verified alone: old password accounts and the
+		// INITIAL_ADMIN_EMAIL admin have that flag without any check. The
+		// owner connects the provider while signed in instead (LinkProvider).
+		if existingUser.Password != nil {
+			return nil, errAccountHasPassword
 		}
-		if err := h.userRepo.LinkOAuthProvider(existingUser.ID, string(provider), userInfo.ProviderID, avatarToStore); err != nil {
+		if !existingUser.EmailVerified {
+			return nil, errAccountNotVerified
+		}
+		if err := h.userRepo.LinkOAuthProvider(existingUser.ID, string(provider), userInfo.ProviderID, avatarAfterLink(existingUser, userInfo)); err != nil {
 			log.Printf("Failed to link OAuth provider: %v", err)
 			return nil, errLinkFailed
 		}
@@ -242,6 +309,15 @@ func (h *OAuthHandler) resolveOAuthUser(
 	return newUser, nil
 }
 
+// avatarAfterLink keeps a locally-uploaded avatar and otherwise adopts the
+// provider's.
+func avatarAfterLink(user *models.User, userInfo *models.OAuthUserInfo) *string {
+	if isLocalAvatarUpload(user.AvatarURL) {
+		return user.AvatarURL
+	}
+	return &userInfo.AvatarURL
+}
+
 // isLocalAvatarUpload reports whether the avatar is a locally-uploaded file
 // (served from /uploads/) that must never be clobbered by a provider URL.
 func isLocalAvatarUpload(avatarURL *string) bool {
@@ -258,12 +334,12 @@ func shouldRefreshAvatar(current *string, providerURL string) bool {
 	return current == nil || *current != providerURL
 }
 
-// LinkProvider links an OAuth provider to the currently logged-in user
+// LinkProvider starts the flow that connects an OAuth provider to the signed-in
+// user. A POST, so another site cannot start it in the user's name.
 // POST /api/v1/auth/oauth/link/:provider
 func (h *OAuthHandler) LinkProvider(c *fiber.Ctx) error {
-	// Note: userID will be needed when linking is fully implemented
-	// to store in the state token and link provider in callback
-	if _, err := RequireUserID(c); err != nil {
+	userID, err := RequireUserID(c)
+	if err != nil {
 		return err
 	}
 
@@ -284,13 +360,70 @@ func (h *OAuthHandler) LinkProvider(c *fiber.Ctx) error {
 		})
 	}
 
-	// TODO: Implement OAuth linking flow
-	// This would need to store the userID in the state token
-	// Then in the callback, link the provider instead of creating a new user
+	authURL, err := h.startOAuth(c, provider, "/settings/profile", false, userID)
+	if err != nil {
+		log.Printf("Failed to generate OAuth URL: %v", err)
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "Failed to initiate OAuth flow",
+		})
+	}
 
-	return c.Status(fiber.StatusNotImplemented).JSON(fiber.Map{
-		"error": "Provider linking not yet implemented",
-	})
+	return c.JSON(fiber.Map{"url": authURL})
+}
+
+// finishLink ends the flow LinkProvider started: back on the profile page with
+// the provider connected, or with a code for the reason it was not. A code and
+// not a message: the page shows its own text, not whatever a link puts there.
+func (h *OAuthHandler) finishLink(c *fiber.Ctx, provider models.OAuthProvider, userInfo *models.OAuthUserInfo, userID string) error {
+	// The browser must still be signed in as the user who asked
+	if h.sessionUserID(c) != userID {
+		return h.redirectToProfile(c, "link_error", "session")
+	}
+
+	if err := h.linkOAuthUser(userID, provider, userInfo); err != nil {
+		if errors.Is(err, errIdentityInUse) {
+			return h.redirectToProfile(c, "link_error", "in_use")
+		}
+		return h.redirectToProfile(c, "link_error", "failed")
+	}
+	return h.redirectToProfile(c, "linked", string(provider))
+}
+
+// linkOAuthUser connects the provider identity to the user, unless another
+// account has it. Performs no HTTP calls, like resolveOAuthUser.
+func (h *OAuthHandler) linkOAuthUser(userID string, provider models.OAuthProvider, userInfo *models.OAuthUserInfo) error {
+	owner, err := h.userRepo.GetByProviderID(string(provider), userInfo.ProviderID)
+	if err == nil && owner.ID != userID {
+		return errIdentityInUse
+	}
+	if err != nil && !errors.Is(err, repository.ErrUserNotFound) {
+		log.Printf("Failed to look up user by provider id: %v", err)
+		return errLookupFailed
+	}
+
+	user, err := h.userRepo.GetByID(userID)
+	if err != nil {
+		log.Printf("Failed to fetch user: %v", err)
+		return errFetchFailed
+	}
+	if err := h.userRepo.LinkOAuthProvider(userID, string(provider), userInfo.ProviderID, avatarAfterLink(user, userInfo)); err != nil {
+		log.Printf("Failed to link OAuth provider: %v", err)
+		return errLinkFailed
+	}
+	return nil
+}
+
+// sessionUserID returns the user of the browser's session cookie, "" without one.
+func (h *OAuthHandler) sessionUserID(c *fiber.Ctx) string {
+	claims, err := h.authService.ValidateToken(c.Cookies("auth_token"))
+	if err != nil {
+		return ""
+	}
+	userID, err := h.authService.GetUserIDFromToken(claims)
+	if err != nil {
+		return ""
+	}
+	return userID
 }
 
 // UnlinkProvider removes an OAuth provider link from the current user
@@ -404,23 +537,28 @@ func (h *OAuthHandler) loginUser(c *fiber.Ctx, user *models.User, rememberMe boo
 	_ = h.userRepo.UpdateLastActivity(user.ID)
 
 	// Redirect to frontend dashboard
-	frontendURL := os.Getenv("FRONTEND_URL")
-	if frontendURL == "" {
-		frontendURL = "http://localhost:3000"
-	}
+	return c.Redirect(frontendURL()+"/dashboard", fiber.StatusTemporaryRedirect)
+}
 
-	return c.Redirect(fmt.Sprintf("%s/dashboard", frontendURL), fiber.StatusTemporaryRedirect)
+// Helper: redirectToProfile redirects to the profile page with one query parameter
+func (h *OAuthHandler) redirectToProfile(c *fiber.Ctx, key, value string) error {
+	return c.Redirect(
+		fmt.Sprintf("%s/settings/profile?%s=%s", frontendURL(), key, url.QueryEscape(value)),
+		fiber.StatusTemporaryRedirect,
+	)
+}
+
+func frontendURL() string {
+	if configured := os.Getenv("FRONTEND_URL"); configured != "" {
+		return configured
+	}
+	return "http://localhost:3000"
 }
 
 // Helper: redirectWithError redirects to the login page with an error message
 func (h *OAuthHandler) redirectWithError(c *fiber.Ctx, message string) error {
-	frontendURL := os.Getenv("FRONTEND_URL")
-	if frontendURL == "" {
-		frontendURL = "http://localhost:3000"
-	}
-
 	return c.Redirect(
-		fmt.Sprintf("%s/login?error=%s", frontendURL, url.QueryEscape(message)),
+		fmt.Sprintf("%s/login?error=%s", frontendURL(), url.QueryEscape(message)),
 		fiber.StatusTemporaryRedirect,
 	)
 }
