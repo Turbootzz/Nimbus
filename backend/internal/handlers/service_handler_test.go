@@ -973,7 +973,7 @@ func TestServiceHandler_UpdateService_PartialBody(t *testing.T) {
 			ON services FOR EACH ROW EXECUTE FUNCTION keep_edits()`); err != nil {
 			t.Fatalf("Failed to create trigger: %v", err)
 		}
-		// The database is used again by later tests, which only empty its tables
+		// Only tidiness: resetting the database for the next test drops it too
 		t.Cleanup(func() {
 			if _, err := db.Exec(`DROP TRIGGER keep_edits ON services; DROP FUNCTION keep_edits()`); err != nil {
 				t.Errorf("Failed to drop trigger: %v", err)

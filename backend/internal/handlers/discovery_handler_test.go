@@ -634,7 +634,7 @@ func TestDiscoveryHandler_FailedAddReleasesTheContainer(t *testing.T) {
 		CREATE FUNCTION services_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$;
 		CREATE TRIGGER services_fail BEFORE INSERT ON services FOR EACH ROW EXECUTE FUNCTION services_fail()`)
 	require.NoError(t, err)
-	// The database is used again by later tests, which only empty its tables
+	// Only tidiness: resetting the database for the next test drops it too
 	t.Cleanup(func() {
 		_, err := db.Exec(`DROP TRIGGER services_fail ON services; DROP FUNCTION services_fail()`)
 		assert.NoError(t, err)

@@ -606,7 +606,7 @@ func TestBoards_MoveAndEditAreOneWrite(t *testing.T) {
 		CREATE TRIGGER refuse_widget BEFORE UPDATE ON widgets FOR EACH ROW WHEN (NEW.title = 'boom') EXECUTE FUNCTION refuse();
 		CREATE TRIGGER refuse_service BEFORE UPDATE ON services FOR EACH ROW WHEN (NEW.name = 'boom') EXECUTE FUNCTION refuse();`)
 	require.NoError(t, err)
-	// The database is used again by later tests, which only empty its tables
+	// Only tidiness: resetting the database for the next test drops it too
 	t.Cleanup(func() {
 		_, err := f.db.Exec(`DROP TRIGGER refuse_widget ON widgets; DROP TRIGGER refuse_service ON services; DROP FUNCTION refuse()`)
 		assert.NoError(t, err)
