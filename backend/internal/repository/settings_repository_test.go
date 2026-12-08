@@ -5,40 +5,28 @@ import (
 	"database/sql"
 	"os"
 	"testing"
-	"time"
 
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-func setupSettingsTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
+// setRegistration stores public_registration_enabled, as the admin settings do
+func setRegistration(t *testing.T, db *sql.DB, value string) {
+	t.Helper()
+	if err := NewSettingsRepository(db).Update(context.Background(), "public_registration_enabled", value, nil); err != nil {
+		t.Fatalf("Failed to store setting: %v", err)
 	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS system_settings (
-			key TEXT PRIMARY KEY,
-			value TEXT NOT NULL,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_by TEXT
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
-	}
-
-	return db
 }
 
 func TestSettingsRepository_IsPublicRegistrationEnabled_Default(t *testing.T) {
-	db := setupSettingsTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewSettingsRepository(db)
 
-	// No setting in DB — should default to true
+	// No setting in DB — should default to true. The migrations store one.
+	if _, err := db.Exec(`DELETE FROM system_settings WHERE key = 'public_registration_enabled'`); err != nil {
+		t.Fatalf("Failed to delete setting: %v", err)
+	}
 	enabled, err := repo.IsPublicRegistrationEnabled(context.Background())
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
@@ -49,14 +37,10 @@ func TestSettingsRepository_IsPublicRegistrationEnabled_Default(t *testing.T) {
 }
 
 func TestSettingsRepository_IsPublicRegistrationEnabled_SetTrue(t *testing.T) {
-	db := setupSettingsTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
-	_, err := db.Exec(`INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)`,
-		"public_registration_enabled", "true", time.Now())
-	if err != nil {
-		t.Fatalf("Failed to insert setting: %v", err)
-	}
+	setRegistration(t, db, "true")
 
 	repo := NewSettingsRepository(db)
 
@@ -70,14 +54,10 @@ func TestSettingsRepository_IsPublicRegistrationEnabled_SetTrue(t *testing.T) {
 }
 
 func TestSettingsRepository_IsPublicRegistrationEnabled_SetFalse(t *testing.T) {
-	db := setupSettingsTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
-	_, err := db.Exec(`INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)`,
-		"public_registration_enabled", "false", time.Now())
-	if err != nil {
-		t.Fatalf("Failed to insert setting: %v", err)
-	}
+	setRegistration(t, db, "false")
 
 	repo := NewSettingsRepository(db)
 
@@ -91,15 +71,11 @@ func TestSettingsRepository_IsPublicRegistrationEnabled_SetFalse(t *testing.T) {
 }
 
 func TestSettingsRepository_IsPublicRegistrationEnabled_EnvVarOverride(t *testing.T) {
-	db := setupSettingsTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	// DB says enabled
-	_, err := db.Exec(`INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)`,
-		"public_registration_enabled", "true", time.Now())
-	if err != nil {
-		t.Fatalf("Failed to insert setting: %v", err)
-	}
+	setRegistration(t, db, "true")
 
 	// Env var overrides to disabled
 	os.Setenv("DISABLE_PUBLIC_REGISTRATION", "true")
@@ -117,15 +93,11 @@ func TestSettingsRepository_IsPublicRegistrationEnabled_EnvVarOverride(t *testin
 }
 
 func TestSettingsRepository_IsPublicRegistrationEnabled_EnvVarNotTrue(t *testing.T) {
-	db := setupSettingsTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	// DB says enabled
-	_, err := db.Exec(`INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)`,
-		"public_registration_enabled", "true", time.Now())
-	if err != nil {
-		t.Fatalf("Failed to insert setting: %v", err)
-	}
+	setRegistration(t, db, "true")
 
 	// Env var set but not "true" — should not override
 	os.Setenv("DISABLE_PUBLIC_REGISTRATION", "false")
@@ -143,7 +115,7 @@ func TestSettingsRepository_IsPublicRegistrationEnabled_EnvVarNotTrue(t *testing
 }
 
 func TestSettingsRepository_GetAndUpdate(t *testing.T) {
-	db := setupSettingsTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewSettingsRepository(db)
@@ -156,7 +128,7 @@ func TestSettingsRepository_GetAndUpdate(t *testing.T) {
 	}
 
 	// Create via Update (upsert)
-	userID := "admin-1"
+	userID := seedUser(t, db, "admin-1")
 	err = repo.Update(ctx, "test_key", "test_value", &userID)
 	if err != nil {
 		t.Fatalf("Failed to update setting: %v", err)
@@ -187,13 +159,16 @@ func TestSettingsRepository_GetAndUpdate(t *testing.T) {
 }
 
 func TestSettingsRepository_GetAll(t *testing.T) {
-	db := setupSettingsTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := NewSettingsRepository(db)
 	ctx := context.Background()
 
-	// Empty
+	// Empty, without the settings the migrations store
+	if _, err := db.Exec(`DELETE FROM system_settings`); err != nil {
+		t.Fatalf("Failed to delete settings: %v", err)
+	}
 	settings, err := repo.GetAll(ctx)
 	if err != nil {
 		t.Fatalf("Failed to get all settings: %v", err)
@@ -203,7 +178,7 @@ func TestSettingsRepository_GetAll(t *testing.T) {
 	}
 
 	// Insert two settings
-	userID := "admin-1"
+	userID := seedUser(t, db, "admin-1")
 	if err := repo.Update(ctx, "key_a", "value_a", &userID); err != nil {
 		t.Fatalf("Failed to insert key_a: %v", err)
 	}
