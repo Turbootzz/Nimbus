@@ -15,14 +15,6 @@ import (
 	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupWebhookTestDB gives a database with the two users the webhook tests use
-func setupWebhookTestDB(t *testing.T) *sql.DB {
-	db := testutil.DB(t)
-	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc1")
-	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc2")
-	return db
-}
-
 // createWebhookDirectly inserts a webhook for testing
 func createWebhookDirectly(t *testing.T, db *sql.DB, webhook *models.Webhook) {
 	triggersJSON, _ := json.Marshal(webhook.Triggers)
@@ -56,7 +48,7 @@ func createWebhookDirectly(t *testing.T, db *sql.DB, webhook *models.Webhook) {
 }
 
 func TestWebhookHandler_CreateWebhook(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	webhookRepo := repository.NewWebhookRepository(db)
@@ -156,7 +148,7 @@ func TestWebhookHandler_CreateWebhook(t *testing.T) {
 }
 
 func TestWebhookHandler_CreateWebhook_NoAuth(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	webhookRepo := repository.NewWebhookRepository(db)
@@ -185,7 +177,7 @@ func TestWebhookHandler_CreateWebhook_NoAuth(t *testing.T) {
 }
 
 func TestWebhookHandler_CreateWebhook_MaxLimit(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	webhookRepo := repository.NewWebhookRepository(db)
@@ -232,7 +224,7 @@ func TestWebhookHandler_CreateWebhook_MaxLimit(t *testing.T) {
 }
 
 func TestWebhookHandler_GetWebhooks(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	webhookRepo := repository.NewWebhookRepository(db)
@@ -305,7 +297,7 @@ func TestWebhookHandler_GetWebhooks(t *testing.T) {
 }
 
 func TestWebhookHandler_GetWebhook(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	webhookRepo := repository.NewWebhookRepository(db)
@@ -371,7 +363,7 @@ func TestWebhookHandler_GetWebhook(t *testing.T) {
 }
 
 func TestWebhookHandler_UpdateWebhook(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	webhookRepo := repository.NewWebhookRepository(db)
@@ -472,7 +464,7 @@ func TestWebhookHandler_UpdateWebhook(t *testing.T) {
 }
 
 func TestWebhookHandler_DeleteWebhook(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	webhookRepo := repository.NewWebhookRepository(db)
@@ -532,7 +524,7 @@ func TestWebhookHandler_DeleteWebhook(t *testing.T) {
 }
 
 func TestWebhookHandler_InvalidJSON(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	webhookRepo := repository.NewWebhookRepository(db)

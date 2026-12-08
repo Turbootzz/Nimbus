@@ -3,9 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
-	"github.com/nimbus/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,14 +17,6 @@ import (
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
 )
-
-// setupTestDB gives a database with the two users the service tests use
-func setupTestDB(t *testing.T) *sql.DB {
-	db := testutil.DB(t)
-	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc1")
-	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc2")
-	return db
-}
 
 func TestServiceHandler_ReorderServices(t *testing.T) {
 	db := setupTestDB(t)

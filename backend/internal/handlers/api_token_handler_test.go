@@ -15,19 +15,10 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
-	"github.com/nimbus/backend/internal/testutil"
 )
 
 const testTokenUserID = "cccccccc-cccc-cccc-cccc-ccccccccccc1"
 const testTokenOtherUserID = "cccccccc-cccc-cccc-cccc-ccccccccccc2"
-
-// setupAPITokenTestDB gives a database with the two users the token tests use
-func setupAPITokenTestDB(t *testing.T) *sql.DB {
-	db := testutil.DB(t)
-	addUser(t, db, testTokenUserID)
-	addUser(t, db, testTokenOtherUserID)
-	return db
-}
 
 // setupAPITokenTestApp builds a fiber app with token routes and a stub auth
 // middleware that sets the given user ID
@@ -57,7 +48,7 @@ func createTokenRequest(t *testing.T, app *fiber.App, body string) *http.Respons
 }
 
 func TestAPITokenHandler_CreateToken(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -86,7 +77,7 @@ func TestAPITokenHandler_CreateToken(t *testing.T) {
 }
 
 func TestAPITokenHandler_CreateToken_DefaultsReadOnly(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -105,7 +96,7 @@ func TestAPITokenHandler_CreateToken_DefaultsReadOnly(t *testing.T) {
 }
 
 func TestAPITokenHandler_CreateToken_Validation(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -130,7 +121,7 @@ func TestAPITokenHandler_CreateToken_Validation(t *testing.T) {
 }
 
 func TestAPITokenHandler_CreateToken_Limit(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -148,7 +139,7 @@ func TestAPITokenHandler_CreateToken_Limit(t *testing.T) {
 }
 
 func TestAPITokenHandler_ListTokens(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	// Own tokens
@@ -194,7 +185,7 @@ func TestAPITokenHandler_ListTokens(t *testing.T) {
 }
 
 func TestAPITokenHandler_DeleteToken(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -253,7 +244,7 @@ func decodeCreatedToken(t *testing.T, resp *http.Response) models.APIToken {
 }
 
 func TestAPITokenHandler_CreateToken_Scopes(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -301,7 +292,7 @@ func TestAPITokenHandler_CreateToken_Scopes(t *testing.T) {
 }
 
 func TestAPITokenHandler_CreateToken_Expiry(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -343,7 +334,7 @@ func TestAPITokenHandler_CreateToken_Expiry(t *testing.T) {
 }
 
 func TestAPITokenHandler_ActivityLog(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	handler := NewAPITokenHandler(repository.NewAPITokenRepository(db))

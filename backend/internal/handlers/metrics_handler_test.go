@@ -13,7 +13,6 @@ package handlers
 // - Prometheus output format validation
 
 import (
-	"database/sql"
 	"github.com/nimbus/backend/internal/testutil"
 	"net/http/httptest"
 	"os"
@@ -26,16 +25,8 @@ import (
 	"github.com/nimbus/backend/internal/services"
 )
 
-// setupMetricsTestDB gives a database with the two users the metrics tests use
-func setupMetricsTestDB(t *testing.T) *sql.DB {
-	db := testutil.DB(t)
-	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc1")
-	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc2")
-	return db
-}
-
 func TestGetUserPrometheusMetrics_WithAPIKey(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	serviceRepo := repository.NewServiceRepository(db)
@@ -197,7 +188,7 @@ func TestGetUserPrometheusMetrics_WithAPIKey(t *testing.T) {
 }
 
 func TestGetUserPrometheusMetrics_WithXAPIKeyHeader(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	serviceRepo := repository.NewServiceRepository(db)
@@ -252,7 +243,7 @@ func TestGetUserPrometheusMetrics_WithXAPIKeyHeader(t *testing.T) {
 }
 
 func TestGetUserPrometheusMetrics_WithJWTAuthentication(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	serviceRepo := repository.NewServiceRepository(db)
@@ -351,7 +342,7 @@ func TestGetUserPrometheusMetrics_WithJWTAuthentication(t *testing.T) {
 }
 
 func TestGetUserPrometheusMetrics_AdminAccess(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	serviceRepo := repository.NewServiceRepository(db)
@@ -407,7 +398,7 @@ func TestGetUserPrometheusMetrics_AdminAccess(t *testing.T) {
 }
 
 func TestGetUserPrometheusMetrics_EmptyServices(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	serviceRepo := repository.NewServiceRepository(db)
@@ -453,7 +444,7 @@ func TestGetUserPrometheusMetrics_EmptyServices(t *testing.T) {
 }
 
 func TestGetUserPrometheusMetrics_MissingUserID(t *testing.T) {
-	db := setupMetricsTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	serviceRepo := repository.NewServiceRepository(db)

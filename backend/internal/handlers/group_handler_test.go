@@ -3,9 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
-	"github.com/nimbus/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -16,16 +14,8 @@ import (
 	"github.com/nimbus/backend/internal/repository"
 )
 
-// setupGroupTestDB gives a database with the two users the group tests use
-func setupGroupTestDB(t *testing.T) *sql.DB {
-	db := testutil.DB(t)
-	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc1")
-	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc2")
-	return db
-}
-
 func TestGroupHandler_CreateGroup(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	groupRepo := repository.NewGroupRepository(db)
@@ -94,7 +84,7 @@ func TestGroupHandler_CreateGroup(t *testing.T) {
 }
 
 func TestGroupHandler_CreateGroup_NoAuth(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	groupRepo := repository.NewGroupRepository(db)
@@ -123,7 +113,7 @@ func TestGroupHandler_CreateGroup_NoAuth(t *testing.T) {
 }
 
 func TestGroupHandler_GetGroups(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	groupRepo := repository.NewGroupRepository(db)
@@ -200,7 +190,7 @@ func TestGroupHandler_GetGroups(t *testing.T) {
 }
 
 func TestGroupHandler_GetGroup(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	groupRepo := repository.NewGroupRepository(db)
@@ -277,7 +267,7 @@ func TestGroupHandler_GetGroup(t *testing.T) {
 }
 
 func TestGroupHandler_UpdateGroup(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	groupRepo := repository.NewGroupRepository(db)
@@ -426,7 +416,7 @@ func TestGroupHandler_UpdateGroup(t *testing.T) {
 }
 
 func TestGroupHandler_DeleteGroup(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	groupRepo := repository.NewGroupRepository(db)
@@ -520,7 +510,7 @@ func TestGroupHandler_DeleteGroup(t *testing.T) {
 }
 
 func TestGroupHandler_ReorderGroups(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	groupRepo := repository.NewGroupRepository(db)
@@ -699,7 +689,7 @@ func TestGroupHandler_ReorderGroups(t *testing.T) {
 }
 
 func TestGroupHandler_ReorderGroups_NoAuth(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	groupRepo := repository.NewGroupRepository(db)
@@ -729,7 +719,7 @@ func TestGroupHandler_ReorderGroups_NoAuth(t *testing.T) {
 }
 
 func TestGroupHandler_ReorderGroups_InvalidJSON(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	groupRepo := repository.NewGroupRepository(db)
@@ -755,7 +745,7 @@ func TestGroupHandler_ReorderGroups_InvalidJSON(t *testing.T) {
 }
 
 func TestGroupHandler_TileStyle(t *testing.T) {
-	db := setupGroupTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	const userID = "cccccccc-cccc-cccc-cccc-ccccccccccc1"

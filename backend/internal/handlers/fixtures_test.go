@@ -8,11 +8,21 @@ import (
 
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
 // Fixtures for the tests of this package, on the real schema (testutil.DB).
 // They insert rows as given, ids and positions included, where the
 // repositories would choose their own.
+
+// setupTestDB gives a database with the two users most tests here use
+func setupTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db := testutil.DB(t)
+	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc1")
+	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc2")
+	return db
+}
 
 // addUser inserts a local user with this id
 func addUser(t testing.TB, db *sql.DB, id string) {
