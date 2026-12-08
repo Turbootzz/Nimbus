@@ -14,71 +14,14 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
-// setupGroupTestDB creates an in-memory SQLite database for group testing
+// setupGroupTestDB gives a database with the two users the group tests use
 func setupGroupTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS groups (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			color TEXT DEFAULT '#6366f1',
-			position INTEGER DEFAULT 0,
-			is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1,
-			tile_style TEXT NOT NULL DEFAULT 'cards',
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS idx_groups_user_id ON groups(user_id);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
+	db := testutil.DB(t)
+	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc1")
+	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc2")
 	return db
-}
-
-// createGroupDirectly inserts a group for testing
-func createGroupDirectly(t *testing.T, db *sql.DB, group *models.Group) {
-	query := `
-		INSERT INTO groups (id, user_id, name, color, position, is_default, monitoring_enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`
-	isDefault := 0
-	if group.IsDefault {
-		isDefault = 1
-	}
-	monitoringEnabled := 1
-	if !group.MonitoringEnabled {
-		monitoringEnabled = 0
-	}
-
-	_, err := db.Exec(
-		query,
-		group.ID,
-		group.UserID,
-		group.Name,
-		group.Color,
-		group.Position,
-		isDefault,
-		monitoringEnabled,
-		group.CreatedAt,
-		group.UpdatedAt,
-	)
-	if err != nil {
-		t.Fatalf("Failed to create group directly: %v", err)
-	}
 }
 
 func TestGroupHandler_CreateGroup(t *testing.T) {
@@ -187,7 +130,7 @@ func TestGroupHandler_GetGroups(t *testing.T) {
 	handler := NewGroupHandler(groupRepo)
 
 	// Create test groups for user-1
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Group 1",
@@ -198,7 +141,7 @@ func TestGroupHandler_GetGroups(t *testing.T) {
 		UpdatedAt: time.Now(),
 	})
 
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Group 2",
@@ -210,7 +153,7 @@ func TestGroupHandler_GetGroups(t *testing.T) {
 	})
 
 	// Create group for different user
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:      "Group 3",
@@ -264,7 +207,7 @@ func TestGroupHandler_GetGroup(t *testing.T) {
 	handler := NewGroupHandler(groupRepo)
 
 	// Create test groups
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Group 1",
@@ -275,7 +218,7 @@ func TestGroupHandler_GetGroup(t *testing.T) {
 		UpdatedAt: time.Now(),
 	})
 
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:      "Group 2",
@@ -341,7 +284,7 @@ func TestGroupHandler_UpdateGroup(t *testing.T) {
 	handler := NewGroupHandler(groupRepo)
 
 	// Create test groups
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Group 1",
@@ -352,7 +295,7 @@ func TestGroupHandler_UpdateGroup(t *testing.T) {
 		UpdatedAt: time.Now(),
 	})
 
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:      "Group 2",
@@ -490,7 +433,7 @@ func TestGroupHandler_DeleteGroup(t *testing.T) {
 	handler := NewGroupHandler(groupRepo)
 
 	// Create test groups
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Regular Group",
@@ -501,7 +444,7 @@ func TestGroupHandler_DeleteGroup(t *testing.T) {
 		UpdatedAt: time.Now(),
 	})
 
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Default Group",
@@ -512,7 +455,7 @@ func TestGroupHandler_DeleteGroup(t *testing.T) {
 		UpdatedAt: time.Now(),
 	})
 
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:      "Other User Group",
@@ -618,7 +561,7 @@ func TestGroupHandler_ReorderGroups(t *testing.T) {
 	}
 
 	for _, g := range groups {
-		createGroupDirectly(t, db, g)
+		insertGroup(t, db, g)
 	}
 
 	tests := []struct {
@@ -819,7 +762,7 @@ func TestGroupHandler_TileStyle(t *testing.T) {
 	const groupID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"
 	groupRepo := repository.NewGroupRepository(db)
 	handler := NewGroupHandler(groupRepo)
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID: groupID, UserID: userID, Name: "Links", Color: "#ff0000",
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	})

@@ -65,3 +65,48 @@ func defaultBoard(t testing.TB, db *sql.DB, userID string) string {
 	}
 	return board.ID
 }
+
+// insertGroup inserts the group as given, on its user's default board when
+// it names no board
+func insertGroup(t testing.TB, db *sql.DB, group *models.Group) {
+	t.Helper()
+	if group.BoardID == "" {
+		group.BoardID = defaultBoard(t, db, group.UserID)
+	}
+	if group.TileStyle == "" {
+		group.TileStyle = "cards"
+	}
+	_, err := db.Exec(`
+		INSERT INTO groups (id, user_id, board_id, name, color, position, is_default, monitoring_enabled, tile_style, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		group.ID, group.UserID, group.BoardID, group.Name, group.Color, group.Position, group.IsDefault,
+		group.MonitoringEnabled, group.TileStyle, group.CreatedAt, group.UpdatedAt)
+	if err != nil {
+		t.Fatalf("Failed to insert group: %v", err)
+	}
+}
+
+// insertService inserts the service as given, on its user's default board
+// when it names no board
+func insertService(t testing.TB, db *sql.DB, service *models.Service) {
+	t.Helper()
+	if service.BoardID == "" {
+		service.BoardID = defaultBoard(t, db, service.UserID)
+	}
+	if service.IconType == "" {
+		service.IconType = models.IconTypeEmoji
+	}
+	if service.CardSize == "" {
+		service.CardSize = models.DefaultCardSize
+	}
+	_, err := db.Exec(`
+		INSERT INTO services (id, user_id, board_id, name, url, icon, icon_type, icon_image_path, description, status, response_time,
+			position, card_size, group_id, integration_id, monitoring_enabled, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+		service.ID, service.UserID, service.BoardID, service.Name, service.URL, service.Icon, service.IconType, service.IconImagePath,
+		service.Description, service.Status, service.ResponseTime, service.Position, service.CardSize, service.GroupID,
+		service.IntegrationID, service.MonitoringEnabled, service.CreatedAt, service.UpdatedAt)
+	if err != nil {
+		t.Fatalf("Failed to insert service: %v", err)
+	}
+}

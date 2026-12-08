@@ -117,7 +117,7 @@ func (f *statusPageFixture) createGroup(t *testing.T, userID, name string) *mode
 		ID: uuid.NewString(), UserID: userID, Name: name, MonitoringEnabled: true,
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
-	createGroupDirectly(t, f.db, group)
+	insertGroup(t, f.db, group)
 	return group
 }
 
