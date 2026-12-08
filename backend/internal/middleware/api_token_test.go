@@ -12,6 +12,7 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/utils"
 	"github.com/stretchr/testify/assert"
 )
@@ -28,7 +29,7 @@ func insertScopedToken(t *testing.T, db *sql.DB, userID string, scopes []string,
 	id = uuid.New().String()
 	query := `
 		INSERT INTO api_tokens (id, user_id, name, token_hash, token_prefix, scopes, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 	`
 	if _, err := db.Exec(query, id, userID, "Scoped", hash, prefix, strings.Join(scopes, " "), expiresAt); err != nil {
 		t.Fatalf("Failed to insert api token: %v", err)
@@ -63,7 +64,7 @@ func statusFor(t *testing.T, app *fiber.App, method, path, token string) int {
 
 func TestAuthMiddleware_APIToken_Scopes(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	user := createTestUser(t, db, "user")
 	app := newScopedTestApp(db)
@@ -108,7 +109,7 @@ func TestAuthMiddleware_APIToken_Scopes(t *testing.T) {
 // Tokens from before scopes existed keep the access they had
 func TestAuthMiddleware_APIToken_LegacyScopes(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	user := createTestUser(t, db, "user")
 	app := newScopedTestApp(db)
@@ -129,7 +130,7 @@ func TestAuthMiddleware_APIToken_LegacyScopes(t *testing.T) {
 // An admin's token must not act as an admin: admin surfaces are session-only
 func TestAuthMiddleware_APIToken_NeverAdmin(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	admin := createTestUser(t, db, "admin")
 
@@ -144,7 +145,7 @@ func TestAuthMiddleware_APIToken_NeverAdmin(t *testing.T) {
 
 func TestAuthMiddleware_APIToken_Expiry(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	user := createTestUser(t, db, "user")
 	app := newScopedTestApp(db)
@@ -160,7 +161,7 @@ func TestAuthMiddleware_APIToken_Expiry(t *testing.T) {
 
 func TestAuthMiddleware_APIToken_RateLimit(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	user := createTestUser(t, db, "user")
 	app := newScopedTestApp(db)
@@ -195,7 +196,7 @@ func TestAuthMiddleware_APIToken_RateLimit(t *testing.T) {
 
 func TestOptionalAuthMiddleware_APIToken_Scope(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	user := createTestUser(t, db, "user")
 
@@ -226,7 +227,7 @@ func TestOptionalAuthMiddleware_APIToken_Scope(t *testing.T) {
 // When guarded groups are nested, the middleware runs twice for one request
 func TestAuthMiddleware_APIToken_NestedGroupsCountOnce(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	user := createTestUser(t, db, "user")
 
