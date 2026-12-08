@@ -76,6 +76,9 @@ func insertGroup(t testing.TB, db *sql.DB, group *models.Group) {
 	if group.TileStyle == "" {
 		group.TileStyle = "cards"
 	}
+	if group.CreatedAt.IsZero() {
+		group.CreatedAt, group.UpdatedAt = time.Now(), time.Now()
+	}
 	_, err := db.Exec(`
 		INSERT INTO groups (id, user_id, board_id, name, color, position, is_default, monitoring_enabled, tile_style, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
@@ -98,6 +101,9 @@ func insertService(t testing.TB, db *sql.DB, service *models.Service) {
 	}
 	if service.CardSize == "" {
 		service.CardSize = models.DefaultCardSize
+	}
+	if service.CreatedAt.IsZero() {
+		service.CreatedAt, service.UpdatedAt = time.Now(), time.Now()
 	}
 	_, err := db.Exec(`
 		INSERT INTO services (id, user_id, board_id, name, url, icon, icon_type, icon_image_path, description, status, response_time,
