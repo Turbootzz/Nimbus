@@ -6,10 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-08
+
+A security release. Update if you use Google, GitHub, Discord or OIDC sign-in and have public registration on (the default). Reported by [@KoseceMehmet](https://github.com/KoseceMehmet).
+
 ### Security
 
 - Signing in with Google, GitHub, Discord or OIDC no longer opens an existing account just because the email address matches. Anyone could register an address with a password of their own before its owner arrived; the owner's first sign-in with a provider then landed in that account, where the other person's password, sessions and API tokens kept working. An account is now only matched by email when a provider made it with a verified address. This needed public registration (on by default) and at least one provider.
 - An OAuth sign-in only completes in the browser that started it. A callback link made in one browser could sign whoever opened it in to the link maker's account.
+- Changing the URL of an integration to another host or port asks for its credentials again. Before, the saved credentials went along to the new address, so a moment in someone's session was enough to collect their API keys on another host.
 
 ### Added
 
@@ -23,6 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Password accounts and providers.** Signing in with a provider for the first time on an account that has a password now gives "An account with this email already exists". Sign in with the password and connect the provider under Settings → Profile. Accounts that already sign in with a provider are not affected. An account without a password whose address no provider verified needs an admin; see [Existing accounts](docs/CONFIGURATION.md#existing-accounts).
 - **Start the sign-in on the address of the redirect URL.** The sign-in is tied to the browser with a cookie, so it has to start on the host that `GOOGLE_REDIRECT_URL` (or the one of your provider) names. Started on another address, such as the server's IP, it ends on the login page with "Sign-in could not be verified"; trying again from there works.
+- **Moving an integration.** Enter the API key or password again when you change the host or port of its URL. Another path on the same host, and http on port 80 to https on port 443, keep them.
 - **Check accounts that were matched by email before.** If public registration was on, an account with both a provider and a password may have been made by someone else than its owner. An admin lists them with `SELECT email FROM users WHERE provider <> 'local' AND password IS NOT NULL;`. When in doubt, delete the account and let its owner sign in again: a new password alone leaves the other person's session (up to 30 days), API tokens and webhooks in place. For an account you trust, the owner sets a new password with "Forgot password", or an admin clears it, after which only the provider signs in: `UPDATE users SET password = NULL WHERE id = '...';`.
 
 ## [2.1.0] - 2026-12-07
@@ -264,7 +270,8 @@ First stable release.
 - Mobile layout.
 - Docker images for amd64 and arm64 with a docker-compose setup on PostgreSQL 18.
 
-[Unreleased]: https://github.com/Turbootzz/Nimbus/compare/v2.1.0...develop
+[Unreleased]: https://github.com/Turbootzz/Nimbus/compare/v2.1.1...develop
+[2.1.1]: https://github.com/Turbootzz/Nimbus/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/Turbootzz/Nimbus/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Turbootzz/Nimbus/compare/v1.3.1...v2.0.0
 [1.3.1]: https://github.com/Turbootzz/Nimbus/compare/v1.3.0...v1.3.1
