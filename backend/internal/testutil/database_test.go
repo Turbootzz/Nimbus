@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -140,6 +139,10 @@ func TestDB_EndsTheSessionsOfTheLastTest(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	if late == nil {
+		t.Skip("no database: the first part was skipped")
+	}
+	defer late.Close()
 	t.Run("the next test", func(t *testing.T) {
 		database := DB(t)
 		_, err := late.ExecContext(ctx, `INSERT INTO users (id, email, name, password) VALUES ($1, 'late@example.com', 'Late', 'hash')`, ID("late"))
@@ -154,7 +157,6 @@ func TestDB_EndsTheSessionsOfTheLastTest(t *testing.T) {
 			t.Errorf("the next test sees %d rows of the last one", users)
 		}
 	})
-	late.Close()
 }
 
 func TestEmptyDB_HasNoTablesAlsoWhenUsedAgain(t *testing.T) {
@@ -214,6 +216,12 @@ func TestServerDSN(t *testing.T) {
 	}
 
 	envFiles = nil
+	// Some of it set: the rest gets the app's defaults
+	t.Setenv("DB_PASSWORD", "secret")
+	if got, want := serverDSN(), "postgres://nimbus:secret@db:5432/postgres?sslmode=disable"; got != want {
+		t.Errorf("with the app's defaults: got %q, want %q", got, want)
+	}
+
 	t.Setenv("DB_HOST", "db.lan")
 	t.Setenv("DB_USER", "nimbus")
 	t.Setenv("DB_PASSWORD", "p@ss/word")
@@ -283,18 +291,35 @@ func TestNoServerSkipsLocallyAndFailsInCI(t *testing.T) {
 	}
 }
 
-// The test DSN may be key=value pairs as well as a URL
-func TestOpenDatabaseTakesBothDSNForms(t *testing.T) {
+// The test DSN may be key=value pairs as well as a URL, and only the database
+// name changes: the rest of it, TLS settings and odd passwords included, stays.
+func TestDatabaseConfigKeepsTheRestOfTheDSN(t *testing.T) {
+	for form, dsn := range map[string]string{
+		"URL":       "postgres://app:two%20words@db.lan:6543/nimbus?sslmode=verify-full&sslrootcert=/etc/ca.pem",
+		"key=value": `host=db.lan port=6543 user=app password='two words' dbname=nimbus sslmode=verify-full sslrootcert=/etc/ca.pem`,
+	} {
+		cfg, err := databaseConfig(dsn, "nimbus_test_x_0")
+		if err != nil {
+			t.Fatalf("%s: %v", form, err)
+		}
+		if cfg.Database != "nimbus_test_x_0" || cfg.Host != "db.lan" || cfg.Port != 6543 || cfg.User != "app" ||
+			cfg.Password != "two words" || cfg.SSLMode != "verify-full" || cfg.SSLRootCert != "/etc/ca.pem" {
+			t.Errorf("%s: got %+v", form, cfg)
+		}
+		same, err := databaseConfig(dsn, "")
+		if err != nil || same.Database != "nimbus" {
+			t.Errorf("%s: without a name the database is %q (%v), want nimbus", form, same.Database, err)
+		}
+	}
+	if _, err := databaseConfig("postgres://%zz", "x"); err == nil {
+		t.Error("an invalid DSN was accepted")
+	}
+}
+
+// On the server itself: another database of the same server
+func TestOpenDatabaseOnAnotherDatabase(t *testing.T) {
 	_, dsn := testServer(t)
-	cfg, err := pq.NewConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pairs := fmt.Sprintf("host=%s port=%d user=%s dbname=%s sslmode=disable", cfg.Host, cfg.Port, cfg.User, cfg.Database)
-	if cfg.Password != "" {
-		pairs += " password=" + cfg.Password
-	}
-	database, err := openDatabase(pairs, "template1", 5*time.Second, 5*time.Second)
+	database, err := openDatabase(dsn, "template1", 5*time.Second, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
