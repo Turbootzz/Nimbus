@@ -660,7 +660,8 @@ describe('adding a service to a board', () => {
     const onSaved = vi.fn()
     try {
       const { rerender } = render(<ServiceForm boardId="b-home" onSaved={onSaved} />)
-      expect(await screen.findByLabelText('Group')).toHaveValue('g-home')
+      // The select shows before the default group is picked in it
+      await waitFor(() => expect(screen.getByLabelText('Group')).toHaveValue('g-home'))
       rerender(<ServiceForm boardId="b-lab" onSaved={onSaved} />)
       fireEvent.change(screen.getByLabelText(/Service Name/), { target: { value: 'Grafana' } })
       fireEvent.change(screen.getByLabelText(/Service URL/), {
