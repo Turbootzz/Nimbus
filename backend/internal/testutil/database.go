@@ -115,8 +115,6 @@ type claimed struct {
 	// hold is one session in the database with an advisory lock: the claim.
 	// It ends with the process, so nothing has to be given back.
 	hold *sql.Conn
-	// used: a test wrote to it since it was last emptied
-	used bool
 }
 
 // backendDir is the directory with go.mod, found from the working directory:
@@ -164,11 +162,18 @@ func serverDSN() string {
 	if dsn := appSetting("DB_URL"); dsn != "" {
 		return dsn
 	}
-	host, user := appSetting("DB_HOST"), appSetting("DB_USER")
-	if host == "" || user == "" {
+	// Nothing set at all: no server. With some of it set, the rest gets the
+	// app's own defaults (config.LoadEnv).
+	host, user, port := appSetting("DB_HOST"), appSetting("DB_USER"), appSetting("DB_PORT")
+	if host == "" && user == "" && port == "" && appSetting("DB_PASSWORD") == "" {
 		return ""
 	}
-	port := appSetting("DB_PORT")
+	if host == "" {
+		host = "db"
+	}
+	if user == "" {
+		user = "nimbus"
+	}
 	if port == "" {
 		port = "5432"
 	}
@@ -327,7 +332,6 @@ func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error)
 		create := `CREATE DATABASE ` + pq.QuoteIdentifier(name) + ` TEMPLATE ` + pq.QuoteIdentifier(template)
 		err := whileInUse(func() error { _, err := admin.Exec(create); return err })
 		var pqErr *pq.Error
-		fresh := err == nil
 		// It exists (42P04), or another process made it at this very moment
 		// (23505 on the catalog's name index): see if it is free
 		if err != nil && !(errors.As(err, &pqErr) && (pqErr.Code == "42P04" || pqErr.Code == "23505")) {
@@ -355,18 +359,16 @@ func claim(admin *sql.DB, dsn, prefix, template, reset string) (*claimed, error)
 			}
 			continue
 		}
-		// One that was there may hold what an earlier run left behind
-		database = &claimed{name: name, prefix: prefix, hold: hold, used: !fresh}
+		database = &claimed{name: name, prefix: prefix, hold: hold}
 	}
 
-	if database.used {
-		if _, err := database.hold.ExecContext(ctx, reset); err != nil {
-			// Still claimed, and still not empty: the next test tries again
-			release(database)
-			return nil, fmt.Errorf("empty %s: %w", database.name, err)
-		}
+	// Always, also for one this process just made: between making it and
+	// claiming it another process may have claimed, used and left it
+	if _, err := database.hold.ExecContext(ctx, reset); err != nil {
+		// Still claimed, and still not empty: the next test tries again
+		release(database)
+		return nil, fmt.Errorf("empty %s: %w", database.name, err)
 	}
-	database.used = true
 	return database, nil
 }
 
