@@ -288,8 +288,6 @@ SERVER='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable'
 psql "$SERVER" -Atc "SELECT format('DROP DATABASE %I WITH (FORCE);', datname) FROM pg_database WHERE datname LIKE 'nimbus_test_%'" | psql "$SERVER"
 ```
 
-Many older tests still run on SQLite with a table definition of their own; they move to `testutil.DB` step by step (#321).
-
 ### Frontend Tests
 
 ```bash

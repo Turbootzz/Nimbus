@@ -9,22 +9,17 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"
-	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/models"
 )
 
 var ErrCannotDeleteDefaultGroup = errors.New("cannot delete default group")
 
 type GroupRepository struct {
-	db           *sql.DB
-	isPostgreSQL bool
+	db *sql.DB
 }
 
 func NewGroupRepository(sqlDB *sql.DB) *GroupRepository {
-	return &GroupRepository{
-		db:           sqlDB,
-		isPostgreSQL: db.IsPostgreSQL(sqlDB),
-	}
+	return &GroupRepository{db: sqlDB}
 }
 
 // Create creates a new group with auto-assigned position
@@ -219,52 +214,30 @@ func (r *GroupRepository) EnsureDefaultGroupOn(ctx context.Context, userID, boar
 		UpdatedAt:         now,
 	}
 
-	if r.isPostgreSQL {
-		// Use INSERT ... ON CONFLICT for atomic upsert
-		query := `
-			INSERT INTO groups (id, user_id, name, color, position, is_default, monitoring_enabled, tile_style, created_at, updated_at, board_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-			ON CONFLICT (board_id) WHERE is_default = TRUE
-			DO NOTHING
-		`
-		result, err := r.db.ExecContext(ctx, query,
-			group.ID, group.UserID, group.Name, group.Color,
-			group.Position, group.IsDefault, group.MonitoringEnabled, group.TileStyle, group.CreatedAt, group.UpdatedAt, group.BoardID,
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			return nil, err
-		}
-
-		if rowsAffected == 0 {
-			// ON CONFLICT DO NOTHING means a default already exists
-			return r.getDefaultByBoardID(ctx, boardID)
-		}
-		return group, nil
-	}
-
-	// SQLite fallback - use check-then-create pattern
-	existing, err := r.getDefaultByBoardID(ctx, boardID)
-	if err == nil {
-		return existing, nil
-	}
-	if err != sql.ErrNoRows {
+	// Atomic: a request that loses the race gets the default the other made
+	query := `
+		INSERT INTO groups (id, user_id, name, color, position, is_default, monitoring_enabled, tile_style, created_at, updated_at, board_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		ON CONFLICT (board_id) WHERE is_default = TRUE
+		DO NOTHING
+	`
+	result, err := r.db.ExecContext(ctx, query,
+		group.ID, group.UserID, group.Name, group.Color,
+		group.Position, group.IsDefault, group.MonitoringEnabled, group.TileStyle, group.CreatedAt, group.UpdatedAt, group.BoardID,
+	)
+	if err != nil {
 		return nil, err
 	}
 
-	if err := r.Create(ctx, group); err != nil {
-		// Check if another goroutine created it (race condition)
-		existing, checkErr := r.getDefaultByBoardID(ctx, boardID)
-		if checkErr == nil {
-			return existing, nil
-		}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
 		return nil, err
 	}
 
+	if rowsAffected == 0 {
+		// ON CONFLICT DO NOTHING means a default already exists
+		return r.getDefaultByBoardID(ctx, boardID)
+	}
 	return group, nil
 }
 
@@ -360,16 +333,8 @@ func (r *GroupRepository) Delete(ctx context.Context, id, userID string, deleteS
 	return tx.Commit()
 }
 
-// UpdatePositions updates positions for multiple groups in a transaction
+// UpdatePositions updates positions for multiple groups in one statement
 func (r *GroupRepository) UpdatePositions(ctx context.Context, userID string, positions map[string]int) error {
-	if r.isPostgreSQL {
-		return r.bulkUpdatePositionsPostgreSQL(ctx, userID, positions)
-	}
-	return r.loopUpdatePositions(ctx, userID, positions)
-}
-
-// bulkUpdatePositionsPostgreSQL uses PostgreSQL array operations
-func (r *GroupRepository) bulkUpdatePositionsPostgreSQL(ctx context.Context, userID string, positions map[string]int) error {
 	if len(positions) == 0 {
 		return nil
 	}
@@ -412,35 +377,6 @@ func (r *GroupRepository) bulkUpdatePositionsPostgreSQL(ctx context.Context, use
 
 	if int(rowsAffected) != len(positions) {
 		return fmt.Errorf("expected to update %d groups, but updated %d: %w", len(positions), rowsAffected, sql.ErrNoRows)
-	}
-
-	return tx.Commit()
-}
-
-// loopUpdatePositions uses individual UPDATE statements (SQLite compatible)
-func (r *GroupRepository) loopUpdatePositions(ctx context.Context, userID string, positions map[string]int) error {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	query := `UPDATE groups SET position = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND user_id = $3`
-
-	for groupID, position := range positions {
-		result, err := tx.ExecContext(ctx, query, position, groupID, userID)
-		if err != nil {
-			return err
-		}
-
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-
-		if rowsAffected == 0 {
-			return sql.ErrNoRows
-		}
 	}
 
 	return tx.Commit()

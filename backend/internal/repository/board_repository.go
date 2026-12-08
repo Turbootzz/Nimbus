@@ -360,7 +360,7 @@ func (r *BoardRepository) Delete(ctx context.Context, id, userID, moveTo string)
 			}
 		}
 	}
-	// Explicit, tiles first: they point at groups (and SQLite tests have no cascade)
+	// Explicit, tiles first: they point at groups
 	for _, table := range []string{"widgets", "services", "groups"} {
 		if err := exec("delete "+table, `DELETE FROM `+table+` WHERE board_id = $1 AND user_id = $2`, id, userID); err != nil {
 			return err

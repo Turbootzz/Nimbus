@@ -7,20 +7,15 @@ import (
 	"strings"
 
 	"github.com/lib/pq"
-	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/models"
 )
 
 type ServiceRepository struct {
-	db           *sql.DB
-	isPostgreSQL bool
+	db *sql.DB
 }
 
 func NewServiceRepository(sqlDB *sql.DB) *ServiceRepository {
-	return &ServiceRepository{
-		db:           sqlDB,
-		isPostgreSQL: db.IsPostgreSQL(sqlDB),
-	}
+	return &ServiceRepository{db: sqlDB}
 }
 
 // Create creates a new service
@@ -343,16 +338,8 @@ func (r *ServiceRepository) UpdateStatusWithResponseTime(ctx context.Context, id
 	return nil
 }
 
-// UpdatePositions updates positions for multiple services in a transaction
+// UpdatePositions updates positions for multiple services in one statement
 func (r *ServiceRepository) UpdatePositions(ctx context.Context, userID string, positions map[string]int) error {
-	if r.isPostgreSQL {
-		return r.bulkUpdatePositionsPostgreSQL(ctx, userID, positions)
-	}
-	return r.loopUpdatePositions(ctx, userID, positions)
-}
-
-// bulkUpdatePositionsPostgreSQL uses PostgreSQL array operations for optimal performance
-func (r *ServiceRepository) bulkUpdatePositionsPostgreSQL(ctx context.Context, userID string, positions map[string]int) error {
 	if len(positions) == 0 {
 		return nil
 	}
@@ -398,36 +385,6 @@ func (r *ServiceRepository) bulkUpdatePositionsPostgreSQL(ctx context.Context, u
 	// Verify all services were updated
 	if int(rowsAffected) != len(positions) {
 		return fmt.Errorf("expected to update %d services, but updated %d: %w", len(positions), rowsAffected, sql.ErrNoRows)
-	}
-
-	return tx.Commit()
-}
-
-// loopUpdatePositions uses individual UPDATE statements (SQLite compatible)
-func (r *ServiceRepository) loopUpdatePositions(ctx context.Context, userID string, positions map[string]int) error {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	// Verify all services belong to the user and update positions
-	query := `UPDATE services SET position = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND user_id = $3`
-
-	for serviceID, position := range positions {
-		result, err := tx.ExecContext(ctx, query, position, serviceID, userID)
-		if err != nil {
-			return err
-		}
-
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-
-		if rowsAffected == 0 {
-			return sql.ErrNoRows // Service doesn't exist or doesn't belong to user
-		}
 	}
 
 	return tx.Commit()
