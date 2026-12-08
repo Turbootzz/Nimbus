@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -67,21 +68,23 @@ func TestPublicStatusService_Whitelist(t *testing.T) {
 }
 
 func TestStatusPageService_CacheExpiresAfter30Seconds(t *testing.T) {
-	db := testutil.DB(t)
-	settingsRepo := repository.NewSettingsRepository(db)
+	settingsRepo := repository.NewSettingsRepository(testutil.DB(t))
 	ctx := context.Background()
+	// The groups are read through a closed handle: every rebuild that gets
+	// to the group fails, so an answer proves the cache
+	closed, err := sql.Open("postgres", "")
+	require.NoError(t, err)
+	require.NoError(t, closed.Close())
 
 	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
-	service := NewStatusPageService(settingsRepo, repository.NewGroupRepository(db), nil, nil, nil, t.TempDir())
+	service := NewStatusPageService(settingsRepo, repository.NewGroupRepository(closed), nil, nil, nil, t.TempDir())
 	service.now = func() time.Time { return now }
 
 	page, err := service.Public(ctx)
 	require.NoError(t, err)
 	require.Nil(t, page, "off by default")
 
-	// PostgreSQL refuses a group id that is not a uuid, so every rebuild
-	// fails and an answer proves the cache
-	require.NoError(t, settingsRepo.UpdateBatch(ctx, map[string]string{statusPageEnabledKey: "true", statusPageGroupKey: "broken"}, nil))
+	require.NoError(t, settingsRepo.UpdateBatch(ctx, map[string]string{statusPageEnabledKey: "true", statusPageGroupKey: testutil.ID("group")}, nil))
 
 	now = now.Add(statusPageCacheTTL - time.Second)
 	_, err = service.Public(context.Background())
