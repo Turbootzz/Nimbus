@@ -62,7 +62,6 @@ func TestGroupRepository_GetByID(t *testing.T) {
 		UserID:    testutil.ID("user-1"),
 		Name:      "Test Group",
 		Color:     "#ff0000",
-		Position:  0,
 		IsDefault: false,
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
@@ -131,7 +130,6 @@ func TestGroupRepository_GetAllByUserID(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Group 1",
 			Color:     "#ff0000",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -140,7 +138,6 @@ func TestGroupRepository_GetAllByUserID(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Group 2",
 			Color:     "#00ff00",
-			Position:  1,
 			IsDefault: false,
 			CreatedAt: time.Now().Add(1 * time.Second),
 			UpdatedAt: time.Now().Add(1 * time.Second),
@@ -149,7 +146,6 @@ func TestGroupRepository_GetAllByUserID(t *testing.T) {
 			UserID:    testutil.ID("user-2"),
 			Name:      "User 2 Group 1",
 			Color:     "#0000ff",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -280,7 +276,6 @@ func TestGroupRepository_GetDefaultByUserID(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "Default Group",
 			Color:     "#6366f1",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -289,7 +284,6 @@ func TestGroupRepository_GetDefaultByUserID(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "Regular Group",
 			Color:     "#ff0000",
-			Position:  1,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -347,7 +341,6 @@ func TestGroupRepository_Update(t *testing.T) {
 		UserID:    testutil.ID("user-1"),
 		Name:      "Original Name",
 		Color:     "#ff0000",
-		Position:  0,
 		IsDefault: false,
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
@@ -434,7 +427,6 @@ func TestGroupRepository_Delete(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "Regular Group",
 			Color:     "#ff0000",
-			Position:  1,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -443,7 +435,6 @@ func TestGroupRepository_Delete(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "Default Group",
 			Color:     "#6366f1",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -452,7 +443,6 @@ func TestGroupRepository_Delete(t *testing.T) {
 			UserID:    testutil.ID("user-2"),
 			Name:      "Other User Group",
 			Color:     "#0000ff",
-			Position:  0,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -545,7 +535,6 @@ func TestGroupRepository_UpdatePositions(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Group 1",
 			Color:     "#ff0000",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -554,7 +543,6 @@ func TestGroupRepository_UpdatePositions(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Group 2",
 			Color:     "#00ff00",
-			Position:  1,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -563,7 +551,6 @@ func TestGroupRepository_UpdatePositions(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Group 3",
 			Color:     "#0000ff",
-			Position:  2,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -572,7 +559,6 @@ func TestGroupRepository_UpdatePositions(t *testing.T) {
 			UserID:    testutil.ID("user-2"),
 			Name:      "User 2 Group 1",
 			Color:     "#ffff00",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -663,7 +649,6 @@ func TestGroupRepository_UpdatePositions_Transaction(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "Group 1",
 			Color:     "#ff0000",
-			Position:  0,
 			IsDefault: true,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -672,7 +657,6 @@ func TestGroupRepository_UpdatePositions_Transaction(t *testing.T) {
 			UserID:    testutil.ID("user-1"),
 			Name:      "Group 2",
 			Color:     "#00ff00",
-			Position:  1,
 			IsDefault: false,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -697,8 +681,9 @@ func TestGroupRepository_UpdatePositions_Transaction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to retrieve group-1: %v", err)
 	}
-	if group1.Position != 0 {
-		t.Errorf("UpdatePositions() transaction rollback failed: position = %v, want %v", group1.Position, 0)
+	// Still the position Create gave it
+	if group1.Position != groups[0].Position {
+		t.Errorf("UpdatePositions() transaction rollback failed: position = %v, want %v", group1.Position, groups[0].Position)
 	}
 }
 
@@ -824,7 +809,6 @@ func TestGroupRepository_Update_MonitoringEnabled(t *testing.T) {
 		UserID:            testutil.ID("user-1"),
 		Name:              "Test Group",
 		Color:             "#ff0000",
-		Position:          0,
 		IsDefault:         false,
 		MonitoringEnabled: true,
 		CreatedAt:         time.Now(),
