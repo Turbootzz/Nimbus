@@ -3,7 +3,6 @@ package services
 import (
 	"bufio"
 	"context"
-	"database/sql"
 	"net"
 	"os"
 	"strconv"
@@ -12,34 +11,11 @@ import (
 	"time"
 
 	"github.com/nimbus/backend/internal/repository"
-
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-func setupEmailTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS system_settings (
-			key TEXT PRIMARY KEY,
-			value TEXT NOT NULL,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_by TEXT
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
-	}
-
-	return db
-}
-
 func TestGetSMTPConfig_FromDatabase(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	// Clear env vars
@@ -61,7 +37,7 @@ func TestGetSMTPConfig_FromDatabase(t *testing.T) {
 		"smtp_enabled":    "true",
 	}
 	for k, v := range settings {
-		_, err := db.Exec("INSERT INTO system_settings (key, value) VALUES (?, ?)", k, v)
+		_, err := db.Exec("INSERT INTO system_settings (key, value) VALUES ($1, $2)", k, v)
 		if err != nil {
 			t.Fatalf("Failed to insert setting %s: %v", k, err)
 		}
@@ -90,7 +66,7 @@ func TestGetSMTPConfig_FromDatabase(t *testing.T) {
 }
 
 func TestGetSMTPConfig_FromEnvVars(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	os.Setenv("SMTP_HOST", "env.smtp.com")
@@ -128,7 +104,7 @@ func TestGetSMTPConfig_FromEnvVars(t *testing.T) {
 }
 
 func TestGetSMTPConfig_ExplicitDisabledNotOverridden(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	os.Unsetenv("SMTP_HOST")
@@ -139,7 +115,7 @@ func TestGetSMTPConfig_ExplicitDisabledNotOverridden(t *testing.T) {
 		"smtp_enabled": "false",
 	}
 	for k, v := range settings {
-		_, err := db.Exec("INSERT INTO system_settings (key, value) VALUES (?, ?)", k, v)
+		_, err := db.Exec("INSERT INTO system_settings (key, value) VALUES ($1, $2)", k, v)
 		if err != nil {
 			t.Fatalf("Failed to insert setting %s: %v", k, err)
 		}
@@ -162,7 +138,7 @@ func TestGetSMTPConfig_ExplicitDisabledNotOverridden(t *testing.T) {
 }
 
 func TestGetSMTPConfig_DefaultFromName(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	os.Unsetenv("SMTP_HOST")
@@ -182,7 +158,7 @@ func TestGetSMTPConfig_DefaultFromName(t *testing.T) {
 }
 
 func TestGetSMTPStatus_None(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	os.Unsetenv("SMTP_HOST")
@@ -200,7 +176,7 @@ func TestGetSMTPStatus_None(t *testing.T) {
 }
 
 func TestGetSMTPStatus_Env(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	os.Setenv("SMTP_HOST", "smtp.test.com")
@@ -219,12 +195,12 @@ func TestGetSMTPStatus_Env(t *testing.T) {
 }
 
 func TestGetSMTPStatus_Database(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	os.Unsetenv("SMTP_HOST")
 
-	_, err := db.Exec("INSERT INTO system_settings (key, value) VALUES (?, ?)", "smtp_host", "smtp.db.com")
+	_, err := db.Exec("INSERT INTO system_settings (key, value) VALUES ($1, $2)", "smtp_host", "smtp.db.com")
 	if err != nil {
 		t.Fatalf("Failed to insert: %v", err)
 	}
@@ -263,7 +239,7 @@ func TestSanitizeHeader(t *testing.T) {
 }
 
 func TestTestConnectionWithConfig_NotConfigured(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := repository.NewSettingsRepository(db)
@@ -279,7 +255,7 @@ func TestTestConnectionWithConfig_NotConfigured(t *testing.T) {
 }
 
 func TestTestConnectionWithConfig_DisabledSMTP(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	repo := repository.NewSettingsRepository(db)
@@ -398,7 +374,7 @@ func TestPrepare_AllowsNoTLSWithoutCredentials(t *testing.T) {
 }
 
 func TestGetSMTPConfig_TLSSettingsFromDatabase(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	t.Setenv("SMTP_HOST", "")
@@ -413,7 +389,7 @@ func TestGetSMTPConfig_TLSSettingsFromDatabase(t *testing.T) {
 		"smtp_tls_skip_verify": "true",
 	}
 	for k, v := range settings {
-		if _, err := db.Exec("INSERT INTO system_settings (key, value) VALUES (?, ?)", k, v); err != nil {
+		if _, err := db.Exec("INSERT INTO system_settings (key, value) VALUES ($1, $2)", k, v); err != nil {
 			t.Fatalf("Failed to insert setting %s: %v", k, err)
 		}
 	}
@@ -433,7 +409,7 @@ func TestGetSMTPConfig_TLSSettingsFromDatabase(t *testing.T) {
 }
 
 func TestGetSMTPConfig_TLSSettingsFromEnv(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	t.Setenv("SMTP_HOST", "mailpit")
@@ -456,13 +432,13 @@ func TestGetSMTPConfig_TLSSettingsFromEnv(t *testing.T) {
 }
 
 func TestGetSMTPConfig_DatabaseSkipVerifyOverridesEnv(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	t.Setenv("SMTP_HOST", "mailpit")
 	t.Setenv("SMTP_TLS_SKIP_VERIFY", "true")
 
-	if _, err := db.Exec("INSERT INTO system_settings (key, value) VALUES (?, ?)", "smtp_tls_skip_verify", "false"); err != nil {
+	if _, err := db.Exec("INSERT INTO system_settings (key, value) VALUES ($1, $2)", "smtp_tls_skip_verify", "false"); err != nil {
 		t.Fatalf("Failed to insert setting: %v", err)
 	}
 
@@ -542,7 +518,7 @@ func startFakeSMTP(t *testing.T) (host string, port int, delivered <-chan string
 }
 
 func TestSendEmail_PlaintextRelay(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	host, port, delivered := startFakeSMTP(t)
@@ -574,7 +550,7 @@ func TestSendEmail_PlaintextRelay(t *testing.T) {
 }
 
 func TestSendEmail_STARTTLSRequiredOnServerWithoutSupport(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	host, port, _ := startFakeSMTP(t)
@@ -598,7 +574,7 @@ func TestSendEmail_STARTTLSRequiredOnServerWithoutSupport(t *testing.T) {
 }
 
 func TestGetSMTPConfig_NoTLSIgnoresEnvCredentials(t *testing.T) {
-	db := setupEmailTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	t.Setenv("SMTP_HOST", "mailpit")
