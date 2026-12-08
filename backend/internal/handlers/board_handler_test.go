@@ -61,66 +61,23 @@ type boardFixture struct {
 // means not logged in
 func newBoardFixture(t *testing.T, pingInterval time.Duration) *boardFixture {
 	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-	// One connection: every connection to :memory: is a database of its own,
-	// and the stream reads from another goroutine
-	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`
-		CREATE TABLE users (id TEXT PRIMARY KEY, role TEXT NOT NULL DEFAULT 'user');
-		CREATE TABLE groups (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), user_id TEXT NOT NULL, name TEXT NOT NULL,
-			color TEXT DEFAULT '#0ea5e9', position INTEGER DEFAULT 0, is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1, tile_style TEXT NOT NULL DEFAULT 'cards',
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-		CREATE TABLE integrations (
-			id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, base_url TEXT NOT NULL,
-			auth_type TEXT NOT NULL DEFAULT 'none', credentials_enc BLOB, verify_tls INTEGER NOT NULL DEFAULT 1,
-			options TEXT NOT NULL DEFAULT '{}', refresh_seconds INTEGER NOT NULL DEFAULT 60,
-			last_test_at TIMESTAMP, last_test_ok INTEGER, last_error TEXT,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-		CREATE TABLE services (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), user_id TEXT NOT NULL, name TEXT NOT NULL,
-			url TEXT NOT NULL, icon TEXT DEFAULT '', icon_type TEXT DEFAULT 'emoji', icon_image_path TEXT DEFAULT '',
-			description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'unknown', response_time INTEGER,
-			position INTEGER DEFAULT 0, card_size TEXT DEFAULT '2x1', group_id TEXT, integration_id TEXT,
-			monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-		CREATE TABLE widgets (
-			id TEXT PRIMARY KEY, user_id TEXT NOT NULL, type TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
-			group_id TEXT, integration_id TEXT, config TEXT NOT NULL DEFAULT '{}', card_size TEXT NOT NULL DEFAULT '2x1',
-			position INTEGER NOT NULL DEFAULT 0, refresh_seconds INTEGER NOT NULL DEFAULT 300, enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-		CREATE TABLE widget_snapshots (
-			source_kind TEXT NOT NULL, source_id TEXT NOT NULL, user_id TEXT NOT NULL,
-			payload TEXT, error TEXT, fetched_at TIMESTAMP NOT NULL, PRIMARY KEY (source_kind, source_id)
-		);
-		CREATE TABLE service_status_logs (
-			id TEXT PRIMARY KEY, service_id TEXT NOT NULL, status TEXT NOT NULL, response_time INTEGER,
-			error_message TEXT, checked_at TIMESTAMP NOT NULL
-		);
-	`)
-	require.NoError(t, err)
-	testutil.AddBoards(t, db)
-	_, err = db.Exec(`
-		INSERT INTO users (id, role) VALUES ('` + boardAdminID + `', 'admin'), ('` + boardOtherAdminID + `', 'admin'), ('` + boardUserID + `', 'user');
+	db := testutil.DB(t)
+	for id, role := range boardTestRoles {
+		insertUser(t, db, &models.User{ID: id, Role: role})
+	}
+	_, err := db.Exec(`
 		INSERT INTO boards (id, user_id, name, slug, position, is_shared) VALUES
-			('` + sharedBoardID + `', '` + boardAdminID + `', 'Family', 'family', 1, 1),
-			('` + privateBoardID + `', '` + boardAdminID + `', 'Lab', 'lab', 2, 0);
+			('` + sharedBoardID + `', '` + boardAdminID + `', 'Family', 'family', 1, TRUE),
+			('` + privateBoardID + `', '` + boardAdminID + `', 'Lab', 'lab', 2, FALSE);
 		INSERT INTO groups (id, user_id, board_id, name, is_default) VALUES
-			('` + sharedGroupID + `', '` + boardAdminID + `', '` + sharedBoardID + `', 'Media', 1),
-			('` + privateGroupID + `', '` + boardAdminID + `', '` + privateBoardID + `', 'Servers', 1);
+			('` + sharedGroupID + `', '` + boardAdminID + `', '` + sharedBoardID + `', 'Media', TRUE),
+			('` + privateGroupID + `', '` + boardAdminID + `', '` + privateBoardID + `', 'Servers', TRUE);
 		INSERT INTO integrations (id, user_id, kind, name, base_url, options) VALUES
 			('` + sharedIntegrationID + `', '` + boardAdminID + `', 'handler-fake', 'Sonarr', 'http://sonarr.lan:8989', '{"library":"tv","empty":""}'),
 			('` + privateIntegrationID + `', '` + boardAdminID + `', 'handler-fake', 'Proxmox', 'http://pve.lan:8006', '{}');
-		INSERT INTO services (id, user_id, board_id, name, url, integration_id, position) VALUES
-			('` + sharedServiceID + `', '` + boardAdminID + `', '` + sharedBoardID + `', 'Jellyfin', 'http://admin:pw@jellyfin.lan', '` + sharedIntegrationID + `', 1),
-			('` + privateServiceID + `', '` + boardAdminID + `', '` + privateBoardID + `', 'Proxmox', 'http://pve.lan', '` + privateIntegrationID + `', 2);
+		INSERT INTO services (id, user_id, board_id, name, url, description, integration_id, position) VALUES
+			('` + sharedServiceID + `', '` + boardAdminID + `', '` + sharedBoardID + `', 'Jellyfin', 'http://admin:pw@jellyfin.lan', '', '` + sharedIntegrationID + `', 1),
+			('` + privateServiceID + `', '` + boardAdminID + `', '` + privateBoardID + `', 'Proxmox', 'http://pve.lan', '', '` + privateIntegrationID + `', 2);
 		INSERT INTO widgets (id, user_id, board_id, type, title, config, position) VALUES
 			('` + sharedWidgetID + `', '` + boardAdminID + `', '` + sharedBoardID + `', 'rss', 'News', '{"url":"https://feeds.test/private?key=s3cret"}', 3),
 			('` + privateWidgetID + `', '` + boardAdminID + `', '` + privateBoardID + `', 'markdown', 'Passwords', '{"content":"root / hunter2"}', 4);
@@ -254,9 +211,8 @@ func TestBoards_ReadMatrix(t *testing.T) {
 			assert.Equal(t, who.private, status, "%s opens the stream of the private board", who.name)
 		}
 
-		// Metrics follow the board the service is on. The metrics query is
-		// Postgres only: on SQLite a 500 from it means access was granted.
-		for path, granted := range map[string]int{"/metrics/%s": 500, "/services/%s/status-logs": 200} {
+		// Metrics follow the board the service is on
+		for path, granted := range map[string]int{"/metrics/%s": 200, "/services/%s/status-logs": 200} {
 			want := func(access int) int {
 				return map[int]int{200: granted, 404: 403, 401: 401}[access]
 			}
@@ -302,22 +258,27 @@ func TestBoards_WriteMatrix(t *testing.T) {
 		{"delete board", "DELETE", "/boards/" + sharedBoardID, "", 204},
 		{"delete board, keeping its tiles", "DELETE", "/boards/" + sharedBoardID + "?move_to=" + privateBoardID, "", 204},
 	}
+	// Each in a subtest: its database goes back when it ends
 	for _, write := range writes {
 		for _, who := range []struct{ name, userID string }{{"other admin", boardOtherAdminID}, {"other user", boardUserID}, {"anonymous", ""}} {
-			f := newBoardFixture(t, time.Minute)
-			before := snapshotBoards(t, f)
-			status, body := f.do(t, who.userID, write.method, write.path, write.body)
-			if who.userID == "" {
-				assert.Equal(t, 401, status, "%s: %s as %s: %s", write.name, write.path, who.name, body)
-			} else {
-				assert.Contains(t, []int{400, 403, 404}, status, "%s as %s: %s", write.name, who.name, body)
-			}
-			assert.Equal(t, before, snapshotBoards(t, f), "%s as %s changed the owner's boards", write.name, who.name)
+			t.Run(write.name+" as "+who.name, func(t *testing.T) {
+				f := newBoardFixture(t, time.Minute)
+				before := snapshotBoards(t, f)
+				status, body := f.do(t, who.userID, write.method, write.path, write.body)
+				if who.userID == "" {
+					assert.Equal(t, 401, status, "%s: %s as %s: %s", write.name, write.path, who.name, body)
+				} else {
+					assert.Contains(t, []int{400, 403, 404}, status, "%s as %s: %s", write.name, who.name, body)
+				}
+				assert.Equal(t, before, snapshotBoards(t, f), "%s as %s changed the owner's boards", write.name, who.name)
+			})
 		}
 		if write.owner != 0 {
-			f := newBoardFixture(t, time.Minute)
-			status, body := f.do(t, boardAdminID, write.method, write.path, write.body)
-			assert.Equal(t, write.owner, status, "%s as owner: %s", write.name, body)
+			t.Run(write.name+" as owner", func(t *testing.T) {
+				f := newBoardFixture(t, time.Minute)
+				status, body := f.do(t, boardAdminID, write.method, write.path, write.body)
+				assert.Equal(t, write.owner, status, "%s as owner: %s", write.name, body)
+			})
 		}
 	}
 }
@@ -328,10 +289,10 @@ func snapshotBoards(t *testing.T, f *boardFixture) string {
 	t.Helper()
 	var out []string
 	for _, query := range []string{
-		`SELECT id || '|' || name || '|' || slug || '|' || position || '|' || is_shared FROM boards WHERE user_id = ? ORDER BY id`,
-		`SELECT id || '|' || name || '|' || board_id || '|' || position FROM groups WHERE user_id = ? ORDER BY id`,
-		`SELECT id || '|' || name || '|' || board_id || '|' || position || '|' || COALESCE(group_id, '') FROM services WHERE user_id = ? ORDER BY id`,
-		`SELECT id || '|' || title || '|' || board_id || '|' || position FROM widgets WHERE user_id = ? ORDER BY id`,
+		`SELECT id || '|' || name || '|' || slug || '|' || position || '|' || is_shared FROM boards WHERE user_id = $1 ORDER BY id`,
+		`SELECT id || '|' || name || '|' || board_id || '|' || position FROM groups WHERE user_id = $1 ORDER BY id`,
+		`SELECT id || '|' || name || '|' || board_id || '|' || position || '|' || COALESCE(CAST(group_id AS TEXT), '') FROM services WHERE user_id = $1 ORDER BY id`,
+		`SELECT id || '|' || title || '|' || board_id || '|' || position FROM widgets WHERE user_id = $1 ORDER BY id`,
 	} {
 		rows, err := f.db.Query(query, boardAdminID)
 		require.NoError(t, err)
@@ -377,7 +338,7 @@ func TestBoards_ViewerSeesOnlyWhatTheBoardShows(t *testing.T) {
 	_, body = f.do(t, boardAdminID, http.MethodGet, "/services?board="+sharedBoardID, "")
 	assert.Contains(t, body, "admin:pw@jellyfin.lan", "the owner gets the URL they saved")
 	_, err := f.db.Exec(`UPDATE services SET url = 'http://jellyfin.lan/web?api_key=s3cret', icon_type = 'image_url',
-		icon_image_path = 'https://icons.lan/j.png?token=s3cret' WHERE id = ?`, sharedServiceID)
+		icon_image_path = 'https://icons.lan/j.png?token=s3cret' WHERE id = $1`, sharedServiceID)
 	require.NoError(t, err)
 	_, body = f.do(t, boardUserID, http.MethodGet, "/services?board="+sharedBoardID, "")
 	assert.Contains(t, body, `"url":"http://jellyfin.lan/web"`, "nor the keys in its query")
@@ -395,8 +356,8 @@ func TestBoards_ViewerSeesOnlyWhatTheBoardShows(t *testing.T) {
 	assert.NotContains(t, body, boardAdminID)
 	// Links the browser renders keep all but a user name and password
 	_, err = f.db.Exec(`INSERT INTO widgets (id, user_id, board_id, type, title, config) VALUES
-		('e0000000-0000-0000-0000-0000000000f1', ?, ?, 'bookmarks', 'Links', '{"items":[{"name":"NAS","url":"http://admin:pw@nas.lan/?tab=1"}]}'),
-		('e0000000-0000-0000-0000-0000000000f2', ?, ?, 'markdown', 'Note', '{"content":"[NAS](http://admin:pw@nas.lan)"}')`,
+		('e0000000-0000-0000-0000-0000000000f1', $1, $2, 'bookmarks', 'Links', '{"items":[{"name":"NAS","url":"http://admin:pw@nas.lan/?tab=1"}]}'),
+		('e0000000-0000-0000-0000-0000000000f2', $3, $4, 'markdown', 'Note', '{"content":"[NAS](http://admin:pw@nas.lan)"}')`,
 		boardAdminID, sharedBoardID, boardAdminID, sharedBoardID)
 	require.NoError(t, err)
 	_, body = f.do(t, boardUserID, http.MethodGet, "/widgets?board="+sharedBoardID, "")
@@ -440,10 +401,10 @@ func TestBoards_ViewerSeesOnlyWhatTheBoardShows(t *testing.T) {
 	// A viewer can't put their own tile on the shared board, nor use its group
 	status, body = f.do(t, boardUserID, http.MethodPost, "/services", `{"name":"Mine","url":"http://mine.lan","group_id":"`+sharedGroupID+`"}`)
 	assert.Equal(t, 403, status, body)
-	assert.Equal(t, 0, f.count(t, `SELECT COUNT(*) FROM services WHERE user_id = ?`, boardUserID))
+	assert.Equal(t, 0, f.count(t, `SELECT COUNT(*) FROM services WHERE user_id = $1`, boardUserID))
 
 	// A tile is read through a board only when the board's owner owns it too
-	_, err = f.db.Exec(`INSERT INTO services (id, user_id, board_id, name, url) VALUES ('d0000000-0000-0000-0000-0000000000ff', ?, ?, 'Stray', 'http://stray.lan')`, boardUserID, sharedBoardID)
+	_, err = f.db.Exec(`INSERT INTO services (id, user_id, board_id, name, url, description) VALUES ('d0000000-0000-0000-0000-0000000000ff', $1, $2, 'Stray', 'http://stray.lan', '')`, boardUserID, sharedBoardID)
 	require.NoError(t, err)
 	status, _ = f.do(t, boardOtherAdminID, http.MethodGet, "/services/d0000000-0000-0000-0000-0000000000ff/status-logs", "")
 	assert.Equal(t, 403, status)
@@ -452,7 +413,7 @@ func TestBoards_ViewerSeesOnlyWhatTheBoardShows(t *testing.T) {
 func TestBoards_SharedNeedsAnAdminOwner(t *testing.T) {
 	f := newBoardFixture(t, time.Minute)
 	// Demoted: the board is private again without anyone touching it
-	_, err := f.db.Exec(`UPDATE users SET role = 'user' WHERE id = ?`, boardAdminID)
+	_, err := f.db.Exec(`UPDATE users SET role = 'user' WHERE id = $1`, boardAdminID)
 	require.NoError(t, err)
 
 	status, _ := f.do(t, boardUserID, http.MethodGet, "/services?board="+sharedBoardID, "")
@@ -476,7 +437,7 @@ func TestBoards_ManageOwnBoards(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(body), &media))
 	assert.Equal(t, "media-room", media.Slug)
 	assert.True(t, media.Owned && media.CanEdit && !media.IsShared && !media.IsDefault)
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM groups WHERE board_id = ? AND is_default = 1`, media.ID), "a board starts with its default group")
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM groups WHERE board_id = $1 AND is_default`, media.ID), "a board starts with its default group")
 
 	status, body = f.do(t, boardUserID, http.MethodPost, "/boards", `{"name":"Media room!"}`)
 	require.Equal(t, 201, status, body)
@@ -532,7 +493,7 @@ func TestBoards_ManageOwnBoards(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(body), &plex))
 	assert.Equal(t, second.ID, plex.BoardID)
 	assert.Nil(t, plex.GroupID)
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM services WHERE id = ? AND board_id = ? AND group_id IS NULL AND position = ?`, plex.ID, second.ID, plex.Position))
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM services WHERE id = $1 AND board_id = $2 AND group_id IS NULL AND position = $3`, plex.ID, second.ID, plex.Position))
 
 	status, body = f.do(t, boardUserID, http.MethodPost, "/widgets", `{"type":"clock","board_id":"`+media.ID+`","group_id":"`+films.ID+`"}`)
 	require.Equal(t, 201, status, body)
@@ -553,12 +514,12 @@ func TestBoards_ManageOwnBoards(t *testing.T) {
 	assert.Equal(t, 404, status, body)
 	status, body = f.do(t, boardUserID, http.MethodPut, "/widgets/"+clock.ID, `{"board_id":"`+sharedBoardID+`"}`)
 	assert.Equal(t, 400, status, body)
-	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM services WHERE board_id = ? AND user_id = ?`, sharedBoardID, boardUserID)+
-		f.count(t, `SELECT COUNT(*) FROM widgets WHERE board_id = ? AND user_id = ?`, sharedBoardID, boardUserID))
+	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM services WHERE board_id = $1 AND user_id = $2`, sharedBoardID, boardUserID)+
+		f.count(t, `SELECT COUNT(*) FROM widgets WHERE board_id = $1 AND user_id = $2`, sharedBoardID, boardUserID))
 	// Nor reorder its groups (the user has groups, so the position is in range)
 	status, body = f.do(t, boardUserID, http.MethodPut, "/groups/reorder", `{"groups":[{"id":"`+sharedGroupID+`","position":1}]}`)
 	assert.Equal(t, 404, status, body)
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM groups WHERE id = ? AND position = 0`, sharedGroupID))
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM groups WHERE id = $1 AND position = 0`, sharedGroupID))
 	status, body = f.do(t, boardAdminID, http.MethodPut, "/groups/reorder", `{"groups":[{"id":"`+sharedGroupID+`","position":1}]}`)
 	assert.Equal(t, 200, status, "the owner can: %s", body)
 
@@ -594,14 +555,14 @@ func TestBoards_ManageOwnBoards(t *testing.T) {
 	assert.Equal(t, 400, status, "tiles can't move to someone else's board: %s", body)
 	status, body = f.do(t, boardUserID, http.MethodDelete, "/boards/"+second.ID+"?move_to="+media.ID, "")
 	require.Equal(t, 204, status, body)
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM services WHERE id = ? AND board_id = ?`, plex.ID, media.ID))
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM widgets WHERE id = ? AND board_id = ?`, clock.ID, media.ID))
-	assert.Equal(t, 0, f.count(t, `SELECT COUNT(*) FROM groups WHERE board_id = ?`, second.ID))
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM services WHERE id = $1 AND board_id = $2`, plex.ID, media.ID))
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM widgets WHERE id = $1 AND board_id = $2`, clock.ID, media.ID))
+	assert.Equal(t, 0, f.count(t, `SELECT COUNT(*) FROM groups WHERE board_id = $1`, second.ID))
 	status, body = f.do(t, boardUserID, http.MethodDelete, "/boards/"+media.ID, "")
 	require.Equal(t, 204, status, body)
-	assert.Equal(t, 0, f.count(t, `SELECT COUNT(*) FROM services WHERE id = ?`, plex.ID))
-	assert.Equal(t, 0, f.count(t, `SELECT COUNT(*) FROM groups WHERE id = ?`, films.ID))
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM services WHERE user_id = ?`, boardUserID), "the default board's service stays")
+	assert.Equal(t, 0, f.count(t, `SELECT COUNT(*) FROM services WHERE id = $1`, plex.ID))
+	assert.Equal(t, 0, f.count(t, `SELECT COUNT(*) FROM groups WHERE id = $1`, films.ID))
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM services WHERE user_id = $1`, boardUserID), "the default board's service stays")
 }
 
 // A rename that read the board before an unshare edits the board as stored,
@@ -625,7 +586,7 @@ func TestBoards_UpdateAppliesToTheStoredBoard(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.False(t, renamed.IsShared)
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM boards WHERE id = ? AND name = 'Family night' AND is_shared = 0`, sharedBoardID))
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM boards WHERE id = $1 AND name = 'Family night' AND NOT is_shared`, sharedBoardID))
 
 	// A refused edit changes nothing
 	_, err = boards.Update(ctx, sharedBoardID, boardAdminID, func(b *models.Board) error {
@@ -641,27 +602,33 @@ func TestBoards_UpdateAppliesToTheStoredBoard(t *testing.T) {
 func TestBoards_MoveAndEditAreOneWrite(t *testing.T) {
 	f := newBoardFixture(t, time.Minute)
 	_, err := f.db.Exec(`
-		CREATE TRIGGER refuse_widget BEFORE UPDATE ON widgets WHEN NEW.title = 'boom' BEGIN SELECT RAISE(ABORT, 'refused'); END;
-		CREATE TRIGGER refuse_service BEFORE UPDATE ON services WHEN NEW.name = 'boom' BEGIN SELECT RAISE(ABORT, 'refused'); END;`)
+		CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+		CREATE TRIGGER refuse_widget BEFORE UPDATE ON widgets FOR EACH ROW WHEN (NEW.title = 'boom') EXECUTE FUNCTION refuse();
+		CREATE TRIGGER refuse_service BEFORE UPDATE ON services FOR EACH ROW WHEN (NEW.name = 'boom') EXECUTE FUNCTION refuse();`)
 	require.NoError(t, err)
+	// The database is used again by later tests, which only empty its tables
+	t.Cleanup(func() {
+		_, err := f.db.Exec(`DROP TRIGGER refuse_widget ON widgets; DROP TRIGGER refuse_service ON services; DROP FUNCTION refuse()`)
+		assert.NoError(t, err)
+	})
 
 	status, body := f.do(t, boardAdminID, http.MethodPut, "/widgets/"+privateWidgetID, `{"board_id":"`+sharedBoardID+`","title":"boom"}`)
 	assert.Equal(t, 500, status, body)
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM widgets WHERE id = ? AND board_id = ?`, privateWidgetID, privateBoardID),
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM widgets WHERE id = $1 AND board_id = $2`, privateWidgetID, privateBoardID),
 		"the widget, with its private config, stays off the shared board")
 	status, body = f.do(t, boardAdminID, http.MethodPut, "/services/"+privateServiceID, `{"board_id":"`+sharedBoardID+`","name":"boom"}`)
 	assert.Equal(t, 500, status, body)
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM services WHERE id = ? AND board_id = ?`, privateServiceID, privateBoardID))
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM services WHERE id = $1 AND board_id = $2`, privateServiceID, privateBoardID))
 
 	// The new config and a group of the new board come along
 	status, body = f.do(t, boardAdminID, http.MethodPut, "/widgets/"+privateWidgetID,
 		`{"board_id":"`+sharedBoardID+`","group_id":"`+sharedGroupID+`","config":{"content":"for everyone"}}`)
 	require.Equal(t, 200, status, body)
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM widgets WHERE id = ? AND board_id = ? AND group_id = ? AND config LIKE '%for everyone%'`,
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM widgets WHERE id = $1 AND board_id = $2 AND group_id = $3 AND CAST(config AS TEXT) LIKE '%for everyone%'`,
 		privateWidgetID, sharedBoardID, sharedGroupID))
 	status, body = f.do(t, boardAdminID, http.MethodPut, "/services/"+privateServiceID, `{"board_id":"`+sharedBoardID+`","group_id":"`+sharedGroupID+`"}`)
 	require.Equal(t, 200, status, body)
-	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM services WHERE id = ? AND board_id = ? AND group_id = ?`, privateServiceID, sharedBoardID, sharedGroupID))
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM services WHERE id = $1 AND board_id = $2 AND group_id = $3`, privateServiceID, sharedBoardID, sharedGroupID))
 }
 
 func TestBoards_Limit(t *testing.T) {
@@ -729,7 +696,7 @@ func TestBoards_ViewerStream(t *testing.T) {
 	assert.NoError(t, err)
 
 	// A tile that leaves the board stops arriving after the next ping
-	_, err = f.db.Exec(`UPDATE widgets SET board_id = ? WHERE id = ?`, privateBoardID, sharedWidgetID)
+	_, err = f.db.Exec(`UPDATE widgets SET board_id = $1 WHERE id = $2`, privateBoardID, sharedWidgetID)
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
 	f.live.Record(widget(sharedWidgetID), map[string]int{"moved": 1}, nil)
@@ -737,7 +704,7 @@ func TestBoards_ViewerStream(t *testing.T) {
 	assert.Contains(t, nextEvent(), `"status":"offline"`, "the widget's snapshot was skipped")
 
 	// Unsharing ends the stream
-	_, err = f.db.Exec(`UPDATE boards SET is_shared = 0 WHERE id = ?`, sharedBoardID)
+	_, err = f.db.Exec(`UPDATE boards SET is_shared = FALSE WHERE id = $1`, sharedBoardID)
 	require.NoError(t, err)
 	ended := make(chan struct{})
 	go func() {
@@ -834,7 +801,7 @@ func TestBoards_ReaderGivesAViewerTheViewerVersion(t *testing.T) {
 	assert.Empty(t, mine.Services)
 
 	// The user's own board by name goes before a shared board by slug
-	_, err = f.db.Exec(`INSERT INTO boards (id, user_id, name, slug, position) VALUES ('b0000000-0000-0000-0000-0000000000f1', ?, 'Family', 'ours', 3)`, boardUserID)
+	_, err = f.db.Exec(`INSERT INTO boards (id, user_id, name, slug, position) VALUES ('b0000000-0000-0000-0000-0000000000f1', $1, 'Family', 'ours', 3)`, boardUserID)
 	require.NoError(t, err)
 	ours, err := reader.Read(ctx, boardUserID, "family")
 	require.NoError(t, err)
