@@ -19,6 +19,7 @@ var testServiceID = testutil.ID("test-service-1")
 // setupCleanupTestDB returns a migrated database with one user and its
 // service testServiceID
 func setupCleanupTestDB(t *testing.T) *sql.DB {
+	t.Helper()
 	db := testutil.DB(t)
 	user := testutil.ID("user-1")
 	if _, err := db.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'user-1@example.com', 'User', 'hash', 'user')`, user); err != nil {
