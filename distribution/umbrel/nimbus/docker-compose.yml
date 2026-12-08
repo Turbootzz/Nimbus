@@ -7,7 +7,7 @@ services:
       APP_PORT: 3000
 
   web:
-    image: turboot/nimbus:2.0.0@sha256:a943e84349468840b406c480b4e1e980317bb0188fd27e2a194ceeabd8ae4c4a
+    image: turboot/nimbus:2.1.1@sha256:c90eedc86141279a1b643406dde3177f6ff74543cb618d8f1ece3ab489fb6149
     restart: on-failure
     environment:
       DB_HOST: nimbus_db_1

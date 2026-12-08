@@ -7,7 +7,7 @@
   "dynamic_config": true,
   "id": "nimbus",
   "tipi_version": 1,
-  "version": "2.0.0",
+  "version": "2.1.1",
   "categories": ["utilities"],
   "description": "Nimbus is a self-hosted, multi-user dashboard for your homelab. It checks whether your services are online, shows widgets next to them and puts live numbers from your apps on their tiles.",
   "short_desc": "Homelab dashboard with health checks, widgets and app integrations",
