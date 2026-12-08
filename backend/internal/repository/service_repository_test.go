@@ -3,77 +3,42 @@ package repository
 import (
 	"context"
 	"database/sql"
-	"github.com/nimbus/backend/internal/testutil"
 	"testing"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupTestDB creates an in-memory SQLite database for testing
+// setupTestDB has two users, user-1 and user-2
 func setupTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	// Create services table with SQLite-compatible schema
-	// Note: Using RETURNING in SQLite requires enabling it
-	schema := `
-		CREATE TABLE IF NOT EXISTS services (
-			id TEXT PRIMARY KEY,
-			integration_id TEXT,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT,
-			icon_type TEXT DEFAULT 'emoji',
-			icon_image_path TEXT DEFAULT '',
-			description TEXT,
-			status TEXT NOT NULL,
-			response_time INTEGER,
-			position INTEGER DEFAULT 0,
-			card_size TEXT DEFAULT '2x1',
-			group_id TEXT,
-			monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
+	t.Helper()
+	db := testutil.DB(t)
+	seedUser(t, db, "user-1")
+	seedUser(t, db, "user-2")
 	return db
 }
 
-// createServiceDirectly inserts a service without using the repository's Create method
-// This bypasses the RETURNING clause issue in SQLite
+// createServiceDirectly inserts a service as given, for a test that needs
+// its ID or position: Create picks both. An empty BoardID is the user's
+// default board.
 func createServiceDirectly(t *testing.T, db *sql.DB, service *models.Service) {
+	t.Helper()
 	query := `
-		INSERT INTO services (id, user_id, name, url, icon, icon_type, icon_image_path, description, status, response_time, position, card_size, group_id, monitoring_enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO services (id, user_id, name, url, icon, icon_type, icon_image_path, description, status, response_time, position, card_size, group_id, monitoring_enabled, created_at, updated_at, board_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 	`
 	// Use default values for new fields if not set
 	iconType := service.IconType
 	if iconType == "" {
 		iconType = models.IconTypeEmoji
 	}
-	iconImagePath := service.IconImagePath
-	if iconImagePath == "" {
-		iconImagePath = ""
-	}
 	cardSize := service.CardSize
 	if cardSize == "" {
 		cardSize = models.DefaultCardSize
 	}
-	// Default monitoring_enabled to true
-	monitoringEnabled := 1
-	if !service.MonitoringEnabled {
-		monitoringEnabled = 0
+	if service.BoardID == "" {
+		service.BoardID = defaultBoardOf(t, db, service.UserID)
 	}
 
 	_, err := db.Exec(
@@ -84,16 +49,17 @@ func createServiceDirectly(t *testing.T, db *sql.DB, service *models.Service) {
 		service.URL,
 		service.Icon,
 		iconType,
-		iconImagePath,
+		service.IconImagePath,
 		service.Description,
 		service.Status,
 		service.ResponseTime,
 		service.Position,
 		cardSize,
 		service.GroupID,
-		monitoringEnabled,
+		service.MonitoringEnabled,
 		service.CreatedAt,
 		service.UpdatedAt,
+		service.BoardID,
 	)
 	if err != nil {
 		t.Fatalf("Failed to create service directly: %v", err)
@@ -104,6 +70,7 @@ func TestServiceRepository_Create(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
 
+	repo := NewServiceRepository(db)
 	ctx := context.Background()
 
 	tests := []struct {
@@ -114,13 +81,14 @@ func TestServiceRepository_Create(t *testing.T) {
 		{
 			name: "Create valid service",
 			service: &models.Service{
-				ID:          "service-1",
-				UserID:      "user-1",
+				UserID:      testutil.ID("user-1"),
 				Name:        "Test Service",
 				URL:         "https://example.com",
 				Icon:        "🔗",
 				Description: "Test description",
 				Status:      models.StatusUnknown,
+				IconType:    models.IconTypeEmoji,
+				CardSize:    models.CardSize2x1,
 				CreatedAt:   time.Now(),
 				UpdatedAt:   time.Now(),
 			},
@@ -129,12 +97,13 @@ func TestServiceRepository_Create(t *testing.T) {
 		{
 			name: "Create service with minimal fields",
 			service: &models.Service{
-				ID:        "service-2",
-				UserID:    "user-1",
+				UserID:    testutil.ID("user-1"),
 				Name:      "Minimal Service",
 				URL:       "https://minimal.com",
 				Icon:      "",
 				Status:    models.StatusUnknown,
+				IconType:  models.IconTypeEmoji,
+				CardSize:  models.CardSize2x1,
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
 			},
@@ -144,12 +113,13 @@ func TestServiceRepository_Create(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Test using direct insert (bypasses RETURNING clause)
-			createServiceDirectly(t, db, tt.service)
+			if err := repo.Create(ctx, tt.service); (err != nil) != tt.wantErr {
+				t.Fatalf("Create() error = %v, wantErr %v", err, tt.wantErr)
+			}
 
 			// Verify service was created by reading it back
 			var count int
-			err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM services WHERE id = ?", tt.service.ID).Scan(&count)
+			err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM services WHERE id = $1", tt.service.ID).Scan(&count)
 			if err != nil {
 				t.Errorf("Failed to verify service creation: %v", err)
 			}
@@ -169,8 +139,8 @@ func TestServiceRepository_GetByID(t *testing.T) {
 
 	// Create test service
 	testService := &models.Service{
-		ID:          "service-1",
-		UserID:      "user-1",
+		ID:          testutil.ID("service-1"),
+		UserID:      testutil.ID("user-1"),
 		Name:        "Test Service",
 		URL:         "https://example.com",
 		Icon:        "🔗",
@@ -190,13 +160,13 @@ func TestServiceRepository_GetByID(t *testing.T) {
 	}{
 		{
 			name:      "Get existing service",
-			id:        "service-1",
+			id:        testutil.ID("service-1"),
 			wantErr:   false,
 			expectNil: false,
 		},
 		{
 			name:      "Get non-existent service",
-			id:        "non-existent",
+			id:        testutil.ID("non-existent"),
 			wantErr:   true,
 			expectNil: true,
 		},
@@ -240,8 +210,8 @@ func TestServiceRepository_GetAllByUserID(t *testing.T) {
 	// Create test services for different users
 	services := []*models.Service{
 		{
-			ID:        "service-1",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-1"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Service 1",
 			URL:       "https://example1.com",
 			Icon:      "🔗",
@@ -250,8 +220,8 @@ func TestServiceRepository_GetAllByUserID(t *testing.T) {
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "service-2",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-2"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Service 2",
 			URL:       "https://example2.com",
 			Icon:      "🔗",
@@ -260,8 +230,8 @@ func TestServiceRepository_GetAllByUserID(t *testing.T) {
 			UpdatedAt: time.Now().Add(1 * time.Second),
 		},
 		{
-			ID:        "service-3",
-			UserID:    "user-2",
+			ID:        testutil.ID("service-3"),
+			UserID:    testutil.ID("user-2"),
 			Name:      "User 2 Service 1",
 			URL:       "https://example3.com",
 			Icon:      "🔗",
@@ -282,17 +252,17 @@ func TestServiceRepository_GetAllByUserID(t *testing.T) {
 	}{
 		{
 			name:          "Get services for user with 2 services",
-			userID:        "user-1",
+			userID:        testutil.ID("user-1"),
 			expectedCount: 2,
 		},
 		{
 			name:          "Get services for user with 1 service",
-			userID:        "user-2",
+			userID:        testutil.ID("user-2"),
 			expectedCount: 1,
 		},
 		{
 			name:          "Get services for user with no services",
-			userID:        "user-3",
+			userID:        testutil.ID("user-3"),
 			expectedCount: 0,
 		},
 	}
@@ -323,12 +293,13 @@ func TestServiceRepository_GetAll(t *testing.T) {
 
 	repo := NewServiceRepository(db)
 	ctx := context.Background()
+	seedUser(t, db, "user-3")
 
 	// Create test services for different users
 	services := []*models.Service{
 		{
-			ID:                "service-1",
-			UserID:            "user-1",
+			ID:                testutil.ID("service-1"),
+			UserID:            testutil.ID("user-1"),
 			Name:              "Service 1",
 			URL:               "https://example1.com",
 			Icon:              "🔗",
@@ -338,8 +309,8 @@ func TestServiceRepository_GetAll(t *testing.T) {
 			UpdatedAt:         time.Now(),
 		},
 		{
-			ID:                "service-2",
-			UserID:            "user-2",
+			ID:                testutil.ID("service-2"),
+			UserID:            testutil.ID("user-2"),
 			Name:              "Service 2",
 			URL:               "https://example2.com",
 			Icon:              "🔗",
@@ -349,8 +320,8 @@ func TestServiceRepository_GetAll(t *testing.T) {
 			UpdatedAt:         time.Now(),
 		},
 		{
-			ID:                "service-3",
-			UserID:            "user-3",
+			ID:                testutil.ID("service-3"),
+			UserID:            testutil.ID("user-3"),
 			Name:              "Service 3",
 			URL:               "https://example3.com",
 			Icon:              "🔗",
@@ -389,74 +360,22 @@ func TestServiceRepository_GetAll(t *testing.T) {
 }
 
 func TestServiceRepository_GetAllForMonitoring(t *testing.T) {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
+	db := setupTestDB(t)
 	defer db.Close()
-
-	// Create services table
-	servicesSchema := `
-		CREATE TABLE IF NOT EXISTS services (
-			id TEXT PRIMARY KEY,
-			integration_id TEXT,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT,
-			icon_type TEXT DEFAULT 'emoji',
-			icon_image_path TEXT DEFAULT '',
-			description TEXT,
-			status TEXT NOT NULL,
-			response_time INTEGER,
-			position INTEGER DEFAULT 0,
-			card_size TEXT DEFAULT '2x1',
-			group_id TEXT,
-			monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-	`
-	if _, err := db.Exec(servicesSchema); err != nil {
-		t.Fatalf("Failed to create services table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
-	// Create groups table (needed for LEFT JOIN)
-	groupsSchema := `
-		CREATE TABLE IF NOT EXISTS groups (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			color TEXT DEFAULT '#0ea5e9',
-			position INTEGER DEFAULT 0,
-			is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-	`
-	if _, err := db.Exec(groupsSchema); err != nil {
-		t.Fatalf("Failed to create groups table: %v", err)
-	}
-	testutil.AddBoards(t, db)
 
 	repo := NewServiceRepository(db)
 	ctx := context.Background()
 
 	now := time.Now()
 	// Insert test services directly
-	_, err = db.Exec(`
-		INSERT INTO services (id, user_id, name, url, icon, description, status, monitoring_enabled, created_at, updated_at)
-		VALUES
-			('service-1', 'user-1', 'Monitored Service 1', 'https://example1.com', '🔗', '', 'online', 1, ?, ?),
-			('service-2', 'user-1', 'Non-Monitored Service', 'https://google.com', '🔗', '', 'unknown', 0, ?, ?),
-			('service-3', 'user-2', 'Monitored Service 2', 'https://example3.com', '🔗', '', 'offline', 1, ?, ?)
-	`, now, now, now, now, now, now)
-	if err != nil {
-		t.Fatalf("Failed to insert services: %v", err)
+	for _, s := range []*models.Service{
+		{ID: testutil.ID("service-1"), UserID: testutil.ID("user-1"), Name: "Monitored Service 1", URL: "https://example1.com", Icon: "🔗", Status: "online", MonitoringEnabled: true},
+		{ID: testutil.ID("service-2"), UserID: testutil.ID("user-1"), Name: "Non-Monitored Service", URL: "https://google.com", Icon: "🔗", Status: "unknown", MonitoringEnabled: false},
+		{ID: testutil.ID("service-3"), UserID: testutil.ID("user-2"), Name: "Monitored Service 2", URL: "https://example3.com", Icon: "🔗", Status: "offline", MonitoringEnabled: true},
+	} {
+		s.CreatedAt, s.UpdatedAt = now, now
+		createServiceDirectly(t, db, s)
 	}
-
 	// Test GetAllForMonitoring - should only return monitored services
 	result, err := repo.GetAllForMonitoring(ctx)
 	if err != nil {
@@ -473,14 +392,14 @@ func TestServiceRepository_GetAllForMonitoring(t *testing.T) {
 		if !s.MonitoringEnabled {
 			t.Errorf("GetAllForMonitoring() returned non-monitored service: %s", s.Name)
 		}
-		if s.ID == "service-2" {
+		if s.ID == testutil.ID("service-2") {
 			t.Error("GetAllForMonitoring() returned service-2 which has monitoring disabled")
 		}
 	}
 
 	// Verify service-2 (non-monitored) is NOT in the result
 	for _, s := range result {
-		if s.ID == "service-2" {
+		if s.ID == testutil.ID("service-2") {
 			t.Errorf("GetAllForMonitoring() should not return service with monitoring_enabled=false")
 		}
 	}
@@ -489,85 +408,28 @@ func TestServiceRepository_GetAllForMonitoring(t *testing.T) {
 // TestServiceRepository_GetAllForMonitoring_GroupMonitoring tests that services
 // in groups with monitoring disabled are excluded from GetAllForMonitoring
 func TestServiceRepository_GetAllForMonitoring_GroupMonitoring(t *testing.T) {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
+	db := setupTestDB(t)
 	defer db.Close()
-
-	// Create services table
-	servicesSchema := `
-		CREATE TABLE IF NOT EXISTS services (
-			id TEXT PRIMARY KEY,
-			integration_id TEXT,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT,
-			icon_type TEXT DEFAULT 'emoji',
-			icon_image_path TEXT DEFAULT '',
-			description TEXT,
-			status TEXT NOT NULL,
-			response_time INTEGER,
-			position INTEGER DEFAULT 0,
-			card_size TEXT DEFAULT '2x1',
-			group_id TEXT,
-			monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-	`
-	if _, err := db.Exec(servicesSchema); err != nil {
-		t.Fatalf("Failed to create services table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
-	// Create groups table
-	groupsSchema := `
-		CREATE TABLE IF NOT EXISTS groups (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			color TEXT DEFAULT '#0ea5e9',
-			position INTEGER DEFAULT 0,
-			is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-	`
-	if _, err := db.Exec(groupsSchema); err != nil {
-		t.Fatalf("Failed to create groups table: %v", err)
-	}
-	testutil.AddBoards(t, db)
 
 	// Insert test groups
 	now := time.Now()
-	_, err = db.Exec(`
-		INSERT INTO groups (id, user_id, name, color, position, is_default, monitoring_enabled, created_at, updated_at)
-		VALUES
-			('group-monitored', 'user-1', 'Monitored Group', '#ff0000', 0, 0, 1, ?, ?),
-			('group-not-monitored', 'user-1', 'Non-Monitored Group', '#00ff00', 1, 0, 0, ?, ?)
-	`, now, now, now, now)
-	if err != nil {
-		t.Fatalf("Failed to insert groups: %v", err)
-	}
+	monitored := &models.Group{UserID: testutil.ID("user-1"), Name: "Monitored Group", Color: "#ff0000", MonitoringEnabled: true, CreatedAt: now, UpdatedAt: now}
+	notMonitored := &models.Group{UserID: testutil.ID("user-1"), Name: "Non-Monitored Group", Color: "#00ff00", MonitoringEnabled: false, CreatedAt: now, UpdatedAt: now}
+	createGroups(t, NewGroupRepository(db), monitored, notMonitored)
 
 	// Insert test services
 	// Service 1: In monitored group, service monitoring enabled -> SHOULD BE INCLUDED
 	// Service 2: In non-monitored group, service monitoring enabled -> SHOULD BE EXCLUDED
 	// Service 3: No group, service monitoring enabled -> SHOULD BE INCLUDED
 	// Service 4: In monitored group, service monitoring disabled -> SHOULD BE EXCLUDED
-	_, err = db.Exec(`
-		INSERT INTO services (id, user_id, name, url, icon, description, status, group_id, monitoring_enabled, created_at, updated_at)
-		VALUES
-			('service-1', 'user-1', 'Service in monitored group', 'https://example1.com', '🔗', '', 'online', 'group-monitored', 1, ?, ?),
-			('service-2', 'user-1', 'Service in non-monitored group', 'https://example2.com', '🔗', '', 'online', 'group-not-monitored', 1, ?, ?),
-			('service-3', 'user-1', 'Service with no group', 'https://example3.com', '🔗', '', 'online', NULL, 1, ?, ?),
-			('service-4', 'user-1', 'Disabled service in monitored group', 'https://example4.com', '🔗', '', 'online', 'group-monitored', 0, ?, ?)
-	`, now, now, now, now, now, now, now, now)
-	if err != nil {
-		t.Fatalf("Failed to insert services: %v", err)
+	for _, s := range []*models.Service{
+		{ID: testutil.ID("service-1"), Name: "Service in monitored group", URL: "https://example1.com", GroupID: &monitored.ID, MonitoringEnabled: true},
+		{ID: testutil.ID("service-2"), Name: "Service in non-monitored group", URL: "https://example2.com", GroupID: &notMonitored.ID, MonitoringEnabled: true},
+		{ID: testutil.ID("service-3"), Name: "Service with no group", URL: "https://example3.com", MonitoringEnabled: true},
+		{ID: testutil.ID("service-4"), Name: "Disabled service in monitored group", URL: "https://example4.com", GroupID: &monitored.ID, MonitoringEnabled: false},
+	} {
+		s.UserID, s.Icon, s.Status, s.CreatedAt, s.UpdatedAt = testutil.ID("user-1"), "🔗", "online", now, now
+		createServiceDirectly(t, db, s)
 	}
 
 	repo := NewServiceRepository(db)
@@ -591,22 +453,22 @@ func TestServiceRepository_GetAllForMonitoring_GroupMonitoring(t *testing.T) {
 	}
 
 	// Verify service-1 (in monitored group) IS included
-	if !returnedIDs["service-1"] {
+	if !returnedIDs[testutil.ID("service-1")] {
 		t.Error("GetAllForMonitoring() should include service-1 (in monitored group)")
 	}
 
 	// Verify service-2 (in non-monitored group) is NOT included
-	if returnedIDs["service-2"] {
+	if returnedIDs[testutil.ID("service-2")] {
 		t.Error("GetAllForMonitoring() should NOT include service-2 (in non-monitored group)")
 	}
 
 	// Verify service-3 (no group) IS included
-	if !returnedIDs["service-3"] {
+	if !returnedIDs[testutil.ID("service-3")] {
 		t.Error("GetAllForMonitoring() should include service-3 (no group)")
 	}
 
 	// Verify service-4 (monitoring disabled) is NOT included
-	if returnedIDs["service-4"] {
+	if returnedIDs[testutil.ID("service-4")] {
 		t.Error("GetAllForMonitoring() should NOT include service-4 (monitoring disabled)")
 	}
 }
@@ -620,8 +482,8 @@ func TestServiceRepository_Update(t *testing.T) {
 
 	// Create test service
 	testService := &models.Service{
-		ID:          "service-1",
-		UserID:      "user-1",
+		ID:          testutil.ID("service-1"),
+		UserID:      testutil.ID("user-1"),
 		Name:        "Original Name",
 		URL:         "https://original.com",
 		Icon:        "🔗",
@@ -632,7 +494,7 @@ func TestServiceRepository_Update(t *testing.T) {
 	}
 
 	createServiceDirectly(t, db, testService)
-	stored, err := repo.GetByID(ctx, "service-1")
+	stored, err := repo.GetByID(ctx, testutil.ID("service-1"))
 	if err != nil {
 		t.Fatalf("Failed to retrieve service: %v", err)
 	}
@@ -645,10 +507,12 @@ func TestServiceRepository_Update(t *testing.T) {
 		{
 			name: "Update a service moved to another board since it was read",
 			service: &models.Service{
-				ID:        "service-1",
-				UserID:    "user-1",
-				BoardID:   "another-board",
+				ID:        testutil.ID("service-1"),
+				UserID:    testutil.ID("user-1"),
+				BoardID:   testutil.ID("another-board"),
 				Name:      "Stale Name",
+				IconType:  stored.IconType,
+				CardSize:  stored.CardSize,
 				URL:       "https://stale.com",
 				UpdatedAt: time.Now(),
 			},
@@ -657,12 +521,14 @@ func TestServiceRepository_Update(t *testing.T) {
 		{
 			name: "Update existing service",
 			service: &models.Service{
-				ID:          "service-1",
-				UserID:      "user-1",
+				ID:          testutil.ID("service-1"),
+				UserID:      testutil.ID("user-1"),
 				BoardID:     stored.BoardID,
 				Name:        "Updated Name",
 				URL:         "https://updated.com",
 				Icon:        "⭐",
+				IconType:    stored.IconType,
+				CardSize:    stored.CardSize,
 				Description: "Updated description",
 				UpdatedAt:   time.Now(),
 			},
@@ -671,9 +537,12 @@ func TestServiceRepository_Update(t *testing.T) {
 		{
 			name: "Update non-existent service",
 			service: &models.Service{
-				ID:        "non-existent",
-				UserID:    "user-1",
+				ID:        testutil.ID("non-existent"),
+				UserID:    testutil.ID("user-1"),
+				BoardID:   stored.BoardID,
 				Name:      "Name",
+				IconType:  stored.IconType,
+				CardSize:  stored.CardSize,
 				URL:       "https://example.com",
 				UpdatedAt: time.Now(),
 			},
@@ -682,9 +551,12 @@ func TestServiceRepository_Update(t *testing.T) {
 		{
 			name: "Update with wrong user ID (user isolation check)",
 			service: &models.Service{
-				ID:        "service-1",
-				UserID:    "wrong-user",
+				ID:        testutil.ID("service-1"),
+				UserID:    testutil.ID("wrong-user"),
+				BoardID:   stored.BoardID,
 				Name:      "Hacked Name",
+				IconType:  stored.IconType,
+				CardSize:  stored.CardSize,
 				URL:       "https://hacked.com",
 				UpdatedAt: time.Now(),
 			},
@@ -702,7 +574,7 @@ func TestServiceRepository_Update(t *testing.T) {
 	}
 
 	// Verify update was applied
-	updated, err := repo.GetByID(ctx, "service-1")
+	updated, err := repo.GetByID(ctx, testutil.ID("service-1"))
 	if err != nil {
 		t.Fatalf("Failed to retrieve updated service: %v", err)
 	}
@@ -721,11 +593,11 @@ func TestServiceRepository_UpdateKeepsWhatChangedMeanwhile(t *testing.T) {
 	repo := NewServiceRepository(db)
 	ctx := context.Background()
 	createServiceDirectly(t, db, &models.Service{
-		ID: "service-1", UserID: "user-1", Name: "Plex", URL: "https://plex.lan", Icon: "🎬",
+		ID: testutil.ID("service-1"), UserID: testutil.ID("user-1"), Name: "Plex", URL: "https://plex.lan", Icon: "🎬",
 		Description: "Movies", Status: models.StatusUnknown, CardSize: models.CardSize2x1,
 		MonitoringEnabled: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	})
-	read, err := repo.GetByID(ctx, "service-1")
+	read, err := repo.GetByID(ctx, testutil.ID("service-1"))
 	if err != nil {
 		t.Fatalf("Failed to retrieve service: %v", err)
 	}
@@ -741,7 +613,7 @@ func TestServiceRepository_UpdateKeepsWhatChangedMeanwhile(t *testing.T) {
 		t.Fatalf("resize: %v", err)
 	}
 
-	stored, err := repo.GetByID(ctx, "service-1")
+	stored, err := repo.GetByID(ctx, testutil.ID("service-1"))
 	if err != nil {
 		t.Fatalf("Failed to retrieve service: %v", err)
 	}
@@ -761,11 +633,11 @@ func TestServiceRepository_UpdateWritesTheIconAsOne(t *testing.T) {
 	repo := NewServiceRepository(db)
 	ctx := context.Background()
 	createServiceDirectly(t, db, &models.Service{
-		ID: "service-1", UserID: "user-1", Name: "Plex", URL: "https://plex.lan", Icon: "🎬",
+		ID: testutil.ID("service-1"), UserID: testutil.ID("user-1"), Name: "Plex", URL: "https://plex.lan", Icon: "🎬",
 		Status: models.StatusUnknown, CardSize: models.CardSize2x1,
 		MonitoringEnabled: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	})
-	read, err := repo.GetByID(ctx, "service-1")
+	read, err := repo.GetByID(ctx, testutil.ID("service-1"))
 	if err != nil {
 		t.Fatalf("Failed to retrieve service: %v", err)
 	}
@@ -787,7 +659,7 @@ func TestServiceRepository_UpdateWritesTheIconAsOne(t *testing.T) {
 		t.Fatalf("resize: %v", err)
 	}
 
-	stored, err := repo.GetByID(ctx, "service-1")
+	stored, err := repo.GetByID(ctx, testutil.ID("service-1"))
 	if err != nil {
 		t.Fatalf("Failed to retrieve service: %v", err)
 	}
@@ -806,8 +678,8 @@ func TestServiceRepository_Delete(t *testing.T) {
 	// Create test services
 	services := []*models.Service{
 		{
-			ID:        "service-1",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-1"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "Service 1",
 			URL:       "https://example1.com",
 			Icon:      "🔗",
@@ -816,8 +688,8 @@ func TestServiceRepository_Delete(t *testing.T) {
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "service-2",
-			UserID:    "user-2",
+			ID:        testutil.ID("service-2"),
+			UserID:    testutil.ID("user-2"),
 			Name:      "Service 2",
 			URL:       "https://example2.com",
 			Icon:      "🔗",
@@ -839,20 +711,20 @@ func TestServiceRepository_Delete(t *testing.T) {
 	}{
 		{
 			name:    "Delete existing service with correct user",
-			id:      "service-1",
-			userID:  "user-1",
+			id:      testutil.ID("service-1"),
+			userID:  testutil.ID("user-1"),
 			wantErr: false,
 		},
 		{
 			name:    "Delete service with wrong user (user isolation)",
-			id:      "service-2",
-			userID:  "user-1",
+			id:      testutil.ID("service-2"),
+			userID:  testutil.ID("user-1"),
 			wantErr: true,
 		},
 		{
 			name:    "Delete non-existent service",
-			id:      "non-existent",
-			userID:  "user-1",
+			id:      testutil.ID("non-existent"),
+			userID:  testutil.ID("user-1"),
 			wantErr: true,
 		},
 	}
@@ -867,13 +739,13 @@ func TestServiceRepository_Delete(t *testing.T) {
 	}
 
 	// Verify service-1 was deleted
-	_, err := repo.GetByID(ctx, "service-1")
+	_, err := repo.GetByID(ctx, testutil.ID("service-1"))
 	if err != sql.ErrNoRows {
 		t.Error("Delete() did not delete the service")
 	}
 
 	// Verify service-2 still exists (wrong user tried to delete)
-	service2, err := repo.GetByID(ctx, "service-2")
+	service2, err := repo.GetByID(ctx, testutil.ID("service-2"))
 	if err != nil {
 		t.Error("Delete() deleted service that shouldn't have been deleted")
 	}
@@ -891,8 +763,8 @@ func TestServiceRepository_UpdateStatus(t *testing.T) {
 
 	// Create test service
 	testService := &models.Service{
-		ID:        "service-1",
-		UserID:    "user-1",
+		ID:        testutil.ID("service-1"),
+		UserID:    testutil.ID("user-1"),
 		Name:      "Test Service",
 		URL:       "https://example.com",
 		Icon:      "🔗",
@@ -911,19 +783,19 @@ func TestServiceRepository_UpdateStatus(t *testing.T) {
 	}{
 		{
 			name:    "Update status to online",
-			id:      "service-1",
+			id:      testutil.ID("service-1"),
 			status:  models.StatusOnline,
 			wantErr: false,
 		},
 		{
 			name:    "Update status to offline",
-			id:      "service-1",
+			id:      testutil.ID("service-1"),
 			status:  models.StatusOffline,
 			wantErr: false,
 		},
 		{
 			name:    "Update status of non-existent service",
-			id:      "non-existent",
+			id:      testutil.ID("non-existent"),
 			status:  models.StatusOnline,
 			wantErr: true,
 		},
@@ -958,8 +830,8 @@ func TestServiceRepository_UpdateStatusWithResponseTime(t *testing.T) {
 
 	// Create test service
 	testService := &models.Service{
-		ID:        "service-1",
-		UserID:    "user-1",
+		ID:        testutil.ID("service-1"),
+		UserID:    testutil.ID("user-1"),
 		Name:      "Test Service",
 		URL:       "https://example.com",
 		Icon:      "🔗",
@@ -982,28 +854,28 @@ func TestServiceRepository_UpdateStatusWithResponseTime(t *testing.T) {
 	}{
 		{
 			name:         "Update with response time",
-			id:           "service-1",
+			id:           testutil.ID("service-1"),
 			status:       models.StatusOnline,
 			responseTime: &responseTime50,
 			wantErr:      false,
 		},
 		{
 			name:         "Update with different response time",
-			id:           "service-1",
+			id:           testutil.ID("service-1"),
 			status:       models.StatusOnline,
 			responseTime: &responseTime200,
 			wantErr:      false,
 		},
 		{
 			name:         "Update with nil response time",
-			id:           "service-1",
+			id:           testutil.ID("service-1"),
 			status:       models.StatusOffline,
 			responseTime: nil,
 			wantErr:      false,
 		},
 		{
 			name:         "Update non-existent service",
-			id:           "non-existent",
+			id:           testutil.ID("non-existent"),
 			status:       models.StatusOnline,
 			responseTime: &responseTime50,
 			wantErr:      true,
@@ -1051,8 +923,8 @@ func TestServiceRepository_UpdatePositions(t *testing.T) {
 	// Create test services for multiple users
 	services := []*models.Service{
 		{
-			ID:        "service-1",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-1"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Service 1",
 			URL:       "https://example1.com",
 			Icon:      "🔗",
@@ -1062,8 +934,8 @@ func TestServiceRepository_UpdatePositions(t *testing.T) {
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "service-2",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-2"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Service 2",
 			URL:       "https://example2.com",
 			Icon:      "🔗",
@@ -1073,8 +945,8 @@ func TestServiceRepository_UpdatePositions(t *testing.T) {
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "service-3",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-3"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "User 1 Service 3",
 			URL:       "https://example3.com",
 			Icon:      "🔗",
@@ -1084,8 +956,8 @@ func TestServiceRepository_UpdatePositions(t *testing.T) {
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "service-4",
-			UserID:    "user-2",
+			ID:        testutil.ID("service-4"),
+			UserID:    testutil.ID("user-2"),
 			Name:      "User 2 Service 1",
 			URL:       "https://example4.com",
 			Icon:      "🔗",
@@ -1108,41 +980,41 @@ func TestServiceRepository_UpdatePositions(t *testing.T) {
 	}{
 		{
 			name:   "Reorder services for user-1",
-			userID: "user-1",
+			userID: testutil.ID("user-1"),
 			positions: map[string]int{
-				"service-1": 2,
-				"service-2": 0,
-				"service-3": 1,
+				testutil.ID("service-1"): 2,
+				testutil.ID("service-2"): 0,
+				testutil.ID("service-3"): 1,
 			},
 			wantErr: false,
 		},
 		{
 			name:   "Update single service position",
-			userID: "user-1",
+			userID: testutil.ID("user-1"),
 			positions: map[string]int{
-				"service-1": 5,
+				testutil.ID("service-1"): 5,
 			},
 			wantErr: false,
 		},
 		{
 			name:   "Attempt to update another user's service (security check)",
-			userID: "user-1",
+			userID: testutil.ID("user-1"),
 			positions: map[string]int{
-				"service-4": 10,
+				testutil.ID("service-4"): 10,
 			},
 			wantErr: true,
 		},
 		{
 			name:   "Update non-existent service",
-			userID: "user-1",
+			userID: testutil.ID("user-1"),
 			positions: map[string]int{
-				"non-existent": 0,
+				testutil.ID("non-existent"): 0,
 			},
 			wantErr: true,
 		},
 		{
 			name:      "Empty positions map",
-			userID:    "user-1",
+			userID:    testutil.ID("user-1"),
 			positions: map[string]int{},
 			wantErr:   false,
 		},
@@ -1179,8 +1051,8 @@ func TestServiceRepository_UpdatePositions_Transaction(t *testing.T) {
 
 	services := []*models.Service{
 		{
-			ID:        "service-1",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-1"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "Service 1",
 			URL:       "https://example1.com",
 			Icon:      "🔗",
@@ -1190,8 +1062,8 @@ func TestServiceRepository_UpdatePositions_Transaction(t *testing.T) {
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "service-2",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-2"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "Service 2",
 			URL:       "https://example2.com",
 			Icon:      "🔗",
@@ -1208,17 +1080,17 @@ func TestServiceRepository_UpdatePositions_Transaction(t *testing.T) {
 
 	// Test transaction rollback
 	positions := map[string]int{
-		"service-1":    10,
-		"non-existent": 20,
+		testutil.ID("service-1"):    10,
+		testutil.ID("non-existent"): 20,
 	}
 
-	err := repo.UpdatePositions(ctx, "user-1", positions)
+	err := repo.UpdatePositions(ctx, testutil.ID("user-1"), positions)
 	if err == nil {
 		t.Error("UpdatePositions() expected error for partial invalid update, got nil")
 	}
 
 	// Verify rollback
-	service1, err := repo.GetByID(ctx, "service-1")
+	service1, err := repo.GetByID(ctx, testutil.ID("service-1"))
 	if err != nil {
 		t.Fatalf("Failed to retrieve service-1: %v", err)
 	}
@@ -1236,8 +1108,8 @@ func TestServiceRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
 
 	services := []*models.Service{
 		{
-			ID:        "service-1",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-1"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "Third",
 			URL:       "https://example1.com",
 			Icon:      "🔗",
@@ -1247,8 +1119,8 @@ func TestServiceRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
 			UpdatedAt: time.Now(),
 		},
 		{
-			ID:        "service-2",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-2"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "First",
 			URL:       "https://example2.com",
 			Icon:      "🔗",
@@ -1258,8 +1130,8 @@ func TestServiceRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
 			UpdatedAt: time.Now().Add(1 * time.Second),
 		},
 		{
-			ID:        "service-3",
-			UserID:    "user-1",
+			ID:        testutil.ID("service-3"),
+			UserID:    testutil.ID("user-1"),
 			Name:      "Second",
 			URL:       "https://example3.com",
 			Icon:      "🔗",
@@ -1274,7 +1146,7 @@ func TestServiceRepository_GetAllByUserID_OrderedByPosition(t *testing.T) {
 		createServiceDirectly(t, db, s)
 	}
 
-	result, err := repo.GetAllByUserID(ctx, "user-1")
+	result, err := repo.GetAllByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("GetAllByUserID() error = %v", err)
 	}

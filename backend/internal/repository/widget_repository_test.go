@@ -26,11 +26,9 @@ func setupWidgetTestDB(t *testing.T) *sql.DB {
 // addService gives the user a service at a position, on their default board
 func addService(t *testing.T, db *sql.DB, name, userID string, position int) string {
 	t.Helper()
-	board, err := NewBoardRepository(db).EnsureDefault(context.Background(), userID)
-	require.NoError(t, err)
 	id := testutil.ID(name)
-	_, err = db.Exec(`INSERT INTO services (id, user_id, name, url, position, board_id) VALUES ($1, $2, $3, $4, $5, $6)`,
-		id, userID, name, "http://"+name+".lan", position, board.ID)
+	_, err := db.Exec(`INSERT INTO services (id, user_id, name, url, position, board_id) VALUES ($1, $2, $3, $4, $5, $6)`,
+		id, userID, name, "http://"+name+".lan", position, defaultBoardOf(t, db, userID))
 	require.NoError(t, err)
 	return id
 }
