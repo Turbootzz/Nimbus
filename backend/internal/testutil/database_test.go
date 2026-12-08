@@ -91,6 +91,41 @@ func TestDB_IsEmptiedBeforeTheNextTest(t *testing.T) {
 	})
 }
 
+// Tests add a trigger to make a write fail. A run that is killed before the
+// test's cleanup must not leave it for the tests after it.
+func TestDB_DropsWhatTheLastTestAddedToTheSchema(t *testing.T) {
+	const extras = `
+		SELECT (SELECT COUNT(*) FROM pg_trigger WHERE NOT tgisinternal),
+			(SELECT COUNT(*) FROM pg_proc WHERE proname = 'refuse'),
+			(SELECT COUNT(*) FROM pg_tables WHERE schemaname = 'public' AND tablename = 'left_behind')`
+	t.Run("a test that never cleans up", func(t *testing.T) {
+		_, err := DB(t).Exec(`
+			CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+			CREATE TRIGGER refuse_users BEFORE INSERT ON users FOR EACH ROW EXECUTE FUNCTION refuse();
+			CREATE TABLE left_behind (id int)`)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the next test", func(t *testing.T) {
+		database := DB(t)
+		var triggers, functions, tables int
+		if err := database.QueryRow(extras).Scan(&triggers, &functions, &tables); err != nil {
+			t.Fatal(err)
+		}
+		if triggers+functions+tables != 0 {
+			t.Errorf("left from the last test: %d triggers, %d functions, %d tables", triggers, functions, tables)
+		}
+		if _, err := database.Exec(`INSERT INTO users (id, email, name, password) VALUES ($1, 'next@example.com', 'Next', 'hash')`, ID("next")); err != nil {
+			t.Errorf("the next test cannot insert a user: %v", err)
+		}
+		// What the migrations made is still there
+		if _, err := database.Exec(`SELECT gen_random_uuid()`); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 // A goroutine that outlives its test keeps a connection that Close does not
 // end. It must not be able to write into the database once the next test has it.
 func TestDB_EndsTheSessionsOfTheLastTest(t *testing.T) {

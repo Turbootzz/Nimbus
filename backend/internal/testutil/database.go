@@ -380,11 +380,19 @@ func release(database *claimed) {
 	server.free[database.prefix] = append(server.free[database.prefix], database)
 }
 
-// seedSchema keeps a copy of the rows the migrations insert (settings), so a
-// used database can be put back the way the migrations leave it.
+// seedSchema remembers how the migrations leave a database, so a used one can
+// be put back that way: a copy of the rows they insert (settings), and the
+// names of the tables, triggers and functions they make (in _tables,
+// _triggers and _functions).
 const seedSchema = "nimbus_test_seed"
 
-// saveSeed copies every table that has rows after the migrations
+// Triggers and functions of the public schema, by a name that says which
+const (
+	publicTriggers  = `SELECT t.tgname AS name, t.tgrelid::regclass::text AS tbl FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT t.tgisinternal AND n.nspname = 'public'`
+	publicFunctions = `SELECT p.oid::regprocedure::text AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'`
+)
+
+// saveSeed runs once, on the template, after the migrations
 const saveSeed = `
 DO $$
 DECLARE t text; n bigint;
@@ -396,6 +404,9 @@ BEGIN
 			EXECUTE format('CREATE TABLE ` + seedSchema + `.%I AS TABLE public.%I', t, t);
 		END IF;
 	END LOOP;
+	CREATE TABLE ` + seedSchema + `._tables AS SELECT tablename::text AS name FROM pg_tables WHERE schemaname = 'public';
+	CREATE TABLE ` + seedSchema + `._triggers AS ` + publicTriggers + `;
+	CREATE TABLE ` + seedSchema + `._functions AS ` + publicFunctions + `;
 END $$`
 
 // endSessions ends the sessions the last test left in the database: closing
@@ -416,15 +427,29 @@ BEGIN` + endSessions + `
 	CREATE SCHEMA public;
 END $$`
 
-// emptyTables removes every row and puts the saved ones back
+// emptyTables removes every row and puts the saved ones back. Before that it
+// drops the triggers, functions and tables the migrations did not make: tests
+// add a trigger to make a write fail, and one that was killed before its
+// cleanup would leave it for every test after it.
 const emptyTables = `
 DO $$
-DECLARE tables text; t text;
+DECLARE tables text; t text; r record;
 BEGIN` + endSessions + `
+	FOR r IN SELECT * FROM (` + publicTriggers + `) now WHERE NOT EXISTS (
+		SELECT 1 FROM ` + seedSchema + `._triggers was WHERE was.name = now.name AND was.tbl = now.tbl) LOOP
+		EXECUTE format('DROP TRIGGER %I ON %s', r.name, r.tbl);
+	END LOOP;
+	FOR r IN SELECT * FROM (` + publicFunctions + `) now WHERE name NOT IN (SELECT name FROM ` + seedSchema + `._functions) LOOP
+		EXECUTE 'DROP ROUTINE ' || r.name || ' CASCADE';
+	END LOOP;
+	FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN (SELECT name FROM ` + seedSchema + `._tables) LOOP
+		EXECUTE format('DROP TABLE public.%I CASCADE', t);
+	END LOOP;
+
 	SELECT string_agg(format('public.%I', tablename), ', ') INTO tables
 	FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations';
 	EXECUTE 'TRUNCATE ' || tables || ' RESTART IDENTITY CASCADE';
-	FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = '` + seedSchema + `' LOOP
+	FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = '` + seedSchema + `' AND tablename !~ '^_' LOOP
 		EXECUTE format('INSERT INTO public.%I SELECT * FROM ` + seedSchema + `.%I', t, t);
 	END LOOP;
 END $$`
