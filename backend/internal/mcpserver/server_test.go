@@ -241,13 +241,17 @@ func TestMCP_Authentication(t *testing.T) {
 	past := time.Now().Add(-time.Minute).UTC()
 	future := time.Now().Add(time.Hour).UTC()
 
-	// The schema deletes a user's tokens with the user
+	// Deleting a user deletes its tokens (ON DELETE CASCADE), so the token of
+	// a deleted user is turned away at the token lookup
 	gone := testutil.ID("user-gone")
 	_, err := server.db.Exec(`INSERT INTO users (id, email, name, password) VALUES ($1, 'gone@example.com', 'Gone', 'hash')`, gone)
 	require.NoError(t, err)
 	goneToken := server.token(t, gone, nil, models.ScopeMCP)
 	_, err = server.db.Exec(`DELETE FROM users WHERE id = $1`, gone)
 	require.NoError(t, err)
+	var left int
+	require.NoError(t, server.db.QueryRow(`SELECT COUNT(*) FROM api_tokens WHERE user_id = $1`, gone).Scan(&left))
+	require.Zero(t, left, "the token goes with its user")
 
 	tests := []struct {
 		name          string
@@ -259,7 +263,7 @@ func TestMCP_Authentication(t *testing.T) {
 		{"unknown token", "Bearer nimbus_" + strings.Repeat("0", 64), http.StatusUnauthorized},
 		{"not an API token", "Bearer some.session.jwt", http.StatusUnauthorized},
 		{"expired token", "Bearer " + server.token(t, alice, &past, models.ScopeMCP), http.StatusUnauthorized},
-		{"token of a deleted user", "Bearer " + goneToken, http.StatusUnauthorized},
+		{"token deleted with its user", "Bearer " + goneToken, http.StatusUnauthorized},
 		{"token without the mcp scope", "Bearer " + server.token(t, alice, nil, models.LegacyScopes(false)...), http.StatusForbidden},
 		{"token with the mcp scope", "Bearer " + server.token(t, alice, nil, models.ScopeMCP), http.StatusOK},
 		{"token with a future expiry", "Bearer " + server.token(t, alice, &future, models.ScopeMCP), http.StatusOK},
