@@ -24,110 +24,14 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
-// setupMetricsTestDB creates an in-memory SQLite database for metrics testing
+// setupMetricsTestDB gives a database with the two users the metrics tests use
 func setupMetricsTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS groups (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			color TEXT DEFAULT '#0ea5e9',
-			position INTEGER DEFAULT 0,
-			is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1,
-			tile_style TEXT NOT NULL DEFAULT 'cards',
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-
-		CREATE TABLE IF NOT EXISTS services (
-			id TEXT PRIMARY KEY,
-			integration_id TEXT,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT,
-			icon_type TEXT DEFAULT 'emoji',
-			icon_image_path TEXT DEFAULT '',
-			description TEXT,
-			status TEXT NOT NULL,
-			response_time INTEGER,
-			position INTEGER DEFAULT 0,
-			card_size TEXT DEFAULT '2x1',
-			group_id TEXT,
-			monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-
-		CREATE TABLE IF NOT EXISTS service_status_logs (
-			id TEXT PRIMARY KEY,
-			service_id TEXT NOT NULL,
-			status TEXT NOT NULL,
-			response_time INTEGER,
-			checked_at TIMESTAMP NOT NULL,
-			FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
+	db := testutil.DB(t)
+	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc1")
+	addUser(t, db, "cccccccc-cccc-cccc-cccc-ccccccccccc2")
 	return db
-}
-
-// createTestService inserts a test service
-func createTestService(t *testing.T, db *sql.DB, service *models.Service) {
-	query := `
-		INSERT INTO services (id, user_id, name, url, icon, icon_type, icon_image_path, description, status, response_time, position, card_size, group_id, monitoring_enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`
-	iconType := service.IconType
-	if iconType == "" {
-		iconType = models.IconTypeEmoji
-	}
-	cardSize := service.CardSize
-	if cardSize == "" {
-		cardSize = models.DefaultCardSize
-	}
-	// Default monitoring_enabled to true
-	monitoringEnabled := 1
-	if !service.MonitoringEnabled {
-		monitoringEnabled = 0
-	}
-	_, err := db.Exec(
-		query,
-		service.ID,
-		service.UserID,
-		service.Name,
-		service.URL,
-		service.Icon,
-		iconType,
-		service.IconImagePath,
-		service.Description,
-		service.Status,
-		service.ResponseTime,
-		service.Position,
-		cardSize,
-		service.GroupID,
-		monitoringEnabled,
-		service.CreatedAt,
-		service.UpdatedAt,
-	)
-	if err != nil {
-		t.Fatalf("Failed to create test service: %v", err)
-	}
 }
 
 func TestGetUserPrometheusMetrics_WithAPIKey(t *testing.T) {
@@ -146,7 +50,7 @@ func TestGetUserPrometheusMetrics_WithAPIKey(t *testing.T) {
 
 	// Create test services for user-1
 	responseTime := 100
-	createTestService(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:                "11111111-1111-1111-1111-111111111111",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:              "Test Service 1",
@@ -160,7 +64,7 @@ func TestGetUserPrometheusMetrics_WithAPIKey(t *testing.T) {
 		UpdatedAt:         time.Now(),
 	})
 
-	createTestService(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:                "22222222-2222-2222-2222-222222222222",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:              "Test Service 2",
@@ -174,7 +78,7 @@ func TestGetUserPrometheusMetrics_WithAPIKey(t *testing.T) {
 	})
 
 	// Create test service for user-2 (should not appear in user-1's metrics)
-	createTestService(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:                "33333333-3333-3333-3333-333333333333",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:              "User 2 Service",
@@ -307,7 +211,7 @@ func TestGetUserPrometheusMetrics_WithXAPIKeyHeader(t *testing.T) {
 	defer os.Unsetenv("PROMETHEUS_API_KEY")
 
 	// Create test service
-	createTestService(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:                "11111111-1111-1111-1111-111111111111",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:              "Test Service",
@@ -361,7 +265,7 @@ func TestGetUserPrometheusMetrics_WithJWTAuthentication(t *testing.T) {
 	defer os.Unsetenv("PROMETHEUS_API_KEY")
 
 	// Create test services
-	createTestService(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:                "11111111-1111-1111-1111-111111111111",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:              "User 1 Service",
@@ -374,7 +278,7 @@ func TestGetUserPrometheusMetrics_WithJWTAuthentication(t *testing.T) {
 		UpdatedAt:         time.Now(),
 	})
 
-	createTestService(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:                "22222222-2222-2222-2222-222222222222",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:              "User 2 Service",
@@ -456,7 +360,7 @@ func TestGetUserPrometheusMetrics_AdminAccess(t *testing.T) {
 	handler := NewMetricsHandler(metricsService, serviceRepo)
 
 	// Create test service for user-2
-	createTestService(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:                "11111111-1111-1111-1111-111111111111",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:              "User 2 Service",
@@ -473,7 +377,7 @@ func TestGetUserPrometheusMetrics_AdminAccess(t *testing.T) {
 
 	// Middleware to simulate admin JWT authentication
 	app.Use(func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-user")
+		c.Locals("user_id", testutil.ID("admin-user"))
 		c.Locals("role", "admin")
 		return c.Next()
 	})
