@@ -10,6 +10,7 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,12 +27,12 @@ func (s stubConfigFile) LocksPreferences(userID string) bool { return s.lockPref
 
 func TestGetMe_TellsTheOwnerAboutTheConfigFile(t *testing.T) {
 	t.Setenv("JWT_SECRET", "test-secret-key-min-32-characters-long")
-	db := setupAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	userRepo := repository.NewUserRepository(db)
 	now := time.Now()
-	for _, id := range []string{"owner-1", "user-2"} {
-		createUserDirectly(t, db, &models.User{ID: id, Email: id + "@example.com", Name: id, Role: "admin", CreatedAt: now, UpdatedAt: now, LastActivityAt: &now})
+	for _, id := range []string{testutil.ID("owner-1"), testutil.ID("user-2")} {
+		insertUser(t, db, &models.User{ID: id, Email: id + "@example.com", Name: id, Role: "admin", CreatedAt: now, UpdatedAt: now, LastActivityAt: &now})
 	}
 	handler := NewAuthHandler(userRepo, services.NewAuthService(), repository.NewSettingsRepository(db), repository.NewPreferencesRepository(db))
 
@@ -48,12 +49,12 @@ func TestGetMe_TellsTheOwnerAboutTheConfigFile(t *testing.T) {
 		return out
 	}
 
-	assert.NotContains(t, me("owner-1"), "config_file", "no config file")
+	assert.NotContains(t, me(testutil.ID("owner-1")), "config_file", "no config file")
 
-	handler.SetConfigFile(stubConfigFile{owner: "owner-1", readOnly: true})
-	assert.Equal(t, map[string]any{"read_only": true, "preferences": false}, me("owner-1")["config_file"])
-	assert.NotContains(t, me("user-2"), "config_file", "another user's dashboard is their own")
+	handler.SetConfigFile(stubConfigFile{owner: testutil.ID("owner-1"), readOnly: true})
+	assert.Equal(t, map[string]any{"read_only": true, "preferences": false}, me(testutil.ID("owner-1"))["config_file"])
+	assert.NotContains(t, me(testutil.ID("user-2")), "config_file", "another user's dashboard is their own")
 
-	handler.SetConfigFile(stubConfigFile{owner: "owner-1"})
-	assert.Equal(t, map[string]any{"read_only": false, "preferences": false}, me("owner-1")["config_file"])
+	handler.SetConfigFile(stubConfigFile{owner: testutil.ID("owner-1")})
+	assert.Equal(t, map[string]any{"read_only": false, "preferences": false}, me(testutil.ID("owner-1"))["config_file"])
 }

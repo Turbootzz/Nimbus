@@ -18,11 +18,10 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
 const (
@@ -65,43 +64,12 @@ func init() {
 	integrations.Register(handlerFakeKind{})
 }
 
+// setupIntegrationTestDB gives a database with the owner and the other user
 func setupIntegrationTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-
-	// Mirrors migration 000026 for SQLite
-	schema := `
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY
-		);
-
-		CREATE TABLE IF NOT EXISTS integrations (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-			kind TEXT NOT NULL,
-			name TEXT NOT NULL,
-			base_url TEXT NOT NULL,
-			auth_type TEXT NOT NULL DEFAULT 'none'
-				CHECK (auth_type IN ('none', 'api_key', 'basic', 'token')),
-			credentials_enc BLOB,
-			verify_tls INTEGER NOT NULL DEFAULT 1,
-			options TEXT NOT NULL DEFAULT '{}',
-			refresh_seconds INTEGER NOT NULL DEFAULT 60 CHECK (refresh_seconds >= 10),
-			last_test_at TIMESTAMP,
-			last_test_ok INTEGER,
-			last_error TEXT,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-
-		INSERT INTO users (id) VALUES
-			('dddddddd-dddd-dddd-dddd-ddddddddddd1'),
-			('dddddddd-dddd-dddd-dddd-ddddddddddd2');
-	`
-	_, err = db.Exec(schema)
-	require.NoError(t, err)
+	db := testutil.DB(t)
+	addUser(t, db, integrationOwnerID)
+	addUser(t, db, integrationOtherID)
 	return db
 }
 
@@ -217,7 +185,7 @@ func TestIntegrationHandler_CRUDNeverExposesSecrets(t *testing.T) {
 
 	// At rest, the column holds ciphertext only
 	var blob []byte
-	require.NoError(t, db.QueryRow(`SELECT credentials_enc FROM integrations WHERE id = ?`, created.ID).Scan(&blob))
+	require.NoError(t, db.QueryRow(`SELECT credentials_enc FROM integrations WHERE id = $1`, created.ID).Scan(&blob))
 	assert.NotEmpty(t, blob)
 	assert.NotContains(t, string(blob), integrationSecret)
 

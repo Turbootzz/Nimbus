@@ -3,7 +3,6 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
-	"github.com/nimbus/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,43 +15,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// setupServiceIntegrationDB has everything creating a service touches:
-// users, integrations (from setupIntegrationTestDB), groups, widgets and a
-// full services table
+// setupServiceIntegrationDB adds an integration for each of the two users
 func setupServiceIntegrationDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := setupIntegrationTestDB(t)
 	_, err := db.Exec(`
-		CREATE TABLE groups (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
-			color TEXT, position INTEGER DEFAULT 0, is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1, tile_style TEXT NOT NULL DEFAULT 'cards',
-			created_at TIMESTAMP, updated_at TIMESTAMP);
-		CREATE TABLE widgets (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0);
-		CREATE TABLE services (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT,
-			icon_type TEXT DEFAULT 'emoji',
-			icon_image_path TEXT DEFAULT '',
-			description TEXT,
-			status TEXT NOT NULL,
-			response_time INTEGER,
-			position INTEGER DEFAULT 0,
-			card_size TEXT DEFAULT '2x1',
-			group_id TEXT,
-			integration_id TEXT REFERENCES integrations(id) ON DELETE SET NULL,
-			monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
 		INSERT INTO integrations (id, user_id, kind, name, base_url) VALUES
 			('abababab-abab-abab-abab-ababababab01', 'dddddddd-dddd-dddd-dddd-ddddddddddd1', 'sonarr', 'Sonarr', 'http://sonarr.lan'),
 			('abababab-abab-abab-abab-ababababab02', 'dddddddd-dddd-dddd-dddd-ddddddddddd2', 'sonarr', 'Sonarr', 'http://sonarr.lan');
 	`)
 	require.NoError(t, err)
-	testutil.AddBoards(t, db)
 	return db
 }
 
@@ -153,15 +125,13 @@ func TestServiceHandler_IntegrationLinkValidation(t *testing.T) {
 
 func TestServiceHandler_IntegrationDeleteUnlinks(t *testing.T) {
 	db := setupServiceIntegrationDB(t)
-	_, err := db.Exec(`PRAGMA foreign_keys = ON`)
-	require.NoError(t, err)
 	app := setupServiceIntegrationApp(db, &recordingPoller{})
 
 	status, created, body := doServiceRequest(t, app, http.MethodPost, "/services",
 		`{"name":"Sonarr","url":"http://sonarr.lan","integration_id":"`+ownerIntegration+`"}`)
 	require.Equal(t, fiber.StatusCreated, status, body)
 
-	_, err = db.Exec(`DELETE FROM integrations WHERE id = ?`, ownerIntegration)
+	_, err := db.Exec(`DELETE FROM integrations WHERE id = $1`, ownerIntegration)
 	require.NoError(t, err)
 	service, err := repository.NewServiceRepository(db).GetByID(t.Context(), created.ID)
 	require.NoError(t, err)

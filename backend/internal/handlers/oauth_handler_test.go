@@ -15,9 +15,8 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
 // Note: Full OAuth flow integration tests require external provider mocking
@@ -267,46 +266,7 @@ func TestOAuthHandler_LinkProvider_InvalidProvider(t *testing.T) {
 	}
 }
 
-// setupOAuthTestDB creates an in-memory SQLite database for OAuth testing
-func setupOAuthTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS system_settings (
-			key TEXT PRIMARY KEY,
-			value TEXT NOT NULL,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_by TEXT
-		);
-
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY,
-			email TEXT UNIQUE NOT NULL,
-			name TEXT NOT NULL,
-			password TEXT,
-			role TEXT NOT NULL DEFAULT 'user',
-			provider TEXT NOT NULL DEFAULT 'local',
-			provider_id TEXT,
-			avatar_url TEXT,
-			email_verified INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL,
-			last_activity_at TIMESTAMP,
-			UNIQUE(provider, provider_id)
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
-	}
-
-	return db
-}
-
-// newResolveTestHandler builds a real OAuthHandler wired to in-memory repos.
+// newResolveTestHandler builds a real OAuthHandler wired to real repos.
 // oauthService/authService are intentionally nil — resolveOAuthUser never uses
 // them, which is exactly what lets us unit-test the security logic without any
 // HTTP/provider calls.
@@ -317,30 +277,25 @@ func newResolveTestHandler(db *sql.DB) *OAuthHandler {
 	}
 }
 
-// seedResolveUser inserts a user row. Empty providerID/avatar are stored as NULL.
+// seedResolveUser inserts a user. Empty providerID/avatar are stored as
+// NULL; a local account gets a password, as the schema requires.
 func seedResolveUser(t *testing.T, db *sql.DB, id, email, provider, providerID, avatar string) {
 	t.Helper()
-	var pid, av interface{}
+	user := &models.User{ID: id, Email: email, Provider: provider}
 	if providerID != "" {
-		pid = providerID
+		user.ProviderID = &providerID
 	}
 	if avatar != "" {
-		av = avatar
+		user.AvatarURL = &avatar
 	}
-	now := time.Now()
-	if _, err := db.Exec(`
-		INSERT INTO users (id, email, name, provider, provider_id, avatar_url, role, created_at, updated_at)
-		VALUES (?, ?, 'Test User', ?, ?, ?, 'user', ?, ?)
-	`, id, email, provider, pid, av, now, now); err != nil {
-		t.Fatalf("Failed to seed user: %v", err)
-	}
+	insertUser(t, db, user)
 }
 
 // verifyResolveUser marks the user's email as verified, as for an account a
 // provider made with a verified address.
 func verifyResolveUser(t *testing.T, db *sql.DB, id string) {
 	t.Helper()
-	if _, err := db.Exec(`UPDATE users SET email_verified = 1 WHERE id = ?`, id); err != nil {
+	if _, err := db.Exec(`UPDATE users SET email_verified = TRUE WHERE id = $1`, id); err != nil {
 		t.Fatalf("Failed to verify user: %v", err)
 	}
 }
@@ -352,7 +307,8 @@ func setRegistration(t *testing.T, db *sql.DB, enabled bool) {
 		value = "false"
 	}
 	if _, err := db.Exec(`
-		INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)
+		INSERT INTO system_settings (key, value, updated_at) VALUES ($1, $2, $3)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
 	`, "public_registration_enabled", value, time.Now()); err != nil {
 		t.Fatalf("Failed to set registration: %v", err)
 	}
@@ -362,11 +318,11 @@ func setRegistration(t *testing.T, db *sql.DB, enabled bool) {
 // provider-verified email may link into a matching pre-existing account whose
 // own address was verified too.
 func TestResolveOAuthUser_VerifiedEmail_Links(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
-	seedResolveUser(t, db, "victim-1", "victim@example.com", "github", "gh1", "")
-	verifyResolveUser(t, db, "victim-1")
+	seedResolveUser(t, db, testutil.ID("victim-1"), "victim@example.com", "github", "gh1", "")
+	verifyResolveUser(t, db, testutil.ID("victim-1"))
 
 	user, err := h.resolveOAuthUser(context.Background(), models.ProviderGoogle, &models.OAuthUserInfo{
 		ProviderID:    "g1",
@@ -375,9 +331,9 @@ func TestResolveOAuthUser_VerifiedEmail_Links(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	assert.NotNil(t, user)
-	assert.Equal(t, "victim-1", user.ID)
+	assert.Equal(t, testutil.ID("victim-1"), user.ID)
 
-	linked, err := h.userRepo.GetByID("victim-1")
+	linked, err := h.userRepo.GetByID(testutil.ID("victim-1"))
 	assert.NoError(t, err)
 	assert.Equal(t, "google", linked.Provider)
 	assert.NotNil(t, linked.ProviderID)
@@ -388,10 +344,10 @@ func TestResolveOAuthUser_VerifiedEmail_Links(t *testing.T) {
 // regression for #167: an unverified email must NOT link, and the existing
 // account must be left completely untouched (no takeover).
 func TestResolveOAuthUser_UnverifiedEmail_DoesNotLink(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
-	seedResolveUser(t, db, "victim-1", "victim@example.com", "local", "", "")
+	seedResolveUser(t, db, testutil.ID("victim-1"), "victim@example.com", "local", "", "")
 
 	user, err := h.resolveOAuthUser(context.Background(), models.ProviderGoogle, &models.OAuthUserInfo{
 		ProviderID:    "g1",
@@ -402,7 +358,7 @@ func TestResolveOAuthUser_UnverifiedEmail_DoesNotLink(t *testing.T) {
 	assert.ErrorIs(t, err, errEmailNotVerified)
 
 	// The victim's account must be unchanged: still local, no provider linked.
-	unchanged, err := h.userRepo.GetByID("victim-1")
+	unchanged, err := h.userRepo.GetByID(testutil.ID("victim-1"))
 	assert.NoError(t, err)
 	assert.Equal(t, "local", unchanged.Provider)
 	assert.Nil(t, unchanged.ProviderID)
@@ -426,18 +382,24 @@ func TestResolveOAuthUser_UnprovenAccount_DoesNotLink(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			db := setupOAuthTestDB(t)
+			db := testutil.DB(t)
 			defer db.Close()
 			h := newResolveTestHandler(db)
-			seedResolveUser(t, db, "squatter-1", "victim@example.com", "local", "", "")
+			squatter := testutil.ID("squatter-1")
 			if tt.password {
-				if _, err := db.Exec(`UPDATE users SET password = 'hash-of-the-squatters-password' WHERE id = 'squatter-1'`); err != nil {
+				seedResolveUser(t, db, squatter, "victim@example.com", "local", "", "")
+				if _, err := db.Exec(`UPDATE users SET password = 'hash-of-the-squatters-password' WHERE id = $1`, squatter); err != nil {
 					t.Fatalf("Failed to set password: %v", err)
 				}
+			} else {
+				// Without a password it is an account a provider made
+				seedResolveUser(t, db, squatter, "victim@example.com", "github", "gh-squatter", "")
 			}
 			if tt.verified {
-				verifyResolveUser(t, db, "squatter-1")
+				verifyResolveUser(t, db, squatter)
 			}
+			before, err := h.userRepo.GetByID(squatter)
+			assert.NoError(t, err)
 
 			user, err := h.resolveOAuthUser(context.Background(), models.ProviderGoogle, &models.OAuthUserInfo{
 				ProviderID:    "g1",
@@ -447,10 +409,9 @@ func TestResolveOAuthUser_UnprovenAccount_DoesNotLink(t *testing.T) {
 			assert.Nil(t, user)
 			assert.ErrorIs(t, err, tt.want)
 
-			unchanged, err := h.userRepo.GetByID("squatter-1")
+			unchanged, err := h.userRepo.GetByID(squatter)
 			assert.NoError(t, err)
-			assert.Equal(t, "local", unchanged.Provider)
-			assert.Nil(t, unchanged.ProviderID)
+			assert.Equal(t, before, unchanged)
 		})
 	}
 }
@@ -458,10 +419,13 @@ func TestResolveOAuthUser_UnprovenAccount_DoesNotLink(t *testing.T) {
 // TestResolveOAuthUser_EmptyEmail_DoesNotLink covers the defense-in-depth guard:
 // a permissive IdP returning an empty email must not match/link an account.
 func TestResolveOAuthUser_EmptyEmail_DoesNotLink(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
-	seedResolveUser(t, db, "ghost-1", "", "local", "", "")
+	// A raw INSERT: the empty email is the point, and insertUser would fill one in
+	if _, err := db.Exec(`INSERT INTO users (id, email, name, password) VALUES ($1, '', 'Test User', 'hash')`, testutil.ID("ghost-1")); err != nil {
+		t.Fatalf("Failed to seed user: %v", err)
+	}
 
 	user, err := h.resolveOAuthUser(context.Background(), models.ProviderOIDC, &models.OAuthUserInfo{
 		ProviderID:    "g9",
@@ -471,7 +435,7 @@ func TestResolveOAuthUser_EmptyEmail_DoesNotLink(t *testing.T) {
 	assert.Nil(t, user)
 	assert.ErrorIs(t, err, errEmailNotVerified)
 
-	unchanged, err := h.userRepo.GetByID("ghost-1")
+	unchanged, err := h.userRepo.GetByID(testutil.ID("ghost-1"))
 	assert.NoError(t, err)
 	assert.Equal(t, "local", unchanged.Provider)
 	assert.Nil(t, unchanged.ProviderID)
@@ -481,9 +445,9 @@ func TestResolveOAuthUser_EmptyEmail_DoesNotLink(t *testing.T) {
 // provider email cannot fall through into the new-user creation branch (which
 // would persist a malformed, NOT NULL/unique-colliding account).
 func TestResolveOAuthUser_EmptyEmail_NoUser_DoesNotCreate(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
-	h := newResolveTestHandler(db) // empty users table, registration enabled by default
+	h := newResolveTestHandler(db) // no users, registration enabled (as the migrations leave it)
 
 	user, err := h.resolveOAuthUser(context.Background(), models.ProviderOIDC, &models.OAuthUserInfo{
 		ProviderID:    "g9",
@@ -501,9 +465,9 @@ func TestResolveOAuthUser_EmptyEmail_NoUser_DoesNotCreate(t *testing.T) {
 // TestResolveOAuthUser_NewVerifiedUser_Created confirms a brand-new verified
 // login creates an account.
 func TestResolveOAuthUser_NewVerifiedUser_Created(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
-	h := newResolveTestHandler(db) // registration defaults to enabled (no setting row)
+	h := newResolveTestHandler(db) // registration enabled, as the migrations leave it
 
 	user, err := h.resolveOAuthUser(context.Background(), models.ProviderGoogle, &models.OAuthUserInfo{
 		ProviderID:    "g2",
@@ -525,7 +489,7 @@ func TestResolveOAuthUser_NewVerifiedUser_Created(t *testing.T) {
 // over, so only LINKING (not creation) needs verification. The flag is persisted
 // honestly as false.
 func TestResolveOAuthUser_NewUnverifiedUser_Created(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
 
@@ -546,7 +510,7 @@ func TestResolveOAuthUser_NewUnverifiedUser_Created(t *testing.T) {
 // TestResolveOAuthUser_RegistrationDisabled_Refused confirms new accounts are
 // blocked when public registration is off.
 func TestResolveOAuthUser_RegistrationDisabled_Refused(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
 	setRegistration(t, db, false)
@@ -566,11 +530,11 @@ func TestResolveOAuthUser_RegistrationDisabled_Refused(t *testing.T) {
 // TestResolveOAuthUser_ExistingProviderID_LogsIn proves a known provider id
 // short-circuits before the email, verification, and registration checks.
 func TestResolveOAuthUser_ExistingProviderID_LogsIn(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
 	setRegistration(t, db, false) // even with registration off...
-	seedResolveUser(t, db, "user-1", "user@example.com", "google", "g1", "")
+	seedResolveUser(t, db, testutil.ID("user-1"), "user@example.com", "google", "g1", "")
 
 	user, err := h.resolveOAuthUser(context.Background(), models.ProviderGoogle, &models.OAuthUserInfo{
 		ProviderID:    "g1",
@@ -579,17 +543,18 @@ func TestResolveOAuthUser_ExistingProviderID_LogsIn(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	assert.NotNil(t, user)
-	assert.Equal(t, "user-1", user.ID)
+	assert.Equal(t, testutil.ID("user-1"), user.ID)
 }
 
 // TestResolveOAuthUser_EmailLink_PreservesLocalAvatar confirms a locally
 // uploaded avatar survives an email-link.
 func TestResolveOAuthUser_EmailLink_PreservesLocalAvatar(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
-	seedResolveUser(t, db, "user-1", "linker@example.com", "local", "", "/uploads/avatars/custom.png")
-	verifyResolveUser(t, db, "user-1")
+	// A provider made it, without a password: a password account does not link by email
+	seedResolveUser(t, db, testutil.ID("user-1"), "linker@example.com", "github", "gh1", "/uploads/avatars/custom.png")
+	verifyResolveUser(t, db, testutil.ID("user-1"))
 
 	_, err := h.resolveOAuthUser(context.Background(), models.ProviderDiscord, &models.OAuthUserInfo{
 		ProviderID:    "d1",
@@ -599,7 +564,7 @@ func TestResolveOAuthUser_EmailLink_PreservesLocalAvatar(t *testing.T) {
 	})
 	assert.NoError(t, err)
 
-	linked, err := h.userRepo.GetByID("user-1")
+	linked, err := h.userRepo.GetByID(testutil.ID("user-1"))
 	assert.NoError(t, err)
 	assert.NotNil(t, linked.AvatarURL)
 	assert.Equal(t, "/uploads/avatars/custom.png", *linked.AvatarURL)
@@ -608,10 +573,10 @@ func TestResolveOAuthUser_EmailLink_PreservesLocalAvatar(t *testing.T) {
 // TestResolveOAuthUser_ProviderIDLogin_RefreshesStaleAvatar confirms a rotated
 // provider avatar URL is refreshed on login.
 func TestResolveOAuthUser_ProviderIDLogin_RefreshesStaleAvatar(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
-	seedResolveUser(t, db, "user-1", "disco@example.com", "discord", "d1", "https://cdn.discordapp.com/avatars/d1/old.png")
+	seedResolveUser(t, db, testutil.ID("user-1"), "disco@example.com", "discord", "d1", "https://cdn.discordapp.com/avatars/d1/old.png")
 
 	_, err := h.resolveOAuthUser(context.Background(), models.ProviderDiscord, &models.OAuthUserInfo{
 		ProviderID: "d1",
@@ -620,7 +585,7 @@ func TestResolveOAuthUser_ProviderIDLogin_RefreshesStaleAvatar(t *testing.T) {
 	})
 	assert.NoError(t, err)
 
-	refreshed, err := h.userRepo.GetByID("user-1")
+	refreshed, err := h.userRepo.GetByID(testutil.ID("user-1"))
 	assert.NoError(t, err)
 	assert.NotNil(t, refreshed.AvatarURL)
 	assert.Equal(t, "https://cdn.discordapp.com/avatars/d1/new.png", *refreshed.AvatarURL)
@@ -688,7 +653,7 @@ func stateOf(t *testing.T, providerURL string) (string, jwt.MapClaims) {
 
 // Starting a flow puts the same nonce in the browser's cookie and in the state.
 func TestOAuthHandler_Start_SetsStateCookie(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newFlowTestHandler(t, db)
 	app := fiber.New()
@@ -713,7 +678,7 @@ func TestOAuthHandler_Start_SetsStateCookie(t *testing.T) {
 // cookie here: it must be refused before the code is exchanged, and must not
 // sign anyone in.
 func TestOAuthHandler_Callback_RefusesStateFromAnotherBrowser(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newFlowTestHandler(t, db)
 	app := fiber.New()
@@ -747,7 +712,7 @@ func TestOAuthHandler_Callback_RefusesStateFromAnotherBrowser(t *testing.T) {
 // An old callback link from someone else gets "expired", and leaves the cookie
 // of a flow in progress alone too.
 func TestOAuthHandler_Callback_ExpiredStateKeepsTheCookie(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newFlowTestHandler(t, db)
 	app := fiber.New()
@@ -771,12 +736,12 @@ func TestOAuthHandler_Callback_ExpiredStateKeepsTheCookie(t *testing.T) {
 // Connecting a provider starts from the signed-in user, and the state carries
 // who that was.
 func TestOAuthHandler_LinkProvider_StartsFlowForSessionUser(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newFlowTestHandler(t, db)
 	app := fiber.New()
 	app.Post("/oauth/link/:provider", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "user-1")
+		c.Locals("user_id", testutil.ID("user-1"))
 		return h.LinkProvider(c)
 	})
 
@@ -789,7 +754,7 @@ func TestOAuthHandler_LinkProvider_StartsFlowForSessionUser(t *testing.T) {
 	}
 	assert.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
 	_, claims := stateOf(t, body.URL)
-	assert.Equal(t, "user-1", claims["link_user_id"])
+	assert.Equal(t, testutil.ID("user-1"), claims["link_user_id"])
 	if cookie := stateCookieOf(resp); assert.NotNil(t, cookie) {
 		assert.Equal(t, cookie.Value, claims["nonce"])
 	}
@@ -803,12 +768,12 @@ func TestOAuthHandler_LinkProvider_StartsFlowForSessionUser(t *testing.T) {
 // Pressing Cancel at the provider while connecting brings the user back to
 // the profile page, not to the login page.
 func TestOAuthHandler_Callback_FailedConnectGoesToProfile(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newFlowTestHandler(t, db)
 	app := fiber.New()
 	app.Post("/oauth/link/:provider", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "user-1")
+		c.Locals("user_id", testutil.ID("user-1"))
 		return h.LinkProvider(c)
 	})
 	app.Get("/oauth/:provider/callback", h.HandleCallback)
@@ -836,14 +801,14 @@ func TestOAuthHandler_Callback_FailedConnectGoesToProfile(t *testing.T) {
 // The link only goes through while the browser is still signed in as the user
 // who asked for it.
 func TestOAuthHandler_FinishLink_NeedsTheSameSession(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newFlowTestHandler(t, db)
-	seedResolveUser(t, db, "user-1", "one@example.com", "local", "", "")
+	seedResolveUser(t, db, testutil.ID("user-1"), "one@example.com", "local", "", "")
 	identity := &models.OAuthUserInfo{ProviderID: "g1", Email: "other@example.com", AvatarURL: "https://example.com/a.png"}
 	app := fiber.New()
 	app.Get("/finish", func(c *fiber.Ctx) error {
-		return h.finishLink(c, models.ProviderGoogle, identity, "user-1")
+		return h.finishLink(c, models.ProviderGoogle, identity, testutil.ID("user-1"))
 	})
 	finish := func(sessionUser string) string {
 		req := httptest.NewRequest("GET", "/finish", nil)
@@ -857,28 +822,28 @@ func TestOAuthHandler_FinishLink_NeedsTheSameSession(t *testing.T) {
 		return resp.Header.Get("Location")
 	}
 
-	for _, sessionUser := range []string{"", "user-2"} {
+	for _, sessionUser := range []string{"", testutil.ID("user-2")} {
 		assert.Equal(t, "http://nimbus.test/settings/profile?link_error=session", finish(sessionUser))
-		unchanged, err := h.userRepo.GetByID("user-1")
+		unchanged, err := h.userRepo.GetByID(testutil.ID("user-1"))
 		assert.NoError(t, err)
 		assert.Equal(t, "local", unchanged.Provider)
 	}
 
-	assert.Equal(t, "http://nimbus.test/settings/profile?linked=google", finish("user-1"))
+	assert.Equal(t, "http://nimbus.test/settings/profile?linked=google", finish(testutil.ID("user-1")))
 
 	// The identity now belongs to user-1: another account cannot take it
-	seedResolveUser(t, db, "user-3", "three@example.com", "local", "", "")
+	seedResolveUser(t, db, testutil.ID("user-3"), "three@example.com", "local", "", "")
 	app.Get("/finish-other", func(c *fiber.Ctx) error {
-		return h.finishLink(c, models.ProviderGoogle, identity, "user-3")
+		return h.finishLink(c, models.ProviderGoogle, identity, testutil.ID("user-3"))
 	})
-	token, err := h.authService.GenerateToken("user-3", "three@example.com", "user")
+	token, err := h.authService.GenerateToken(testutil.ID("user-3"), "three@example.com", "user")
 	assert.NoError(t, err)
 	req := httptest.NewRequest("GET", "/finish-other", nil)
 	req.AddCookie(&http.Cookie{Name: "auth_token", Value: token})
 	resp, err := app.Test(req)
 	assert.NoError(t, err)
 	assert.Equal(t, "http://nimbus.test/settings/profile?link_error=in_use", resp.Header.Get("Location"))
-	linked, err := h.userRepo.GetByID("user-1")
+	linked, err := h.userRepo.GetByID(testutil.ID("user-1"))
 	assert.NoError(t, err)
 	assert.Equal(t, "google", linked.Provider)
 	if assert.NotNil(t, linked.ProviderID) {
@@ -887,28 +852,28 @@ func TestOAuthHandler_FinishLink_NeedsTheSameSession(t *testing.T) {
 }
 
 func TestLinkOAuthUser(t *testing.T) {
-	db := setupOAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	h := newResolveTestHandler(db)
-	seedResolveUser(t, db, "owner-1", "owner@example.com", "google", "g1", "")
-	seedResolveUser(t, db, "user-1", "user@example.com", "local", "", "/uploads/avatars/custom.png")
+	seedResolveUser(t, db, testutil.ID("owner-1"), "owner@example.com", "google", "g1", "")
+	seedResolveUser(t, db, testutil.ID("user-1"), "user@example.com", "local", "", "/uploads/avatars/custom.png")
 
 	// An identity another account signs in with stays there
-	err := h.linkOAuthUser("user-1", models.ProviderGoogle, &models.OAuthUserInfo{ProviderID: "g1"})
+	err := h.linkOAuthUser(testutil.ID("user-1"), models.ProviderGoogle, &models.OAuthUserInfo{ProviderID: "g1"})
 	assert.ErrorIs(t, err, errIdentityInUse)
-	unchanged, err := h.userRepo.GetByID("user-1")
+	unchanged, err := h.userRepo.GetByID(testutil.ID("user-1"))
 	assert.NoError(t, err)
 	assert.Equal(t, "local", unchanged.Provider)
 
 	// A free identity links, whatever its email, and an uploaded picture stays
-	err = h.linkOAuthUser("user-1", models.ProviderGoogle, &models.OAuthUserInfo{ProviderID: "g2", Email: "else@example.com", AvatarURL: "https://example.com/a.png"})
+	err = h.linkOAuthUser(testutil.ID("user-1"), models.ProviderGoogle, &models.OAuthUserInfo{ProviderID: "g2", Email: "else@example.com", AvatarURL: "https://example.com/a.png"})
 	assert.NoError(t, err)
-	linked, err := h.userRepo.GetByID("user-1")
+	linked, err := h.userRepo.GetByID(testutil.ID("user-1"))
 	assert.NoError(t, err)
 	assert.Equal(t, "google", linked.Provider)
 	assert.Equal(t, "g2", *linked.ProviderID)
 	assert.Equal(t, "/uploads/avatars/custom.png", *linked.AvatarURL)
 
 	// Connecting the same identity again is fine
-	assert.NoError(t, h.linkOAuthUser("user-1", models.ProviderGoogle, &models.OAuthUserInfo{ProviderID: "g2"}))
+	assert.NoError(t, h.linkOAuthUser(testutil.ID("user-1"), models.ProviderGoogle, &models.OAuthUserInfo{ProviderID: "g2"}))
 }

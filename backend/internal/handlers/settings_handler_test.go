@@ -14,45 +14,18 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
-
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupSettingsTestDB creates an in-memory SQLite database for settings testing
+// setupSettingsTestDB gives a database without settings, also without the
+// ones the migrations add: each test inserts what it is about. admin-1, who
+// changes them, exists.
 func setupSettingsTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
+	db := testutil.DB(t)
+	if _, err := db.Exec(`DELETE FROM system_settings`); err != nil {
+		t.Fatalf("Failed to empty the settings: %v", err)
 	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS system_settings (
-			key TEXT PRIMARY KEY,
-			value TEXT NOT NULL,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_by TEXT
-		);
-
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY,
-			email TEXT UNIQUE NOT NULL,
-			name TEXT NOT NULL,
-			password TEXT,
-			role TEXT NOT NULL DEFAULT 'user',
-			provider TEXT NOT NULL DEFAULT 'local',
-			provider_id TEXT,
-			avatar_url TEXT,
-			email_verified INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL,
-			last_activity_at TIMESTAMP
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
-	}
-
+	insertUser(t, db, &models.User{ID: testutil.ID("admin-1"), Role: "admin"})
 	return db
 }
 
@@ -65,7 +38,7 @@ func TestSettingsHandler_GetSettings_Empty(t *testing.T) {
 
 	app := fiber.New()
 	app.Get("/admin/settings", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.GetSettings(c)
 	})
 
@@ -109,7 +82,7 @@ func TestSettingsHandler_GetSettings_WithData(t *testing.T) {
 	// Insert test settings
 	_, err := db.Exec(`
 		INSERT INTO system_settings (key, value, updated_at)
-		VALUES (?, ?, ?)
+		VALUES ($1, $2, $3)
 	`, "public_registration_enabled", "true", time.Now())
 	if err != nil {
 		t.Fatalf("Failed to insert setting: %v", err)
@@ -120,7 +93,7 @@ func TestSettingsHandler_GetSettings_WithData(t *testing.T) {
 
 	app := fiber.New()
 	app.Get("/admin/settings", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.GetSettings(c)
 	})
 
@@ -157,7 +130,7 @@ func TestSettingsHandler_GetSetting_Found(t *testing.T) {
 	// Insert test setting
 	_, err := db.Exec(`
 		INSERT INTO system_settings (key, value, updated_at)
-		VALUES (?, ?, ?)
+		VALUES ($1, $2, $3)
 	`, "public_registration_enabled", "true", time.Now())
 	if err != nil {
 		t.Fatalf("Failed to insert setting: %v", err)
@@ -168,7 +141,7 @@ func TestSettingsHandler_GetSetting_Found(t *testing.T) {
 
 	app := fiber.New()
 	app.Get("/admin/settings/:key", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.GetSetting(c)
 	})
 
@@ -206,7 +179,7 @@ func TestSettingsHandler_GetSetting_NotFound(t *testing.T) {
 
 	app := fiber.New()
 	app.Get("/admin/settings/:key", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.GetSetting(c)
 	})
 
@@ -231,7 +204,7 @@ func TestSettingsHandler_UpdateSetting_Create(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/:key", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSetting(c)
 	})
 
@@ -254,7 +227,7 @@ func TestSettingsHandler_UpdateSetting_Create(t *testing.T) {
 
 	// Verify setting was created
 	var value string
-	err = db.QueryRow("SELECT value FROM system_settings WHERE key = ?", "public_registration_enabled").Scan(&value)
+	err = db.QueryRow("SELECT value FROM system_settings WHERE key = $1", "public_registration_enabled").Scan(&value)
 	if err != nil {
 		t.Fatalf("Failed to query setting: %v", err)
 	}
@@ -271,7 +244,7 @@ func TestSettingsHandler_UpdateSetting_Update(t *testing.T) {
 	// Insert existing setting
 	_, err := db.Exec(`
 		INSERT INTO system_settings (key, value, updated_at)
-		VALUES (?, ?, ?)
+		VALUES ($1, $2, $3)
 	`, "public_registration_enabled", "true", time.Now())
 	if err != nil {
 		t.Fatalf("Failed to insert setting: %v", err)
@@ -282,7 +255,7 @@ func TestSettingsHandler_UpdateSetting_Update(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/:key", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSetting(c)
 	})
 
@@ -305,7 +278,7 @@ func TestSettingsHandler_UpdateSetting_Update(t *testing.T) {
 
 	// Verify setting was updated
 	var value string
-	err = db.QueryRow("SELECT value FROM system_settings WHERE key = ?", "public_registration_enabled").Scan(&value)
+	err = db.QueryRow("SELECT value FROM system_settings WHERE key = $1", "public_registration_enabled").Scan(&value)
 	if err != nil {
 		t.Fatalf("Failed to query setting: %v", err)
 	}
@@ -324,7 +297,7 @@ func TestSettingsHandler_UpdateSetting_InvalidBooleanValue(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/:key", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSetting(c)
 	})
 
@@ -355,7 +328,7 @@ func TestSettingsHandler_UpdateSetting_InvalidJSON(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/:key", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSetting(c)
 	})
 
@@ -408,7 +381,7 @@ func TestSettingsHandler_GetPublicRegistrationStatus_Enabled(t *testing.T) {
 	// Insert setting with registration enabled
 	_, err := db.Exec(`
 		INSERT INTO system_settings (key, value, updated_at)
-		VALUES (?, ?, ?)
+		VALUES ($1, $2, $3)
 	`, "public_registration_enabled", "true", time.Now())
 	if err != nil {
 		t.Fatalf("Failed to insert setting: %v", err)
@@ -448,7 +421,7 @@ func TestSettingsHandler_GetPublicRegistrationStatus_Disabled(t *testing.T) {
 	// Insert setting with registration disabled
 	_, err := db.Exec(`
 		INSERT INTO system_settings (key, value, updated_at)
-		VALUES (?, ?, ?)
+		VALUES ($1, $2, $3)
 	`, "public_registration_enabled", "false", time.Now())
 	if err != nil {
 		t.Fatalf("Failed to insert setting: %v", err)
@@ -527,7 +500,7 @@ func TestSettingsHandler_UpdateSetting_BlockedByEnvVar(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/:key", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSetting(c)
 	})
 
@@ -572,7 +545,7 @@ func TestSettingsHandler_UpdateSetting_AllowDisableWithEnvVar(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/:key", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSetting(c)
 	})
 
@@ -602,7 +575,7 @@ func TestSettingsHandler_GetPublicRegistrationStatus_EnvVarOverride(t *testing.T
 	// Insert setting with registration enabled
 	_, err := db.Exec(`
 		INSERT INTO system_settings (key, value, updated_at)
-		VALUES (?, ?, ?)
+		VALUES ($1, $2, $3)
 	`, "public_registration_enabled", "true", time.Now())
 	if err != nil {
 		t.Fatalf("Failed to insert setting: %v", err)
@@ -648,7 +621,7 @@ func TestSettingsHandler_UpdateSMTPSettings_Success(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/smtp", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSMTPSettings(c)
 	})
 
@@ -676,7 +649,7 @@ func TestSettingsHandler_UpdateSMTPSettings_Success(t *testing.T) {
 
 	// Verify settings were saved
 	var value string
-	err = db.QueryRow("SELECT value FROM system_settings WHERE key = ?", "smtp_host").Scan(&value)
+	err = db.QueryRow("SELECT value FROM system_settings WHERE key = $1", "smtp_host").Scan(&value)
 	if err != nil {
 		t.Fatalf("Failed to query smtp_host: %v", err)
 	}
@@ -694,7 +667,7 @@ func TestSettingsHandler_UpdateSMTPSettings_InvalidPort(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/smtp", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSMTPSettings(c)
 	})
 
@@ -730,7 +703,7 @@ func TestSettingsHandler_UpdateSMTPSettings_InvalidEnabled(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/smtp", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSMTPSettings(c)
 	})
 
@@ -766,7 +739,7 @@ func TestSettingsHandler_UpdateSMTPSettings_EnabledMissingHost(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/smtp", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSMTPSettings(c)
 	})
 
@@ -802,7 +775,7 @@ func TestSettingsHandler_UpdateSMTPSettings_EnabledMissingFromEmail(t *testing.T
 
 	app := fiber.New()
 	app.Put("/admin/settings/smtp", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSMTPSettings(c)
 	})
 
@@ -868,7 +841,7 @@ func TestSettingsHandler_GetSMTPStatus_Database(t *testing.T) {
 	defer db.Close()
 
 	// Insert SMTP host setting
-	_, err := db.Exec(`INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)`,
+	_, err := db.Exec(`INSERT INTO system_settings (key, value, updated_at) VALUES ($1, $2, $3)`,
 		"smtp_host", "smtp.gmail.com", time.Now())
 	if err != nil {
 		t.Fatalf("Failed to insert setting: %v", err)
@@ -942,7 +915,7 @@ func newSMTPSettingsApp(t *testing.T, db *sql.DB) *fiber.App {
 
 	app := fiber.New()
 	app.Put("/admin/settings/smtp", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSMTPSettings(c)
 	})
 	return app
@@ -980,7 +953,7 @@ func TestSettingsHandler_UpdateSMTPSettings_SavesTLSMode(t *testing.T) {
 	}
 
 	var value string
-	if err := db.QueryRow("SELECT value FROM system_settings WHERE key = ?", "smtp_tls_mode").Scan(&value); err != nil {
+	if err := db.QueryRow("SELECT value FROM system_settings WHERE key = $1", "smtp_tls_mode").Scan(&value); err != nil {
 		t.Fatalf("Failed to query smtp_tls_mode: %v", err)
 	}
 	if value != "none" {
@@ -1068,7 +1041,7 @@ func TestSettingsHandler_UpdateSMTPSettings_OmittedTLSFieldsKeepStoredValue(t *t
 	}
 
 	var value string
-	if err := db.QueryRow("SELECT value FROM system_settings WHERE key = ?", "smtp_tls_mode").Scan(&value); err != nil {
+	if err := db.QueryRow("SELECT value FROM system_settings WHERE key = $1", "smtp_tls_mode").Scan(&value); err != nil {
 		t.Fatalf("Failed to query smtp_tls_mode: %v", err)
 	}
 	if value != "none" {
@@ -1085,7 +1058,7 @@ func TestSettingsHandler_UpdateSetting_InvalidTLSMode(t *testing.T) {
 
 	app := fiber.New()
 	app.Put("/admin/settings/:key", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSetting(c)
 	})
 
@@ -1111,7 +1084,7 @@ func putSetting(t *testing.T, db *sql.DB, key, value string) *http.Response {
 
 	app := fiber.New()
 	app.Put("/admin/settings/:key", func(c *fiber.Ctx) error {
-		c.Locals("user_id", "admin-1")
+		c.Locals("user_id", testutil.ID("admin-1"))
 		return handler.UpdateSetting(c)
 	})
 
@@ -1129,7 +1102,7 @@ func putSetting(t *testing.T, db *sql.DB, key, value string) *http.Response {
 func seedSetting(t *testing.T, db *sql.DB, key, value string) {
 	t.Helper()
 
-	if _, err := db.Exec("INSERT INTO system_settings (key, value) VALUES (?, ?)", key, value); err != nil {
+	if _, err := db.Exec("INSERT INTO system_settings (key, value) VALUES ($1, $2)", key, value); err != nil {
 		t.Fatalf("Failed to seed %s: %v", key, err)
 	}
 }

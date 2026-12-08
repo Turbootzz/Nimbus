@@ -15,9 +15,9 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,41 +31,13 @@ var tinyPNG = []byte{
 	0x42, 0x60, 0x82,
 }
 
-// setupPreferencesApp serves the preferences routes for user-1 on an
-// in-memory database, with uploads in a temp dir
+// setupPreferencesApp serves the preferences routes for user-1 (user-2
+// exists too), with uploads in a temp dir
 func setupPreferencesApp(t *testing.T) (*fiber.App, *sql.DB) {
 	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-	_, err = db.Exec(`CREATE TABLE user_preferences (
-		id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-		user_id TEXT NOT NULL UNIQUE,
-		theme_mode TEXT NOT NULL DEFAULT 'auto',
-		theme_background TEXT,
-		theme_accent_color TEXT,
-		open_in_new_tab BOOLEAN NOT NULL DEFAULT 1,
-		enable_card_resizing BOOLEAN NOT NULL DEFAULT 1,
-		enable_service_grouping BOOLEAN NOT NULL DEFAULT 1,
-		card_scale TEXT NOT NULL DEFAULT 'medium',
-		view_mode TEXT NOT NULL DEFAULT 'grid',
-		wallpaper_blur INTEGER NOT NULL DEFAULT 0,
-		wallpaper_dim INTEGER NOT NULL DEFAULT 0,
-		card_opacity INTEGER NOT NULL DEFAULT 75,
-		card_blur INTEGER NOT NULL DEFAULT 12,
-		layout_mode TEXT NOT NULL DEFAULT 'canvas',
-		group_display TEXT,
-		status_strip TEXT NOT NULL DEFAULT '{"enabled": false, "chips": []}',
-		theme_preset TEXT NOT NULL DEFAULT 'default',
-		theme_font TEXT NOT NULL DEFAULT 'default',
-		kpi_mono BOOLEAN NOT NULL DEFAULT 0,
-		icon_source TEXT NOT NULL DEFAULT 'dashboard-icons-svg',
-		custom_css TEXT NOT NULL DEFAULT '',
-		language TEXT,
-		created_at TIMESTAMP NOT NULL,
-		updated_at TIMESTAMP NOT NULL
-	)`)
-	require.NoError(t, err)
+	db := testutil.DB(t)
+	addUser(t, db, testutil.ID("user-1"))
+	addUser(t, db, testutil.ID("user-2"))
 
 	oldDir := WallpaperUploadDir
 	WallpaperUploadDir = t.TempDir()
@@ -74,7 +46,7 @@ func setupPreferencesApp(t *testing.T) (*fiber.App, *sql.DB) {
 	handler := NewPreferencesHandler(repository.NewPreferencesRepository(db))
 	app := fiber.New(fiber.Config{BodyLimit: MaxRequestBodySize})
 	app.Use(func(c *fiber.Ctx) error {
-		c.Locals("user_id", "user-1")
+		c.Locals("user_id", testutil.ID("user-1"))
 		return c.Next()
 	})
 	app.Get("/preferences", handler.GetPreferences)
@@ -248,7 +220,7 @@ func TestPreferences_SweepKeepsOtherUsersWallpapers(t *testing.T) {
 
 	// Another user's upload, and a file nothing points at
 	theirs := "/uploads/wallpapers/" + strings.Repeat("b", 32) + ".jpg"
-	_, err := db.Exec(`INSERT INTO user_preferences (user_id, theme_background, created_at, updated_at) VALUES ('user-2', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, theirs)
+	_, err := db.Exec(`INSERT INTO user_preferences (user_id, theme_background, created_at, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, testutil.ID("user-2"), theirs)
 	require.NoError(t, err)
 	for _, name := range []string{filepath.Base(theirs), strings.Repeat("c", 32) + ".png"} {
 		require.NoError(t, os.WriteFile(filepath.Join(WallpaperUploadDir, name), tinyPNG, 0o644))

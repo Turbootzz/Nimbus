@@ -14,10 +14,10 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,31 +34,8 @@ type statusPageFixture struct {
 // the rate limiter, the admin ones as the fixture's admin
 func newStatusPageFixture(t *testing.T) *statusPageFixture {
 	t.Helper()
-	db := setupMetricsTestDB(t)
+	db := testutil.DB(t)
 	t.Cleanup(func() { db.Close() })
-	_, err := db.Exec(`
-		CREATE TABLE system_settings (
-			key TEXT PRIMARY KEY,
-			value TEXT NOT NULL,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_by TEXT
-		);
-		CREATE TABLE users (
-			id TEXT PRIMARY KEY,
-			email TEXT UNIQUE NOT NULL,
-			name TEXT NOT NULL,
-			password TEXT,
-			role TEXT NOT NULL DEFAULT 'user',
-			provider TEXT NOT NULL DEFAULT 'local',
-			provider_id TEXT,
-			avatar_url TEXT,
-			email_verified INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL,
-			last_activity_at TIMESTAMP
-		);
-	`)
-	require.NoError(t, err)
 
 	f := &statusPageFixture{db: db, logoDir: t.TempDir()}
 	f.admin = createAdminTestUser(t, db, "admin@example.com", "Admin", "admin")
@@ -117,7 +94,7 @@ func (f *statusPageFixture) createGroup(t *testing.T, userID, name string) *mode
 		ID: uuid.NewString(), UserID: userID, Name: name, MonitoringEnabled: true,
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
-	createGroupDirectly(t, f.db, group)
+	insertGroup(t, f.db, group)
 	return group
 }
 
@@ -128,14 +105,14 @@ func (f *statusPageFixture) createService(t *testing.T, group *models.Group, nam
 		Icon: "🎬", Description: "private note about " + name, Status: status,
 		GroupID: &group.ID, MonitoringEnabled: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
-	createTestService(t, f.db, service)
+	insertService(t, f.db, service)
 	return service
 }
 
 func (f *statusPageFixture) addLog(t *testing.T, service *models.Service, status string, age time.Duration) {
 	t.Helper()
 	_, err := f.db.Exec(
-		`INSERT INTO service_status_logs (id, service_id, status, checked_at) VALUES (?, ?, ?, ?)`,
+		`INSERT INTO service_status_logs (id, service_id, status, checked_at) VALUES ($1, $2, $3, $4)`,
 		uuid.NewString(), service.ID, status, time.Now().Add(-age),
 	)
 	require.NoError(t, err)
@@ -345,7 +322,7 @@ func TestStatusPage_TurnsOffWhenGroupOrAdminGoesAway(t *testing.T) {
 	t.Run("group deleted", func(t *testing.T) {
 		f := newStatusPageFixture(t)
 		f.enable(t, models.StatusPageSettings{})
-		_, err := f.db.Exec(`DELETE FROM groups WHERE id = ?`, f.group.ID)
+		_, err := f.db.Exec(`DELETE FROM groups WHERE id = $1`, f.group.ID)
 		require.NoError(t, err)
 		status, _ := f.do(t, http.MethodGet, "/public/status", "")
 		assert.Equal(t, http.StatusNotFound, status)
@@ -353,7 +330,7 @@ func TestStatusPage_TurnsOffWhenGroupOrAdminGoesAway(t *testing.T) {
 	t.Run("owner demoted", func(t *testing.T) {
 		f := newStatusPageFixture(t)
 		f.enable(t, models.StatusPageSettings{})
-		_, err := f.db.Exec(`UPDATE users SET role = 'user' WHERE id = ?`, f.admin.ID)
+		_, err := f.db.Exec(`UPDATE users SET role = 'user' WHERE id = $1`, f.admin.ID)
 		require.NoError(t, err)
 		status, _ := f.do(t, http.MethodGet, "/public/status", "")
 		assert.Equal(t, http.StatusNotFound, status)
@@ -369,7 +346,7 @@ func TestStatusPage_CachedUntilSettingsChange(t *testing.T) {
 	require.Contains(t, first, "jellyfin")
 
 	// A change in the database does not reach visitors while the copy is fresh
-	_, err := f.db.Exec(`UPDATE services SET name = 'renamed' WHERE id = ?`, service.ID)
+	_, err := f.db.Exec(`UPDATE services SET name = 'renamed' WHERE id = $1`, service.ID)
 	require.NoError(t, err)
 	_, cached := f.do(t, http.MethodGet, "/public/status", "")
 	assert.Equal(t, first, cached)
@@ -463,12 +440,12 @@ func TestStatusPage_PublicKeySetWithEverythingOn(t *testing.T) {
 
 	service := f.createService(t, f.group, "jellyfin", models.StatusOnline)
 	_, err := f.db.Exec(
-		`UPDATE services SET url = ?, icon_type = ?, icon_image_path = ? WHERE id = ?`,
+		`UPDATE services SET url = $1, icon_type = $2, icon_image_path = $3 WHERE id = $4`,
 		"https://admin:hunter2@jellyfin.example.com/web", models.IconTypeImageUpload, strings.Repeat("c", 32)+".png", service.ID,
 	)
 	require.NoError(t, err)
 	odd := f.createService(t, f.group, "odd", models.StatusOnline)
-	_, err = f.db.Exec(`UPDATE services SET url = ? WHERE id = ?`, "javascript://x/%0aalert(1)", odd.ID)
+	_, err = f.db.Exec(`UPDATE services SET url = $1 WHERE id = $2`, "javascript://x/%0aalert(1)", odd.ID)
 	require.NoError(t, err)
 
 	f.enable(t, models.StatusPageSettings{ShowLinks: true, Logo: logo, Title: "Lab"})
