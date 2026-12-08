@@ -12,6 +12,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
@@ -25,8 +26,21 @@ func setupTestEnv() {
 	os.Setenv("JWT_SECRET", "test-secret-32-characters-long!!")
 }
 
+// noQueryDB is the handle for a test whose request is answered before any
+// query: it never connects, so the test also runs without PostgreSQL. A
+// query on it would fail (nothing listens on port 1).
+func noQueryDB(t *testing.T) *sql.DB {
+	t.Helper()
+	connector, err := pq.NewConnector("host=127.0.0.1 port=1 sslmode=disable connect_timeout=1")
+	if err != nil {
+		t.Fatalf("Failed to make the connector: %v", err)
+	}
+	return sql.OpenDB(connector)
+}
+
 // createTestUser inserts a test user directly into the database
 func createTestUser(t *testing.T, db *sql.DB, role string) *models.User {
+	t.Helper()
 	hashedPassword := "hashedpassword"
 	user := &models.User{
 		ID:        uuid.New().String(),
@@ -130,7 +144,7 @@ func TestAuthMiddleware_ValidToken_BearerHeader(t *testing.T) {
 func TestAuthMiddleware_MissingToken(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := testutil.DB(t)
+	db := noQueryDB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -157,7 +171,7 @@ func TestAuthMiddleware_MissingToken(t *testing.T) {
 func TestAuthMiddleware_InvalidToken(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := testutil.DB(t)
+	db := noQueryDB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -294,7 +308,7 @@ func TestOptionalAuthMiddleware_WithValidToken(t *testing.T) {
 func TestOptionalAuthMiddleware_WithoutToken(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := testutil.DB(t)
+	db := noQueryDB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -325,7 +339,7 @@ func TestOptionalAuthMiddleware_WithoutToken(t *testing.T) {
 func TestOptionalAuthMiddleware_WithInvalidToken(t *testing.T) {
 	setupTestEnv()
 	// Setup
-	db := testutil.DB(t)
+	db := noQueryDB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
