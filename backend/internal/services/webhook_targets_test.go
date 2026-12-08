@@ -20,6 +20,7 @@ import (
 
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/utils"
 )
 
@@ -29,11 +30,14 @@ const (
 	testPushoverUser  = "uQiRzpo4DXghDmr9QzzfQu27cmVRsG"
 )
 
+// targetUser owns the stored targets
+var targetUser = testutil.ID("user-1")
+
 func targetEvent(status string) NotificationEvent {
 	event := NotificationEvent{
-		ServiceID: "svc-1", ServiceName: "Jellyfin", ServiceURL: "http://jellyfin.lan:8096",
+		ServiceID: testutil.ID("svc-1"), ServiceName: "Jellyfin", ServiceURL: "http://jellyfin.lan:8096",
 		OldStatus: models.StatusOnline, NewStatus: status,
-		UserID: "user-1", Timestamp: time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC),
+		UserID: targetUser, Timestamp: time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC),
 	}
 	if status == models.StatusOffline {
 		errMsg := "connection refused"
@@ -344,14 +348,14 @@ func targetServer(t *testing.T, status int, body string) (*httptest.Server, func
 	}
 }
 
-// newTargetNotifier builds a notifier with a cipher on an in-memory database
+// newTargetNotifier builds a notifier with a cipher on a test database
 func newTargetNotifier(t *testing.T, serviceRepo repository.ServiceRepositoryInterface) *WebhookNotifier {
 	t.Helper()
 	cipher, err := utils.NewCipher(bytes.Repeat([]byte{9}, 32))
 	if err != nil {
 		t.Fatalf("NewCipher: %v", err)
 	}
-	notifier := NewWebhookNotifier(setupWebhookNotifierTestDB(t), serviceRepo)
+	notifier := NewWebhookNotifier(setupWebhookNotifierTestDB(t, targetUser), serviceRepo)
 	notifier.cipher = cipher
 	return notifier
 }
@@ -359,8 +363,8 @@ func newTargetNotifier(t *testing.T, serviceRepo repository.ServiceRepositoryInt
 // saveTarget stores a webhook with encrypted credentials, like the handler does
 func saveTarget(t *testing.T, notifier *WebhookNotifier, webhook *models.Webhook, creds models.WebhookCredentials) *models.Webhook {
 	t.Helper()
-	webhook.ID = "wh-" + webhook.Format
-	webhook.UserID = "user-1"
+	webhook.ID = testutil.ID("wh-" + webhook.Format)
+	webhook.UserID = targetUser
 	webhook.Name = webhook.Format + " target"
 	webhook.Enabled = true
 	webhook.Triggers = models.WebhookTriggers{OnOffline: true, OnOnline: true}
@@ -550,7 +554,7 @@ func TestSendWebhook_TargetFailureIsRecorded(t *testing.T) {
 			if entry.ErrorMessage == nil || *entry.ErrorMessage != tt.wantErr {
 				t.Errorf("log error = %v, want %q", entry.ErrorMessage, tt.wantErr)
 			}
-			stored, err := notifier.webhookRepo.GetByID(ctx, webhook.ID, "user-1")
+			stored, err := notifier.webhookRepo.GetByID(ctx, webhook.ID, targetUser)
 			if err != nil {
 				t.Fatalf("GetByID: %v", err)
 			}
@@ -579,7 +583,7 @@ func TestTelegramTokenNeverLeaks(t *testing.T) {
 	ctx := context.Background()
 
 	notifier.sendWebhook(ctx, webhook, targetEvent(models.StatusOffline))
-	result, err := notifier.TestWebhook(ctx, webhook.ID, "user-1")
+	result, err := notifier.TestWebhook(ctx, webhook.ID, targetUser)
 	if err != nil {
 		t.Fatalf("TestWebhook: %v", err)
 	}
@@ -630,7 +634,7 @@ func TestPlainWebhookURLNeverLeaks(t *testing.T) {
 		}, models.WebhookCredentials{})
 
 		notifier.sendWebhook(ctx, webhook, targetEvent(models.StatusOffline))
-		result, err := notifier.TestWebhook(ctx, webhook.ID, "user-1")
+		result, err := notifier.TestWebhook(ctx, webhook.ID, targetUser)
 		if err != nil {
 			t.Fatalf("TestWebhook: %v", err)
 		}

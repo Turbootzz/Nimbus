@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,8 +11,7 @@ import (
 
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
-
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
 func TestWebhookNotifier_BuildGenericPayload(t *testing.T) {
@@ -598,43 +596,12 @@ func isKeyPending(webhookID, serviceID string) bool {
 	return retryPending[retryPendingKey{WebhookID: webhookID, ServiceID: serviceID}]
 }
 
-// setupWebhookNotifierTestDB creates an in-memory SQLite database for webhook notifier tests
-func setupWebhookNotifierTestDB(t *testing.T) *repository.WebhookRepository {
+// setupWebhookNotifierTestDB returns a webhook repository on a database
+// that has the user
+func setupWebhookNotifierTestDB(t *testing.T, userID string) *repository.WebhookRepository {
 	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
-	schema := `
-		CREATE TABLE IF NOT EXISTS webhooks (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			user_id TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
-			enabled INTEGER NOT NULL DEFAULT 1,
-			triggers TEXT NOT NULL DEFAULT '{"on_offline":true,"on_online":false}',
-			format TEXT NOT NULL DEFAULT 'generic',
-			options TEXT NOT NULL DEFAULT '{}',
-			credentials_enc BLOB,
-			verify_tls INTEGER NOT NULL DEFAULT 1,
-			retry_count INTEGER NOT NULL DEFAULT 0,
-			retry_delay_seconds INTEGER NOT NULL DEFAULT 30,
-			last_triggered_at TIMESTAMP, last_success_at TIMESTAMP,
-			consecutive_failures INTEGER NOT NULL DEFAULT 0,
-			total_sent INTEGER NOT NULL DEFAULT 0, total_failed INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NOT NULL
-		);
-		CREATE TABLE IF NOT EXISTS webhook_logs (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			webhook_id TEXT NOT NULL, service_id TEXT NOT NULL, service_name TEXT NOT NULL,
-			old_status TEXT NOT NULL, new_status TEXT NOT NULL,
-			success INTEGER NOT NULL, status_code INTEGER,
-			error_message TEXT, response_time_ms INTEGER,
-			created_at TIMESTAMP NOT NULL
-		);
-	`
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
-	}
+	db := testutil.DB(t)
+	addUser(t, db, userID, "user")
 	return repository.NewWebhookRepository(db)
 }
 
@@ -673,7 +640,8 @@ func TestNotifyWithRetry_ConfirmedOfflineClearsPending(t *testing.T) {
 	}))
 	defer server.Close()
 
-	webhookRepo := setupWebhookNotifierTestDB(t)
+	user, service := testutil.ID("user-1"), testutil.ID("svc-1")
+	webhookRepo := setupWebhookNotifierTestDB(t, user)
 
 	serviceRepo := &retryTestServiceRepo{status: models.StatusOffline}
 	notifier := &WebhookNotifier{
@@ -683,25 +651,31 @@ func TestNotifyWithRetry_ConfirmedOfflineClearsPending(t *testing.T) {
 		insecure:    &http.Client{Timeout: 5 * time.Second},
 	}
 
+	// Stored, so the delivery it records has a webhook
+	now := time.Now()
 	webhook := &models.Webhook{
-		ID: "wh-confirmed", UserID: "user-1", Name: "Test", URL: server.URL,
+		UserID: user, Name: "Test", URL: server.URL, Enabled: true,
 		Format: models.WebhookFormatGeneric, RetryCount: 1, RetryDelaySeconds: 0,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := webhookRepo.Create(context.Background(), webhook); err != nil {
+		t.Fatalf("Failed to create webhook: %v", err)
 	}
 	event := NotificationEvent{
-		ServiceID: "svc-1", ServiceName: "Test Service",
+		ServiceID: service, ServiceName: "Test Service",
 		OldStatus: models.StatusOnline, NewStatus: models.StatusOffline,
-		UserID: "user-1", Timestamp: time.Now(),
+		UserID: user, Timestamp: time.Now(),
 	}
 
 	// Pre-set pending (normally done by Notify before spawning the goroutine)
 	retryPendingMu.Lock()
-	retryPending[retryPendingKey{WebhookID: "wh-confirmed", ServiceID: "svc-1"}] = true
+	retryPending[retryPendingKey{WebhookID: webhook.ID, ServiceID: service}] = true
 	retryPendingMu.Unlock()
 
 	notifier.notifyWithRetry(context.Background(), webhook, event)
 
 	// Key should be cleared after confirmed offline and notification sent
-	if isKeyPending("wh-confirmed", "svc-1") {
+	if isKeyPending(webhook.ID, service) {
 		t.Error("Expected retry pending key to be cleared after confirmed offline")
 	}
 }
@@ -773,11 +747,12 @@ func TestNotifyWithRetry_CancelledClearsPending(t *testing.T) {
 func TestNotify_SuppressesOnlineWhenRetryPending(t *testing.T) {
 	clearRetryPending()
 
-	webhookRepo := setupWebhookNotifierTestDB(t)
+	user := testutil.ID("user-suppress")
+	webhookRepo := setupWebhookNotifierTestDB(t, user)
 
 	now := time.Now()
 	webhook := &models.Webhook{
-		UserID: "user-suppress", Name: "Test Webhook", URL: "https://example.com/hook",
+		UserID: user, Name: "Test Webhook", URL: "https://example.com/hook",
 		Enabled: true, Format: models.WebhookFormatGeneric,
 		Triggers:  models.WebhookTriggers{OnOffline: true, OnOnline: true},
 		CreatedAt: now, UpdatedAt: now,
@@ -797,7 +772,7 @@ func TestNotify_SuppressesOnlineWhenRetryPending(t *testing.T) {
 	event := NotificationEvent{
 		ServiceID: "svc-1", ServiceName: "Test Service",
 		OldStatus: models.StatusOffline, NewStatus: models.StatusOnline,
-		UserID: "user-suppress", Timestamp: time.Now(),
+		UserID: user, Timestamp: time.Now(),
 	}
 
 	if err := notifier.Notify(context.Background(), event); err != nil {
@@ -820,11 +795,12 @@ func TestNotify_AllowsOnlineWhenNotPending(t *testing.T) {
 	}))
 	defer server.Close()
 
-	webhookRepo := setupWebhookNotifierTestDB(t)
+	user := testutil.ID("user-allow")
+	webhookRepo := setupWebhookNotifierTestDB(t, user)
 
 	now := time.Now()
 	webhook := &models.Webhook{
-		UserID: "user-allow", Name: "Test Webhook", URL: server.URL,
+		UserID: user, Name: "Test Webhook", URL: server.URL,
 		Enabled: true, Format: models.WebhookFormatGeneric,
 		Triggers:  models.WebhookTriggers{OnOffline: true, OnOnline: true},
 		CreatedAt: now, UpdatedAt: now,
@@ -838,9 +814,9 @@ func TestNotify_AllowsOnlineWhenNotPending(t *testing.T) {
 
 	// No pending retry — online notification should go through
 	event := NotificationEvent{
-		ServiceID: "svc-1", ServiceName: "Test Service",
+		ServiceID: testutil.ID("svc-1"), ServiceName: "Test Service",
 		OldStatus: models.StatusOffline, NewStatus: models.StatusOnline,
-		UserID: "user-allow", Timestamp: time.Now(),
+		UserID: user, Timestamp: time.Now(),
 	}
 
 	if err := notifier.Notify(context.Background(), event); err != nil {
@@ -863,11 +839,12 @@ func TestNotify_RetryBypassesRateLimit(t *testing.T) {
 	rateLimitCache = make(map[rateLimitKey]time.Time)
 	rateLimitMu.Unlock()
 
-	webhookRepo := setupWebhookNotifierTestDB(t)
+	user := testutil.ID("user-bypass")
+	webhookRepo := setupWebhookNotifierTestDB(t, user)
 
 	now := time.Now()
 	webhook := &models.Webhook{
-		UserID: "user-bypass", Name: "Test Webhook", URL: "https://example.com/hook",
+		UserID: user, Name: "Test Webhook", URL: "https://example.com/hook",
 		Enabled: true, Format: models.WebhookFormatGeneric,
 		Triggers:   models.WebhookTriggers{OnOffline: true, OnOnline: true},
 		RetryCount: 1, RetryDelaySeconds: 0,
@@ -888,7 +865,7 @@ func TestNotify_RetryBypassesRateLimit(t *testing.T) {
 	event := NotificationEvent{
 		ServiceID: "svc-1", ServiceName: "Test Service",
 		OldStatus: models.StatusOnline, NewStatus: models.StatusOffline,
-		UserID: "user-bypass", Timestamp: time.Now(),
+		UserID: user, Timestamp: time.Now(),
 	}
 
 	if err := notifier.Notify(context.Background(), event); err != nil {
@@ -908,11 +885,12 @@ func TestNotify_RetryBypassesRateLimit(t *testing.T) {
 func TestNotify_SkipsDuplicateRetry(t *testing.T) {
 	clearRetryPending()
 
-	webhookRepo := setupWebhookNotifierTestDB(t)
+	user := testutil.ID("user-dup")
+	webhookRepo := setupWebhookNotifierTestDB(t, user)
 
 	now := time.Now()
 	webhook := &models.Webhook{
-		UserID: "user-dup", Name: "Test Webhook", URL: "https://example.com/hook",
+		UserID: user, Name: "Test Webhook", URL: "https://example.com/hook",
 		Enabled: true, Format: models.WebhookFormatGeneric,
 		Triggers:   models.WebhookTriggers{OnOffline: true, OnOnline: true},
 		RetryCount: 2, RetryDelaySeconds: 60,
@@ -933,7 +911,7 @@ func TestNotify_SkipsDuplicateRetry(t *testing.T) {
 	event := NotificationEvent{
 		ServiceID: "svc-1", ServiceName: "Test Service",
 		OldStatus: models.StatusOnline, NewStatus: models.StatusOffline,
-		UserID: "user-dup", Timestamp: time.Now(),
+		UserID: user, Timestamp: time.Now(),
 	}
 
 	if err := notifier.Notify(context.Background(), event); err != nil {
