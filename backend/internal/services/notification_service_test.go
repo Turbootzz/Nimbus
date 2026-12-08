@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -158,7 +160,7 @@ func TestNotificationService_TestWebhook_NotFound(t *testing.T) {
 
 	// Try to test a non-existent webhook
 	_, err := service.TestWebhook(context.Background(), testutil.ID("non-existent"), testutil.ID("user-1"))
-	if err == nil {
-		t.Error("Expected error for non-existent webhook")
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("Expected sql.ErrNoRows for non-existent webhook, got %v", err)
 	}
 }
