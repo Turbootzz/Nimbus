@@ -349,9 +349,8 @@ func TestUserRepository_GetAll(t *testing.T) {
 			t.Errorf("Expected 3 users, got %d", len(allUsers))
 		}
 
-		// Verify users are ordered by created_at DESC
-		// (most recent first - but SQLite doesn't guarantee order without ORDER BY)
-		// Just verify we got all users
+		// GetAll sorts newest first, but these users were created a moment
+		// apart: just verify we got all users
 		emails := make(map[string]bool)
 		for _, user := range allUsers {
 			emails[user.Email] = true

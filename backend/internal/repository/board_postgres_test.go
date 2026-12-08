@@ -21,9 +21,9 @@ const boardsMigration = "000041_add_boards"
 
 // TestBoardsMigrationOnPostgres runs migration 000041 on a real PostgreSQL
 // that already holds users, groups, services and widgets, and then the board
-// queries the SQLite tests can't check (ON CONFLICT targets, foreign keys,
-// uuid columns). It starts from an empty database and runs the migrations
-// itself, in two parts.
+// queries that need the real schema (ON CONFLICT targets, foreign keys, uuid
+// columns). It starts from an empty database and runs the migrations itself,
+// in two parts.
 func TestBoardsMigrationOnPostgres(t *testing.T) {
 	database := testutil.EmptyDB(t)
 	ctx := context.Background()

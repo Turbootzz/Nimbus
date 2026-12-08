@@ -13,8 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The statements below only exist for PostgreSQL (arrays, ON CONFLICT on a
-// partial index, row locks, date_trunc), so no SQLite test ever ran them.
+// Tests of the statements the repositories only have for PostgreSQL (arrays,
+// ON CONFLICT on a partial index, row locks, date_trunc), also under
+// concurrent use.
 
 // seedUser adds a user and returns its id
 func seedUser(t *testing.T, database *sql.DB, name string) string {
