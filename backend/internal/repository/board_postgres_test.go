@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/testutil"
@@ -95,7 +97,8 @@ func TestBoardsMigrationOnPostgres(t *testing.T) {
 		assert.Zero(t, count(`SELECT COUNT(*) FROM `+table+` t JOIN boards b ON b.id = t.board_id WHERE b.user_id <> t.user_id OR NOT b.is_default`), table)
 		assert.Zero(t, count(`SELECT COUNT(*) FROM `+table+` WHERE board_id IS NULL`), table)
 		_, err := database.Exec(`UPDATE ` + table + ` SET board_id = NULL`)
-		assert.Error(t, err, "%s.board_id is required", table)
+		var pqErr *pq.Error
+		assert.True(t, errors.As(err, &pqErr) && pqErr.Code.Name() == "not_null_violation", "%s.board_id is required: %v", table, err)
 	}
 	assert.Equal(t, 3, count(`SELECT COUNT(*) FROM groups`))
 	assert.Equal(t, 3, count(`SELECT COUNT(*) FROM services`))

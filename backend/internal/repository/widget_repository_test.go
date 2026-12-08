@@ -202,7 +202,7 @@ func TestWidgetRepository_ReorderTiles(t *testing.T) {
 	assert.ErrorIs(t, err, ErrTileNotFound)
 
 	err = repo.ReorderTiles(ctx, testutil.ID("user-1"), []models.TilePosition{{ID: w.ID, Kind: "group", Position: 3}})
-	assert.Error(t, err)
+	assert.ErrorContains(t, err, `unknown tile kind "group"`)
 }
 
 func TestWidgetRepository_CreateCompactsHugePositions(t *testing.T) {

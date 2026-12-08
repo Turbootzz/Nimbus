@@ -143,7 +143,7 @@ func TestUpdatePositions_InOneStatement(t *testing.T) {
 	assert.Equal(t, 7, position("services", x))
 	assert.Equal(t, 3, position("services", y))
 	before = position("services", notMine)
-	assert.Error(t, services.UpdatePositions(ctx, user, map[string]int{x: 0, notMine: 9}))
+	assert.ErrorIs(t, services.UpdatePositions(ctx, user, map[string]int{x: 0, notMine: 9}), sql.ErrNoRows)
 	assert.Equal(t, 7, position("services", x))
 	assert.Equal(t, before, position("services", notMine))
 }

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -134,7 +135,7 @@ func TestPreferencesRepository_GetByUserID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			preferences, err := repo.GetByUserID(ctx, tt.userID)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("GetByUserID() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}

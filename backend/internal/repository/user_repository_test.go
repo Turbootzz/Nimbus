@@ -67,8 +67,8 @@ func TestUserRepository_UpdateRole(t *testing.T) {
 
 	t.Run("Update role for non-existent user", func(t *testing.T) {
 		err := repo.UpdateRole(testutil.ID("non-existent-id"), "admin")
-		if err == nil {
-			t.Error("Expected error for non-existent user, got nil")
+		if !errors.Is(err, ErrUserNotFound) {
+			t.Errorf("Expected ErrUserNotFound for non-existent user, got %v", err)
 		}
 	})
 }
@@ -137,8 +137,8 @@ func TestUserRepository_UpdateAvatar(t *testing.T) {
 
 	t.Run("Update avatar for non-existent user", func(t *testing.T) {
 		url := "https://example.com/avatar.png"
-		if err := repo.UpdateAvatar(testutil.ID("non-existent-id"), &url); err == nil {
-			t.Error("Expected error for non-existent user, got nil")
+		if err := repo.UpdateAvatar(testutil.ID("non-existent-id"), &url); !errors.Is(err, ErrUserNotFound) {
+			t.Errorf("Expected ErrUserNotFound for non-existent user, got %v", err)
 		}
 	})
 }
@@ -173,15 +173,15 @@ func TestUserRepository_Delete(t *testing.T) {
 
 		// Verify user was deleted
 		_, err = repo.GetByID(user.ID)
-		if err == nil {
-			t.Error("Expected error when getting deleted user, got nil")
+		if !errors.Is(err, ErrUserNotFound) {
+			t.Errorf("Expected ErrUserNotFound when getting deleted user, got %v", err)
 		}
 	})
 
 	t.Run("Delete non-existent user", func(t *testing.T) {
 		err := repo.Delete(testutil.ID("non-existent-id"))
-		if err == nil {
-			t.Error("Expected error for non-existent user, got nil")
+		if !errors.Is(err, ErrUserNotFound) {
+			t.Errorf("Expected ErrUserNotFound for non-existent user, got %v", err)
 		}
 	})
 }

@@ -167,7 +167,7 @@ func TestServiceRepository_GetByID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			service, err := repo.GetByID(ctx, tt.id)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("GetByID() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
@@ -725,7 +725,7 @@ func TestServiceRepository_Delete(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := repo.Delete(ctx, tt.id, tt.userID)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("Delete() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -797,7 +797,7 @@ func TestServiceRepository_UpdateStatus(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := repo.UpdateStatus(ctx, tt.id, tt.status)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("UpdateStatus() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			if !tt.wantErr {
@@ -878,7 +878,7 @@ func TestServiceRepository_UpdateStatusWithResponseTime(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := repo.UpdateStatusWithResponseTime(ctx, tt.id, tt.status, tt.responseTime)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("UpdateStatusWithResponseTime() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			if !tt.wantErr {
@@ -1016,7 +1016,7 @@ func TestServiceRepository_UpdatePositions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := repo.UpdatePositions(ctx, tt.userID, tt.positions)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("UpdatePositions() error = %v, wantErr %v", err, tt.wantErr)
 			}
 
@@ -1078,8 +1078,8 @@ func TestServiceRepository_UpdatePositions_Transaction(t *testing.T) {
 	}
 
 	err := repo.UpdatePositions(ctx, testutil.ID("user-1"), positions)
-	if err == nil {
-		t.Error("UpdatePositions() expected error for partial invalid update, got nil")
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("UpdatePositions() error = %v for partial invalid update, want sql.ErrNoRows", err)
 	}
 
 	// Verify rollback

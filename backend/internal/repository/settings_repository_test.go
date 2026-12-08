@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"testing"
 
@@ -123,8 +124,8 @@ func TestSettingsRepository_GetAndUpdate(t *testing.T) {
 
 	// Get non-existent setting
 	_, err := repo.Get(ctx, "nonexistent")
-	if err == nil {
-		t.Fatal("Expected error for non-existent setting")
+	if !errors.Is(err, ErrSettingNotFound) {
+		t.Fatalf("Expected ErrSettingNotFound for non-existent setting, got %v", err)
 	}
 
 	// Create via Update (upsert)

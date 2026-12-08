@@ -83,7 +83,7 @@ func TestGroupRepository_GetByID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			group, err := repo.GetByID(ctx, tt.id)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("GetByID() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
@@ -306,7 +306,7 @@ func TestGroupRepository_GetDefaultByUserID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			group, err := repo.GetDefaultByUserID(ctx, tt.userID)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("GetDefaultByUserID() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
@@ -467,12 +467,14 @@ func TestGroupRepository_Delete(t *testing.T) {
 			id:      groups[2].ID,
 			userID:  testutil.ID("user-1"),
 			wantErr: true,
+			errType: sql.ErrNoRows,
 		},
 		{
 			name:    "Delete non-existent group",
 			id:      testutil.ID("non-existent"),
 			userID:  testutil.ID("user-1"),
 			wantErr: true,
+			errType: sql.ErrNoRows,
 		},
 	}
 
@@ -482,7 +484,7 @@ func TestGroupRepository_Delete(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Delete() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if tt.errType != nil && err != tt.errType {
+			if tt.errType != nil && !errors.Is(err, tt.errType) {
 				t.Errorf("Delete() error = %v, want %v", err, tt.errType)
 			}
 		})
@@ -609,7 +611,7 @@ func TestGroupRepository_UpdatePositions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := repo.UpdatePositions(ctx, tt.userID, tt.positions)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("UpdatePositions() error = %v, wantErr %v", err, tt.wantErr)
 			}
 
@@ -663,8 +665,8 @@ func TestGroupRepository_UpdatePositions_Transaction(t *testing.T) {
 	}
 
 	err := repo.UpdatePositions(ctx, testutil.ID("user-1"), positions)
-	if err == nil {
-		t.Error("UpdatePositions() expected error for partial invalid update, got nil")
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("UpdatePositions() error = %v for partial invalid update, want sql.ErrNoRows", err)
 	}
 
 	// Verify rollback
