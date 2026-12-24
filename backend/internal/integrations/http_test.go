@@ -69,8 +69,12 @@ func TestDoRequestStatuses(t *testing.T) {
 	server := fakeApp(t, map[string]http.HandlerFunc{
 		"GET /unauthorized": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
 		"GET /forbidden":    func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusForbidden) },
-		"GET /broken":       func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) },
-		"GET /html":         func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<html>")) },
+		"GET /reason": func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte("API Key Incorrect"))
+		},
+		"GET /broken": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) },
+		"GET /html":   func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<html>")) },
 	})
 	conn := newTestConn(server.URL, models.IntegrationCredentials{})
 	ctx := context.Background()
@@ -80,6 +84,14 @@ func TestDoRequestStatuses(t *testing.T) {
 	assert.ErrorIs(t, getJSON(ctx, conn, "/forbidden", nil, &v), errRejected)
 	assert.EqualError(t, getJSON(ctx, conn, "/broken?token=x", nil, &v), "/broken returned status 502", "no query in errors")
 	assert.EqualError(t, getJSON(ctx, conn, "/html", nil, &v), "/html returned an unexpected response")
+
+	// A kind can read the reason, the error doesn't show it
+	var status *statusError
+	err := getJSON(ctx, conn, "/reason", nil, &v)
+	assert.ErrorIs(t, err, errRejected)
+	assert.EqualError(t, err, errRejected.Error())
+	require.ErrorAs(t, err, &status)
+	assert.Equal(t, "API Key Incorrect", string(status.body))
 }
 
 func TestWithSessionRelogsOnceWhenRejected(t *testing.T) {

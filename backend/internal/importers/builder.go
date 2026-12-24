@@ -38,6 +38,7 @@ var kinds = map[string]string{
 	"proxmox":       "proxmox",
 	"qbittorrent":   "qbittorrent",
 	"radarr":        "radarr",
+	"sabnzbd":       "sabnzbd",
 	"sonarr":        "sonarr",
 	"uptimekuma":    "uptime_kuma",
 }
