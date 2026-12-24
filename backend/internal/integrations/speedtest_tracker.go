@@ -44,9 +44,10 @@ func (speedtestTracker) Fetch(ctx context.Context, conn *Conn) (*Payload, error)
 	const path = "/api/v1/results"
 	var results struct {
 		Data []struct {
-			// Bits per second; the download and upload fields are in bytes
-			Download *float64 `json:"download_bits"`
-			Upload   *float64 `json:"upload_bits"`
+			// Bytes per second. The app leaves out download_bits and
+			// upload_bits when they are 0.
+			Download *float64 `json:"download"`
+			Upload   *float64 `json:"upload"`
 			Ping     *float64 `json:"ping"`
 		} `json:"data"`
 	}
@@ -58,15 +59,15 @@ func (speedtestTracker) Fetch(ctx context.Context, conn *Conn) (*Payload, error)
 	}
 
 	kpis := map[string]any{}
-	set := func(key string, value *float64, divisor float64) {
+	set := func(key string, value *float64, factor float64) {
 		if value != nil {
-			kpis[key] = math.Round(*value/divisor*10) / 10
+			kpis[key] = math.Round(*value*factor*10) / 10
 		}
 	}
 	// A failed test has no values: the tile shows "-", not an older speed
 	if len(results.Data) > 0 {
-		set("download", results.Data[0].Download, 1e6)
-		set("upload", results.Data[0].Upload, 1e6)
+		set("download", results.Data[0].Download, 8/1e6)
+		set("upload", results.Data[0].Upload, 8/1e6)
 		set("ping", results.Data[0].Ping, 1)
 	}
 	return &Payload{KPIs: kpis}, nil

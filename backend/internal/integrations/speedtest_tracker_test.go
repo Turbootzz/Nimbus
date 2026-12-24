@@ -45,6 +45,7 @@ func TestSpeedtestTracker(t *testing.T) {
 		want    map[string]any
 	}{
 		"completed":      {completed, speeds},
+		"no upload":      {`{"ping":20,"download":11789062,"upload":0,"download_bits":94312496,"status":"completed"}`, map[string]any{"download": 94.3, "upload": 0.0, "ping": 20.0}},
 		"failed":         {failed, map[string]any{}},
 		"no results yet": {"", map[string]any{}},
 	} {
