@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **More integrations**: Prowlarr, SABnzbd, Tautulli and Seerr (also Overseerr and Jellyseerr). Imports from other dashboards create them too. See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#supported-apps). (#196)
+
 ### Fixed
 
 - Groups created at the same moment could get the same position, which left their order to chance. (#321)

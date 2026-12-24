@@ -138,6 +138,8 @@ func TestKindsExist(t *testing.T) {
 	assert.Equal(t, "adguard", kindOf("AdGuardHome"))
 	assert.Equal(t, "home_assistant", kindOf("homeassistant"))
 	assert.Equal(t, "uptime_kuma", kindOf("Uptime-Kuma"))
+	assert.Equal(t, "sabnzbd", kindOf("sabNzbd"))
+	assert.Equal(t, "seerr", kindOf("jellyseerr"))
 	// Homepage's names, and Homer's PaperlessNG
 	assert.Equal(t, "immich", kindOf("immich"))
 	assert.Equal(t, "paperless_ngx", kindOf("paperlessngx"))

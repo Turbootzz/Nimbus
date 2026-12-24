@@ -426,9 +426,10 @@ Good to know:
   (`?token=...`, but also `?view=list`) can hold a secret, so both are left out of every imported
   link, with a warning that names the service; a `#fragment` is kept. Add a query back on the
   service in Nimbus when the link needs it. Warnings never show a login or query either.
-- **Integrations** are created for AdGuard Home, Home Assistant, Jellyfin, Pi-hole, Proxmox VE,
-  qBittorrent, Radarr, Sonarr and Uptime Kuma. Other widget types are listed as a warning and
-  the service is imported as a plain link.
+- **Integrations** are created for AdGuard Home, Home Assistant, Jellyfin, Pi-hole, Prowlarr,
+  Proxmox VE, qBittorrent, Radarr, SABnzbd, Seerr (Overseerr, Jellyseerr), Sonarr, Tautulli and
+  Uptime Kuma. Other widget types are listed as a warning and the service is imported as a plain
+  link.
 - **Icons**: a URL is kept; `si-`, `mdi-`, `sh-` and `hl-` names and plain
   [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) names become the URL of that
   icon on its CDN. Font Awesome icons and files local to the other dashboard can't be taken

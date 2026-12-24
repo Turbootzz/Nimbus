@@ -34,15 +34,21 @@ var kinds = map[string]string{
 	"homeassistant":    "home_assistant",
 	"immich":           "immich",
 	"jellyfin":         "jellyfin",
+	"jellyseerr":       "seerr",
+	"overseerr":        "seerr",
 	"paperlessng":      "paperless_ngx", // Homer
 	"paperlessngx":     "paperless_ngx",
 	"pihole":           "pihole",
+	"prowlarr":         "prowlarr",
 	"proxmox":          "proxmox",
 	"qbittorrent":      "qbittorrent",
 	"radarr":           "radarr",
+	"sabnzbd":          "sabnzbd",
+	"seerr":            "seerr",
 	"sonarr":           "sonarr",
 	"speedtest":        "speedtest_tracker", // Homepage
 	"speedtesttracker": "speedtest_tracker",
+	"tautulli":         "tautulli",
 	"traefik":          "traefik",
 	"uptimekuma":       "uptime_kuma",
 }

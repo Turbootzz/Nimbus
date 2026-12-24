@@ -3,8 +3,10 @@ package integrations
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -69,8 +71,12 @@ func TestDoRequestStatuses(t *testing.T) {
 	server := fakeApp(t, map[string]http.HandlerFunc{
 		"GET /unauthorized": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
 		"GET /forbidden":    func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusForbidden) },
-		"GET /broken":       func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) },
-		"GET /html":         func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<html>")) },
+		"GET /reason": func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte("API Key Incorrect"))
+		},
+		"GET /broken": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) },
+		"GET /html":   func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<html>")) },
 	})
 	conn := newTestConn(server.URL, models.IntegrationCredentials{})
 	ctx := context.Background()
@@ -80,6 +86,35 @@ func TestDoRequestStatuses(t *testing.T) {
 	assert.ErrorIs(t, getJSON(ctx, conn, "/forbidden", nil, &v), errRejected)
 	assert.EqualError(t, getJSON(ctx, conn, "/broken?token=x", nil, &v), "/broken returned status 502", "no query in errors")
 	assert.EqualError(t, getJSON(ctx, conn, "/html", nil, &v), "/html returned an unexpected response")
+
+	// A kind can read the reason, the error doesn't show it
+	var status *statusError
+	err := getJSON(ctx, conn, "/reason", nil, &v)
+	assert.ErrorIs(t, err, errRejected)
+	assert.EqualError(t, err, errRejected.Error())
+	require.ErrorAs(t, err, &status)
+	assert.Equal(t, "API Key Incorrect", string(status.body))
+}
+
+func TestDoRequestRedirectedPost(t *testing.T) {
+	status := http.StatusMovedPermanently
+	server := fakeApp(t, map[string]http.HandlerFunc{
+		"POST /api":     func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/sab/api", status) },
+		"GET /sab/api":  func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusForbidden) },
+		"POST /sab/api": func(w http.ResponseWriter, r *http.Request) { fmt.Fprintf(w, `{"key":%q}`, r.PostFormValue("apikey")) },
+	})
+	conn := newTestConn(server.URL, models.IntegrationCredentials{})
+	form := url.Values{"apikey": {"key"}}
+	var answer struct{ Key string }
+
+	// The form is lost: that is not a wrong key
+	err := postForm(context.Background(), conn, "/api", form, &answer)
+	assert.EqualError(t, err, "/api redirects: enter the address it redirects to as the URL")
+
+	// A 308 keeps it
+	status = http.StatusPermanentRedirect
+	require.NoError(t, postForm(context.Background(), conn, "/api", form, &answer))
+	assert.Equal(t, "key", answer.Key)
 }
 
 func TestWithSessionRelogsOnceWhenRejected(t *testing.T) {
