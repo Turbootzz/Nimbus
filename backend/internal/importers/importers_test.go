@@ -142,6 +142,8 @@ func TestKindsExist(t *testing.T) {
 	assert.Equal(t, "immich", kindOf("immich"))
 	assert.Equal(t, "paperless_ngx", kindOf("paperlessngx"))
 	assert.Equal(t, "paperless_ngx", kindOf("paperlessNgx"))
+	assert.Equal(t, "speedtest_tracker", kindOf("speedtest"))
+	assert.Equal(t, "speedtest_tracker", kindOf("speedtestTracker"))
 	assert.Empty(t, kindOf("emby"))
 }
 
