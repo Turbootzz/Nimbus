@@ -43,6 +43,7 @@ var kinds = map[string]string{
 	"sonarr":           "sonarr",
 	"speedtest":        "speedtest_tracker", // Homepage
 	"speedtesttracker": "speedtest_tracker",
+	"traefik":          "traefik",
 	"uptimekuma":       "uptime_kuma",
 }
 
