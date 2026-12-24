@@ -20,6 +20,7 @@ Add integrations under **Settings, Integrations**, then pick one under **Live nu
 | SABnzbd | queued, download speed, size left, time left | API key | Config, General. Use the API key, not the NZB key. If the URL has a host name (such as the Compose name `sabnzbd`), add that name to `host_whitelist` under Config, Special, or SABnzbd refuses it. Time left shows `-` when nothing is downloading. |
 | SiteWatcher | sites available, unavailable, 24 hour uptime | none | Reads a public status page, see [SiteWatcher](#sitewatcher). The two counts leave out paused sites and sites without recent data. |
 | Sonarr | wanted, queued, series | API key | Settings, General. Also feeds the calendar widget (episodes). |
+| Tautulli | streams, transcodes, movies, series | API key | Settings, Web Interface, with **Enable API** on. The numbers come from the Plex server behind Tautulli, so the connection test fails while Tautulli can't reach it. |
 | Uptime Kuma | monitors up, down, and the share that is up or the 24 hour uptime | API key, or none | Reads `/metrics` or a public status page, see [Uptime Kuma](#uptime-kuma). Pending and maintenance monitors are not counted. |
 
 The URL is the address the Nimbus server uses to reach the app, including a sub path if the app runs behind a reverse proxy (for example `https://proxy.lan/sonarr`).
@@ -99,7 +100,7 @@ Labels are optional. Without them a container is listed under its container name
 | `nimbus.icon` | A [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) name such as `sonarr`, or an `http(s)://` image URL. |
 | `nimbus.group` | Group to put the service in (35 characters at most). |
 | `nimbus.description` | Description on the tile. |
-| `nimbus.widget` | An integration kind: `adguard`, `home_assistant`, `jellyfin`, `pihole`, `prowlarr`, `proxmox`, `qbittorrent`, `radarr`, `sabnzbd`, `sonarr` or `uptime_kuma`. After you add the container, the tray links to the integration form with the kind and address filled in. Check that address before you enter credentials: it comes from the label. You still enter the credentials there, and link the integration to the service under **Live numbers**. Nothing is stored before you save that form. |
+| `nimbus.widget` | An integration kind: `adguard`, `home_assistant`, `jellyfin`, `pihole`, `prowlarr`, `proxmox`, `qbittorrent`, `radarr`, `sabnzbd`, `sonarr`, `tautulli` or `uptime_kuma`. After you add the container, the tray links to the integration form with the kind and address filled in. Check that address before you enter credentials: it comes from the label. You still enter the credentials there, and link the integration to the service under **Live numbers**. Nothing is stored before you save that form. |
 
 Already using [Homepage](https://gethomepage.dev)? `homepage.name`, `homepage.href`, `homepage.icon`, `homepage.group` and `homepage.description` are read when the `nimbus.*` label for that field is missing. Homepage has no `enable` label, so such containers are filled in but not auto-added. Auto-add also takes no `homepage.href`: add `nimbus.enable=true` and `nimbus.url` for that. Homepage's other icon sets (`mdi-`, `si-`, `sh-`) are not used; the icon is guessed from the image instead.
 

@@ -40,6 +40,7 @@ var kinds = map[string]string{
 	"radarr":        "radarr",
 	"sabnzbd":       "sabnzbd",
 	"sonarr":        "sonarr",
+	"tautulli":      "tautulli",
 	"uptimekuma":    "uptime_kuma",
 }
 
