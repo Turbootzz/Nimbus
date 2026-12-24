@@ -46,6 +46,9 @@ func TestSeerr(t *testing.T) {
 	assertUnreachable(t, impl, "/api/v1/request/count")
 
 	// JSON from another app is an error, not zeros
+	issues = `{"version":"1.0"}`
+	_, err = impl.Fetch(ctx, conn)
+	assert.EqualError(t, err, "/api/v1/issue/count returned an unexpected response")
 	requests = `{"version":"1.0"}`
 	assert.EqualError(t, impl.Test(ctx, conn), "/api/v1/request/count returned an unexpected response")
 	_, err = impl.Fetch(ctx, conn)

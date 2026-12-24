@@ -34,7 +34,7 @@ func TestSabnzbd(t *testing.T) {
 
 	// Shortened answers of SABnzbd 5.2.0
 	conn := sabnzbdConn(t, http.StatusOK, `{"queue":{"version":"5.2.0","paused":false,"kbpersec":"472.85","speed":"472 K","mbleft":"274.60",
-		"sizeleft":"274.6 MB","noofslots_total":3,"noofslots":3,"status":"Downloading","timeleft":"0:09:54","slots":[{"index":0,"filename":"example"}]}}`)
+		"sizeleft":"274.6 MB","noofslots_total":2,"noofslots":3,"status":"Downloading","timeleft":"0:09:54","slots":[{"index":0,"filename":"example"}]}}`)
 	require.NoError(t, impl.Test(ctx, conn))
 	payload, err := impl.Fetch(ctx, conn)
 	require.NoError(t, err)
@@ -42,7 +42,7 @@ func TestSabnzbd(t *testing.T) {
 
 	// Paused: 0:00:00 is not the time left of a full queue
 	payload, err = impl.Fetch(ctx, sabnzbdConn(t, http.StatusOK, `{"queue":{"paused":true,"kbpersec":"0.00","sizeleft":"2.7 MB",
-		"noofslots_total":2,"status":"Paused","timeleft":"0:00:00","slots":[]}}`))
+		"noofslots_total":0,"noofslots":2,"status":"Paused","timeleft":"0:00:00","slots":[]}}`))
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"queued": 2, "download": "0 B/s", "remaining": "2.7 MB"}, payload.KPIs)
 
@@ -60,9 +60,10 @@ func TestSabnzbdErrors(t *testing.T) {
 		want   string
 	}{
 		{"wrong key", http.StatusForbidden, "API Key Incorrect", errRejected.Error()},
-		{"wrong key before 3.0", http.StatusOK, `{"status":false,"error":"API Key Incorrect"}`, errRejected.Error()},
 		{"host name not allowed", http.StatusForbidden, "Access denied - Hostname verification failed: https://sabnzbd.org/hostname-check",
 			"the host name in the URL was refused: add it to host_whitelist in SABnzbd (Config, Special)"},
+		{"address not allowed", http.StatusForbidden, "External internet access denied - https://sabnzbd.org/access-denied",
+			"the address of the Nimbus server was refused: add its network to local_ranges in SABnzbd (Config, Special)"},
 		{"another error", http.StatusOK, `{"status":false,"error":"not implemented"}`, unexpected},
 		{"another app", http.StatusOK, `{"version":"1.0"}`, unexpected},
 		{"HTML", http.StatusOK, "<html>", unexpected},

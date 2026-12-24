@@ -3,8 +3,10 @@ package integrations
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -92,6 +94,27 @@ func TestDoRequestStatuses(t *testing.T) {
 	assert.EqualError(t, err, errRejected.Error())
 	require.ErrorAs(t, err, &status)
 	assert.Equal(t, "API Key Incorrect", string(status.body))
+}
+
+func TestDoRequestRedirectedPost(t *testing.T) {
+	status := http.StatusMovedPermanently
+	server := fakeApp(t, map[string]http.HandlerFunc{
+		"POST /api":     func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/sab/api", status) },
+		"GET /sab/api":  func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusForbidden) },
+		"POST /sab/api": func(w http.ResponseWriter, r *http.Request) { fmt.Fprintf(w, `{"key":%q}`, r.PostFormValue("apikey")) },
+	})
+	conn := newTestConn(server.URL, models.IntegrationCredentials{})
+	form := url.Values{"apikey": {"key"}}
+	var answer struct{ Key string }
+
+	// The form is lost: that is not a wrong key
+	err := postForm(context.Background(), conn, "/api", form, &answer)
+	assert.EqualError(t, err, "/api redirects: enter the address it redirects to as the URL")
+
+	// A 308 keeps it
+	status = http.StatusPermanentRedirect
+	require.NoError(t, postForm(context.Background(), conn, "/api", form, &answer))
+	assert.Equal(t, "key", answer.Key)
 }
 
 func TestWithSessionRelogsOnceWhenRejected(t *testing.T) {

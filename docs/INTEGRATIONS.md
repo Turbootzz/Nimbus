@@ -13,11 +13,11 @@ Add integrations under **Settings, Integrations**, then pick one under **Live nu
 | Home Assistant | people home, lights on, switches on, up to two entities of your choice | long-lived access token | Create the token on your Home Assistant profile page. See [extra entities](#home-assistant-extra-entities). |
 | Jellyfin | movies, series, episodes, streams | API key | Dashboard, API Keys. |
 | Pi-hole | queries, blocked, blocked %, blocklist size | app password, or none | Pi-hole v6 only. v5 used a different API. |
-| Prowlarr | indexers, failing indexers, queries, grabs | API key | Settings, General. Indexers that are turned off are not counted. Queries and grabs are totals over the history Prowlarr keeps (30 days by default), as on its Stats page. |
+| Prowlarr | indexers, failing indexers, queries, grabs | API key | Settings, General. Indexers that are turned off are not counted. Queries (RSS included) and grabs are those of the last 24 hours. |
 | Proxmox VE | VMs running/total, LXC running/total, CPU %, memory % | API token | Enter the token as `user@pve!tokenid=secret`. The `PVEAuditor` role is enough. Turn off TLS verification for a self-signed certificate. Fill in **Node** to count one node instead of the whole cluster. |
 | qBittorrent | downloading, download speed, seeding, upload speed | username and password, or none | |
 | Radarr | wanted, queued, movies | API key | Settings, General. Also feeds the calendar widget (releases). |
-| SABnzbd | queued, download speed, size left, time left | API key | Config, General. Use the API key, not the NZB key. If the URL has a host name (such as the Compose name `sabnzbd`), add that name to `host_whitelist` under Config, Special, or SABnzbd refuses it. Time left shows `-` when nothing is downloading. |
+| SABnzbd | queued, download speed, size left, time left | API key | Config, General. Use the API key, not the NZB key. If the URL has a host name (such as the Compose name `sabnzbd`), add that name to `host_whitelist` under Config, Special, or SABnzbd refuses it. Size left does not count jobs that are paused one by one. Time left shows `-` when nothing is downloading. |
 | Seerr, Overseerr, Jellyseerr | requests pending, processing, total, open issues | API key | Settings, General. The key works once the setup has made the first account, and has that admin's rights. |
 | SiteWatcher | sites available, unavailable, 24 hour uptime | none | Reads a public status page, see [SiteWatcher](#sitewatcher). The two counts leave out paused sites and sites without recent data. |
 | Sonarr | wanted, queued, series | API key | Settings, General. Also feeds the calendar widget (episodes). |
@@ -28,7 +28,7 @@ The URL is the address the Nimbus server uses to reach the app, including a sub 
 
 Some apps have settings of their own, such as the Proxmox node. They show in the integration form under the credentials.
 
-**Verify TLS certificate** is on by default. Turning it off makes a self-signed certificate work, but Nimbus then can't tell the app from an impostor on the network, who would get the credentials. Only turn it off on a network you trust. If the app redirects Nimbus to another host or port, the credentials are not sent along (only an upgrade from `http://` on port 80 to `https://` on port 443 of the same host keeps them). An app that redirects from one non-standard port to another, for example `http://nas.lan:5000` to `https://nas.lan:5001`, therefore fails to connect: enter its final `https://` URL.
+**Verify TLS certificate** is on by default. Turning it off makes a self-signed certificate work, but Nimbus then can't tell the app from an impostor on the network, who would get the credentials. Only turn it off on a network you trust. If the app redirects Nimbus to another host or port, the credentials are not sent along (only an upgrade from `http://` on port 80 to `https://` on port 443 of the same host keeps them). An app that redirects from one non-standard port to another, for example `http://nas.lan:5000` to `https://nas.lan:5001`, therefore fails to connect: enter its final `https://` URL. SABnzbd and Tautulli need the final URL for most other redirects too; the connection test says so.
 
 For the same reason, changing the URL of a saved integration to another host or port asks for the credentials again: saved credentials only go to the app they were entered for.
 
@@ -213,7 +213,7 @@ Options: []Option{{
 
 - Use `conn.Client` for every request. It blocks cloud metadata addresses, honours the TLS setting and keeps credentials away from redirects to another host or port.
 - A kind that must never change anything on the app sets `ReadOnly: true` in `Meta()`: its client then refuses everything but `GET` and `HEAD`.
-- Use the helpers in `http.go`: `getJSON`, `eachJSON` for big lists (they are read item by item), and `withSession` for apps that log in first. Store session ids in `conn.State`, which lives as long as the integration.
+- Use the helpers in `http.go`: `getJSON`, `postForm` for an app that only takes its key as a parameter, `eachJSON` for big lists (they are read item by item), and `withSession` for apps that log in first. Store session ids in `conn.State`, which lives as long as the integration.
 - An app with few session seats (like Pi-hole) should also implement `Closer`: `Close` logs the kept session out when the integration is deleted.
 - Put credentials in headers or the request body, never in the URL. Errors are shown to the user, and Go puts the URL in its errors.
 - Don't log credentials or responses.

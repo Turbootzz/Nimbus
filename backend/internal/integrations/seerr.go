@@ -67,15 +67,18 @@ func (seerr) Fetch(ctx context.Context, conn *Conn) (*Payload, error) {
 		return nil, err
 	}
 	var issues struct {
-		Open int `json:"open"`
+		Open *int `json:"open"`
 	}
 	if err := getJSON(ctx, conn, "/api/v1/issue/count", seerrAuth(conn), &issues); err != nil {
 		return nil, err
+	}
+	if issues.Open == nil {
+		return nil, errors.New("/api/v1/issue/count returned an unexpected response")
 	}
 	return &Payload{KPIs: map[string]any{
 		"pending":    requests.Pending,
 		"processing": requests.Processing,
 		"requests":   *requests.Total,
-		"issues":     issues.Open,
+		"issues":     *issues.Open,
 	}}, nil
 }

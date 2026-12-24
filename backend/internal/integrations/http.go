@@ -63,6 +63,11 @@ func doRequest(ctx context.Context, conn *Conn, method, path string, body io.Rea
 	}
 	defer resp.Body.Close()
 
+	// A 301 or 302 turns a POST into a GET without the form, so the app would
+	// refuse a key or password that is right
+	if resp.Request.Method != method {
+		return fmt.Errorf("%s redirects: enter the address it redirects to as the URL", pathOnly(path))
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		reason, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
 		return &statusError{path: pathOnly(path), code: resp.StatusCode, body: reason}

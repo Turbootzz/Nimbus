@@ -2,7 +2,9 @@ package integrations
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"time"
 
 	"github.com/nimbus/backend/internal/models"
 )
@@ -33,9 +35,9 @@ func prowlarrAuth(conn *Conn) authFunc {
 	return func(r *http.Request) { r.Header.Set("X-Api-Key", conn.Creds.APIKey) }
 }
 
-func (prowlarr) Test(ctx context.Context, conn *Conn) error {
-	var status map[string]any
-	return getJSON(ctx, conn, "/api/v1/system/status", prowlarrAuth(conn), &status)
+func (k prowlarr) Test(ctx context.Context, conn *Conn) error {
+	_, err := k.Fetch(ctx, conn)
+	return err
 }
 
 func (prowlarr) Fetch(ctx context.Context, conn *Conn) (*Payload, error) {
@@ -65,20 +67,26 @@ func (prowlarr) Fetch(ctx context.Context, conn *Conn) (*Payload, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Totals over the history Prowlarr keeps (30 days by default), like its
-	// own Stats page
+	// The last 24 hours: without a date Prowlarr reads its whole history
 	var stats struct {
 		Indexers []struct {
-			Queries int `json:"numberOfQueries"`
-			Grabs   int `json:"numberOfGrabs"`
+			Queries     int `json:"numberOfQueries"`
+			RSSQueries  int `json:"numberOfRssQueries"`
+			AuthQueries int `json:"numberOfAuthQueries"`
+			Grabs       int `json:"numberOfGrabs"`
 		} `json:"indexers"`
 	}
-	if err := getJSON(ctx, conn, "/api/v1/indexerstats", prowlarrAuth(conn), &stats); err != nil {
+	since := time.Now().UTC().Add(-24 * time.Hour).Format(time.RFC3339)
+	if err := getJSON(ctx, conn, "/api/v1/indexerstats?startDate="+since, prowlarrAuth(conn), &stats); err != nil {
 		return nil, err
 	}
+	if stats.Indexers == nil {
+		return nil, errors.New("/api/v1/indexerstats returned an unexpected response")
+	}
+	// All three together are the queries on Prowlarr's own Stats page
 	var queries, grabs int
 	for _, indexer := range stats.Indexers {
-		queries += indexer.Queries
+		queries += indexer.Queries + indexer.RSSQueries + indexer.AuthQueries
 		grabs += indexer.Grabs
 	}
 	return &Payload{KPIs: map[string]any{

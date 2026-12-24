@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/nimbus/backend/internal/models"
 	"github.com/stretchr/testify/assert"
@@ -23,8 +24,15 @@ func TestProwlarr(t *testing.T) {
 			fmt.Fprint(w, body)
 		}
 	}
+	stats := `{
+		"indexers":[
+			{"indexerId":1,"numberOfQueries":6,"numberOfGrabs":1,"numberOfRssQueries":20,"numberOfAuthQueries":1,"numberOfFailedQueries":0},
+			{"indexerId":3,"numberOfQueries":4,"numberOfGrabs":2,"numberOfRssQueries":0,"numberOfAuthQueries":0,"numberOfFailedQueries":4}
+		],
+		"userAgents":[{"userAgent":"Prowlarr","numberOfQueries":6,"numberOfGrabs":0}],
+		"hosts":[{"host":"172.17.0.1","numberOfQueries":6,"numberOfGrabs":1}]
+	}`
 	server := fakeApp(t, map[string]http.HandlerFunc{
-		"GET /api/v1/system/status": answer(`{"appName":"Prowlarr","version":"3.2.1.5871"}`),
 		// 9 was turned off after it failed
 		"GET /api/v1/indexerstatus": answer(`[
 			{"indexerId":3,"disabledTill":"2026-12-24T11:43:38Z","mostRecentFailure":"2026-12-24T11:42:38Z"},
@@ -35,14 +43,12 @@ func TestProwlarr(t *testing.T) {
 			{"id":9,"name":"Off indexer","enable":false},
 			{"id":1,"name":"Stub indexer","enable":true}
 		]`),
-		"GET /api/v1/indexerstats": answer(`{
-			"indexers":[
-				{"indexerId":1,"numberOfQueries":6,"numberOfGrabs":1,"numberOfFailedQueries":0},
-				{"indexerId":3,"numberOfQueries":4,"numberOfGrabs":2,"numberOfFailedQueries":4}
-			],
-			"userAgents":[{"userAgent":"Prowlarr","numberOfQueries":6,"numberOfGrabs":0}],
-			"hosts":[{"host":"172.17.0.1","numberOfQueries":6,"numberOfGrabs":1}]
-		}`),
+		"GET /api/v1/indexerstats": func(w http.ResponseWriter, r *http.Request) {
+			since, err := time.Parse(time.RFC3339, r.URL.Query().Get("startDate"))
+			assert.NoError(t, err)
+			assert.WithinDuration(t, time.Now().Add(-24*time.Hour), since, time.Minute)
+			answer(stats)(w, r)
+		},
 	})
 	ctx := context.Background()
 	conn := newTestConn(server.URL, models.IntegrationCredentials{APIKey: "key"})
@@ -50,11 +56,14 @@ func TestProwlarr(t *testing.T) {
 	require.NoError(t, impl.Test(ctx, conn))
 	payload, err := impl.Fetch(ctx, conn)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"indexers": 2, "failing": 1, "queries": 10, "grabs": 3}, payload.KPIs)
+	assert.Equal(t, map[string]any{"indexers": 2, "failing": 1, "queries": 31, "grabs": 3}, payload.KPIs)
 
 	wrong := newTestConn(server.URL, models.IntegrationCredentials{APIKey: "wrong"})
 	assert.ErrorIs(t, impl.Test(ctx, wrong), errRejected)
 	_, err = impl.Fetch(ctx, wrong)
 	assert.ErrorIs(t, err, errRejected)
-	assertUnreachable(t, impl, "/api/v1/system/status")
+	assertUnreachable(t, impl, "/api/v1/indexerstatus")
+
+	stats = `{"version":"1.0"}`
+	assert.EqualError(t, impl.Test(ctx, conn), "/api/v1/indexerstats returned an unexpected response")
 }

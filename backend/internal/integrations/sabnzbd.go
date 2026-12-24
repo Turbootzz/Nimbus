@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/nimbus/backend/internal/models"
 )
@@ -33,7 +32,8 @@ func (sabnzbd) Meta() Meta {
 }
 
 type sabnzbdQueue struct {
-	Jobs      int    `json:"noofslots_total"`
+	// Not noofslots_total, which leaves out jobs that are paused by hand
+	Jobs      int    `json:"noofslots"`
 	KBPerSec  string `json:"kbpersec"`
 	Remaining string `json:"sizeleft"`
 	TimeLeft  string `json:"timeleft"`
@@ -44,7 +44,6 @@ type sabnzbdQueue struct {
 func readSabnzbdQueue(ctx context.Context, conn *Conn) (*sabnzbdQueue, error) {
 	var answer struct {
 		Queue *sabnzbdQueue `json:"queue"`
-		Error string        `json:"error"`
 	}
 	err := postForm(ctx, conn, "/api", url.Values{
 		"mode":   {"queue"},
@@ -56,11 +55,10 @@ func readSabnzbdQueue(ctx context.Context, conn *Conn) (*sabnzbdQueue, error) {
 	switch {
 	case errors.As(err, &status) && bytes.Contains(status.body, []byte("Hostname verification failed")):
 		return nil, errors.New("the host name in the URL was refused: add it to host_whitelist in SABnzbd (Config, Special)")
+	case errors.As(err, &status) && bytes.Contains(status.body, []byte("External internet access denied")):
+		return nil, errors.New("the address of the Nimbus server was refused: add its network to local_ranges in SABnzbd (Config, Special)")
 	case err != nil:
 		return nil, err
-	// Versions before 3.0 answer a wrong key with a 200
-	case strings.HasPrefix(answer.Error, "API Key"):
-		return nil, errRejected
 	case answer.Queue == nil:
 		return nil, errors.New("/api returned an unexpected response")
 	}
