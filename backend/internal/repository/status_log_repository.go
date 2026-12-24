@@ -5,17 +5,15 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/models"
 )
 
 type StatusLogRepository struct {
-	db           *sql.DB
-	isPostgreSQL bool
+	db *sql.DB
 }
 
 func NewStatusLogRepository(sqlDB *sql.DB) *StatusLogRepository {
-	return &StatusLogRepository{db: sqlDB, isPostgreSQL: db.IsPostgreSQL(sqlDB)}
+	return &StatusLogRepository{db: sqlDB}
 }
 
 // Create creates a new status log entry
@@ -263,11 +261,7 @@ func (r *StatusLogRepository) GetAggregatedByInterval(ctx context.Context, servi
 // include checks since recentFrom. Bucketing relative to that hour keeps it
 // independent of the database time zone.
 func (r *StatusLogRepository) GetHourlyUptimeByGroup(ctx context.Context, group *models.Group, from, recentFrom time.Time) ([]models.UptimeBucket, error) {
-	// Parameters are numbered in order of appearance, as SQLite numbers them
-	hour := `CAST((julianday(l.checked_at) - julianday($1)) * 24 AS INTEGER)`
-	if r.isPostgreSQL {
-		hour = `FLOOR(EXTRACT(EPOCH FROM (l.checked_at - $1::timestamptz)) / 3600)::int`
-	}
+	hour := `FLOOR(EXTRACT(EPOCH FROM (l.checked_at - $1::timestamptz)) / 3600)::int`
 	query := `
 		SELECT l.service_id, ` + hour + ` AS hour,
 			COUNT(*) AS total,
