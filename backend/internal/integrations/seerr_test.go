@@ -49,6 +49,8 @@ func TestSeerr(t *testing.T) {
 	issues = `{"version":"1.0"}`
 	_, err = impl.Fetch(ctx, conn)
 	assert.EqualError(t, err, "/api/v1/issue/count returned an unexpected response")
+	requests = `{"total":3}`
+	assert.EqualError(t, impl.Test(ctx, conn), "/api/v1/request/count returned an unexpected response")
 	requests = `{"version":"1.0"}`
 	assert.EqualError(t, impl.Test(ctx, conn), "/api/v1/request/count returned an unexpected response")
 	_, err = impl.Fetch(ctx, conn)
