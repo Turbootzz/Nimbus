@@ -34,6 +34,7 @@ var kinds = map[string]string{
 	"homeassistant": "home_assistant",
 	"jellyfin":      "jellyfin",
 	"pihole":        "pihole",
+	"prowlarr":      "prowlarr",
 	"proxmox":       "proxmox",
 	"qbittorrent":   "qbittorrent",
 	"radarr":        "radarr",
