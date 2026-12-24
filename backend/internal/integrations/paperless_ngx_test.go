@@ -60,9 +60,7 @@ func TestPaperlessNgx(t *testing.T) {
 
 	assert.ErrorIs(t, impl.Test(ctx, as("wrong")), errRejected)
 	// Paperless answers this user's statistics with zeros instead of a 403
-	assert.ErrorIs(t, impl.Test(ctx, as("no-rights")), errRejected)
-	_, err := impl.Fetch(ctx, as("no-rights"))
-	assert.ErrorIs(t, err, errRejected)
+	assert.EqualError(t, impl.Test(ctx, as("no-rights")), "there are no documents, or the token's user may not view them")
 	assert.EqualError(t, impl.Test(ctx, as("other-app")), "/api/statistics/ returned an unexpected response")
 	assertUnreachable(t, impl, "/api/statistics/")
 }

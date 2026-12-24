@@ -39,19 +39,18 @@ func (k speedtestTracker) Test(ctx context.Context, conn *Conn) error {
 }
 
 func (speedtestTracker) Fetch(ctx context.Context, conn *Conn) (*Payload, error) {
-	// Not /results/latest: that is the running test while there is one, and
-	// a 404 when there are no results yet
+	// The last finished test. Not /results/latest: that is also a running or
+	// skipped test, and a 404 when there are no results yet.
 	const path = "/api/v1/results"
 	var results struct {
 		Data []struct {
-			Status string `json:"status"`
 			// Bits per second; the download and upload fields are in bytes
 			Download *float64 `json:"download_bits"`
 			Upload   *float64 `json:"upload_bits"`
 			Ping     *float64 `json:"ping"`
 		} `json:"data"`
 	}
-	if err := getJSON(ctx, conn, path+"?sort=-created_at&page%5Bsize%5D=10", speedtestTrackerAuth(conn), &results); err != nil {
+	if err := getJSON(ctx, conn, path+"?filter%5Bstatus%5D=completed,failed&sort=-created_at&page%5Bsize%5D=1", speedtestTrackerAuth(conn), &results); err != nil {
 		return nil, err
 	}
 	if results.Data == nil {
@@ -64,18 +63,11 @@ func (speedtestTracker) Fetch(ctx context.Context, conn *Conn) (*Payload, error)
 			kpis[key] = math.Round(*value/divisor*10) / 10
 		}
 	}
-	for _, result := range results.Data {
-		// Tests that are running or were skipped measured nothing
-		if result.Status != "completed" && result.Status != "failed" {
-			continue
-		}
-		// A failed test has no values: the tile shows "-", not an older speed
-		if result.Status == "completed" {
-			set("download", result.Download, 1e6)
-			set("upload", result.Upload, 1e6)
-			set("ping", result.Ping, 1)
-		}
-		break
+	// A failed test has no values: the tile shows "-", not an older speed
+	if len(results.Data) > 0 {
+		set("download", results.Data[0].Download, 1e6)
+		set("upload", results.Data[0].Upload, 1e6)
+		set("ping", results.Data[0].Ping, 1)
 	}
 	return &Payload{KPIs: kpis}, nil
 }

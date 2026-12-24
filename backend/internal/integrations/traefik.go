@@ -19,9 +19,10 @@ func (traefik) Meta() Meta {
 		Name:        "Traefik",
 		Icon:        "traefik",
 		DefaultPort: 8080,
-		// None for api.insecure on port 8080, basic when the API is behind
-		// a basicAuth middleware
-		AuthTypes: []string{models.IntegrationAuthNone, models.IntegrationAuthBasic},
+		// Basic when the API is behind a basicAuth middleware, none for
+		// api.insecure. Basic comes first: an import takes the first one and
+		// then asks for the login, which it never copies.
+		AuthTypes: []string{models.IntegrationAuthBasic, models.IntegrationAuthNone},
 		KPIs: []KPI{
 			{Key: "routers", Label: "Routers"},
 			{Key: "services", Label: "Services"},

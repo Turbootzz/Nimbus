@@ -17,8 +17,6 @@ func TestSpeedtestTracker(t *testing.T) {
 	const (
 		completed = `{"id":1,"service":"ookla","ping":19.133,"download":11789062,"upload":113750000,"download_bits":94312496,"upload_bits":910000000,"download_bits_human":"94.31 Mbps","upload_bits_human":"910.00 Mbps","healthy":null,"status":"completed","scheduled":false,"data":[],"created_at":"2026-12-24 10:34:31"}`
 		failed    = `{"id":2,"service":"ookla","ping":null,"download":null,"upload":null,"download_bytes":null,"upload_bytes":null,"healthy":null,"status":"failed","scheduled":false,"data":{"type":"log","level":"error","message":"No servers defined"},"created_at":"2026-12-24 11:04:31"}`
-		running   = `{"id":3,"service":"ookla","ping":null,"download":null,"upload":null,"download_bytes":null,"upload_bytes":null,"healthy":null,"status":"running","scheduled":false,"data":[],"created_at":"2026-12-24 11:34:31"}`
-		skipped   = `{"id":4,"service":"ookla","ping":null,"download":null,"upload":null,"healthy":null,"status":"skipped","scheduled":true,"data":[],"created_at":"2026-12-24 11:44:31"}`
 	)
 	var body string
 	server := fakeApp(t, map[string]http.HandlerFunc{
@@ -26,7 +24,8 @@ func TestSpeedtestTracker(t *testing.T) {
 			switch r.Header.Get("Authorization") {
 			case "Bearer 1|read":
 				assert.Equal(t, "-created_at", r.URL.Query().Get("sort"))
-				assert.Equal(t, "10", r.URL.Query().Get("page[size]"))
+				assert.Equal(t, "completed,failed", r.URL.Query().Get("filter[status]"), "a running or skipped test measured nothing")
+				assert.Equal(t, "1", r.URL.Query().Get("page[size]"))
 				fmt.Fprint(w, body)
 			case "Bearer 2|run-only":
 				w.WriteHeader(http.StatusForbidden)
@@ -45,12 +44,9 @@ func TestSpeedtestTracker(t *testing.T) {
 		results string
 		want    map[string]any
 	}{
-		"completed":                      {completed + "," + failed, speeds},
-		"a test is running":              {running + "," + completed, speeds},
-		"the last one was skipped":       {skipped + "," + completed, speeds},
-		"the last one failed":            {failed + "," + completed, map[string]any{}},
-		"failed, and another is running": {running + "," + failed + "," + completed, map[string]any{}},
-		"no results yet":                 {"", map[string]any{}},
+		"completed":      {completed, speeds},
+		"failed":         {failed, map[string]any{}},
+		"no results yet": {"", map[string]any{}},
 	} {
 		body = `{"data":[` + test.results + `],"links":{},"meta":{}}`
 		require.NoError(t, impl.Test(ctx, as("1|read")), name)

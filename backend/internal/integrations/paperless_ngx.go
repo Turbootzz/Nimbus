@@ -53,7 +53,12 @@ func (paperlessNgx) Fetch(ctx context.Context, conn *Conn) (*Payload, error) {
 	// The statistics answer 0 to a user without rights on documents, the
 	// document list refuses that user
 	if *stats.Total == 0 {
-		if err := getJSON(ctx, conn, "/api/documents/?page_size=1", paperlessNgxAuth(conn), &struct{}{}); err != nil {
+		err := getJSON(ctx, conn, "/api/documents/?page_size=1", paperlessNgxAuth(conn), &struct{}{})
+		if errors.Is(err, errRejected) {
+			// The token itself is fine: the statistics accepted it
+			return nil, errors.New("there are no documents, or the token's user may not view them")
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
