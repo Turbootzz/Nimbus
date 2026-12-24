@@ -40,8 +40,8 @@ func seerrAuth(conn *Conn) authFunc {
 // that are done: on all three it drops to 0 once they are complete.
 type seerrRequests struct {
 	Total      *int `json:"total"`
-	Pending    int  `json:"pending"`
-	Processing int  `json:"processing"`
+	Pending    *int `json:"pending"`
+	Processing *int `json:"processing"`
 }
 
 func readSeerrRequests(ctx context.Context, conn *Conn) (*seerrRequests, error) {
@@ -49,7 +49,7 @@ func readSeerrRequests(ctx context.Context, conn *Conn) (*seerrRequests, error) 
 	if err := getJSON(ctx, conn, "/api/v1/request/count", seerrAuth(conn), &requests); err != nil {
 		return nil, err
 	}
-	if requests.Total == nil {
+	if requests.Total == nil || requests.Pending == nil || requests.Processing == nil {
 		return nil, errors.New("/api/v1/request/count returned an unexpected response")
 	}
 	return &requests, nil
@@ -76,8 +76,8 @@ func (seerr) Fetch(ctx context.Context, conn *Conn) (*Payload, error) {
 		return nil, errors.New("/api/v1/issue/count returned an unexpected response")
 	}
 	return &Payload{KPIs: map[string]any{
-		"pending":    requests.Pending,
-		"processing": requests.Processing,
+		"pending":    *requests.Pending,
+		"processing": *requests.Processing,
 		"requests":   *requests.Total,
 		"issues":     *issues.Open,
 	}}, nil
