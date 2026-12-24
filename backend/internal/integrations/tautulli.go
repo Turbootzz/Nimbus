@@ -25,7 +25,7 @@ func (tautulli) Meta() Meta {
 		AuthTypes:   []string{models.IntegrationAuthAPIKey},
 		KPIs: []KPI{
 			{Key: "streams", Label: "Streams"},
-			{Key: "transcodes", Label: "Transcodes"},
+			{Key: "transcodes", Label: "Transcode"},
 			{Key: "movies", Label: "Movies"},
 			{Key: "series", Label: "Series"},
 		},
