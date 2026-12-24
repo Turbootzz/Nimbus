@@ -151,11 +151,16 @@ func percent(part, total float64) int {
 	return int(part/total*100 + 0.5)
 }
 
-// formatRate turns bytes per second into a short text like "1.5 MB/s".
-// The unit is picked after rounding, so 999,950 B/s is "1.0 MB/s".
+// formatRate turns bytes per second into a short text like "1.5 MB/s"
 func formatRate(bytesPerSecond int64) string {
-	units := []string{"B/s", "KB/s", "MB/s", "GB/s"}
-	value := float64(bytesPerSecond)
+	return formatBytes(bytesPerSecond) + "/s"
+}
+
+// formatBytes turns a size into a short text like "1.5 MB". The unit is
+// picked after rounding, so 999,950 bytes is "1.0 MB".
+func formatBytes(bytes int64) string {
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	value := float64(bytes)
 	for unit := 0; ; unit++ {
 		decimals := 1
 		if unit == 0 || value >= 100 {

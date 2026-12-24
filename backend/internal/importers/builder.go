@@ -32,6 +32,7 @@ var kinds = map[string]string{
 	"adguard":       "adguard",
 	"adguardhome":   "adguard",
 	"homeassistant": "home_assistant",
+	"immich":        "immich",
 	"jellyfin":      "jellyfin",
 	"pihole":        "pihole",
 	"proxmox":       "proxmox",

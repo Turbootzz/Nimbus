@@ -138,6 +138,8 @@ func TestKindsExist(t *testing.T) {
 	assert.Equal(t, "adguard", kindOf("AdGuardHome"))
 	assert.Equal(t, "home_assistant", kindOf("homeassistant"))
 	assert.Equal(t, "uptime_kuma", kindOf("Uptime-Kuma"))
+	// Homepage's and Homarr's names for the same apps
+	assert.Equal(t, "immich", kindOf("immich"))
 	assert.Empty(t, kindOf("emby"))
 }
 
