@@ -29,22 +29,28 @@ const (
 // the Nimbus integration kind (see internal/integrations). Keys are lower
 // case without punctuation: "adGuardHome" and "adguard-home" are the same.
 var kinds = map[string]string{
-	"adguard":       "adguard",
-	"adguardhome":   "adguard",
-	"homeassistant": "home_assistant",
-	"jellyfin":      "jellyfin",
-	"jellyseerr":    "seerr",
-	"overseerr":     "seerr",
-	"pihole":        "pihole",
-	"prowlarr":      "prowlarr",
-	"proxmox":       "proxmox",
-	"qbittorrent":   "qbittorrent",
-	"radarr":        "radarr",
-	"sabnzbd":       "sabnzbd",
-	"seerr":         "seerr",
-	"sonarr":        "sonarr",
-	"tautulli":      "tautulli",
-	"uptimekuma":    "uptime_kuma",
+	"adguard":          "adguard",
+	"adguardhome":      "adguard",
+	"homeassistant":    "home_assistant",
+	"immich":           "immich",
+	"jellyfin":         "jellyfin",
+	"jellyseerr":       "seerr",
+	"overseerr":        "seerr",
+	"paperlessng":      "paperless_ngx", // Homer
+	"paperlessngx":     "paperless_ngx",
+	"pihole":           "pihole",
+	"prowlarr":         "prowlarr",
+	"proxmox":          "proxmox",
+	"qbittorrent":      "qbittorrent",
+	"radarr":           "radarr",
+	"sabnzbd":          "sabnzbd",
+	"seerr":            "seerr",
+	"sonarr":           "sonarr",
+	"speedtest":        "speedtest_tracker", // Homepage
+	"speedtesttracker": "speedtest_tracker",
+	"tautulli":         "tautulli",
+	"traefik":          "traefik",
+	"uptimekuma":       "uptime_kuma",
 }
 
 // kindOf returns the Nimbus integration kind for what another dashboard

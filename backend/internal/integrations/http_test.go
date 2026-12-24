@@ -159,7 +159,9 @@ func TestFormatRateAndPercent(t *testing.T) {
 	assert.Equal(t, "3.0 GB/s", formatRate(3_000_000_000))
 	assert.Equal(t, "1.0 MB/s", formatRate(999_950), "rounds up into the next unit")
 	assert.Equal(t, "1.0 GB/s", formatRate(999_999_999))
-	assert.Equal(t, "2000 GB/s", formatRate(2_000_000_000_000), "no unit above GB/s")
+	assert.Equal(t, "2.0 TB/s", formatRate(2_000_000_000_000))
+	assert.Equal(t, "3.8 MB", formatBytes(3_842_530))
+	assert.Equal(t, "2000 TB", formatBytes(2_000_000_000_000_000), "no unit above TB")
 	assert.Equal(t, 0, percent(5, 0))
 	assert.Equal(t, 33, percent(1, 3))
 }

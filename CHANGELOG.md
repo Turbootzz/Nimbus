@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- **More integrations**: Prowlarr, SABnzbd, Tautulli and Seerr (also Overseerr and Jellyseerr). Imports from other dashboards create them too. See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#supported-apps). (#196)
+- **More integrations**: Immich, Paperless-ngx, Prowlarr, SABnzbd, Seerr (also Overseerr and Jellyseerr), Speedtest Tracker, Tautulli and Traefik. Imports from other dashboards create them too. See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#supported-apps). (#196)
 
 ### Fixed
 
