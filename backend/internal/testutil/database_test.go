@@ -234,23 +234,36 @@ func TestDB_GivesUpADatabaseWhoseClaimDied(t *testing.T) {
 // of the run.
 func TestClaim_AFailedResetReleasesTheDatabase(t *testing.T) {
 	admin, dsn := testServer(t)
-	const prefix = "nimbus_test_resetfail"
-	first, err := claim(admin, dsn, prefix, "template0", dropTables)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first.letGo()
-
-	if _, err := claim(admin, dsn, prefix, "template0", `SELECT 1/0`); err == nil {
+	// The reset fails with the name of the database it ran in: which one that
+	// is depends on the other test runs on this server
+	_, err := claim(admin, dsn, "nimbus_test_resetfail", "template0", `DO $$ BEGIN RAISE EXCEPTION '%', current_database(); END $$`)
+	if err == nil {
 		t.Fatal("a reset that fails was accepted")
 	}
-	again, err := claim(admin, dsn, prefix, "template0", dropTables)
+	var pqErr *pq.Error
+	if !errors.As(err, &pqErr) || pqErr.Code != "P0001" { // P0001: RAISE EXCEPTION
+		unusable(t, "Failed to get a test database", err)
+	}
+
+	name := pqErr.Message
+	database, err := openDatabase(dsn, name, 5*time.Second, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer again.letGo()
-	if again.name != first.name {
-		t.Errorf("got %s after the failed reset: %s was still locked", again.name, first.name)
+	defer database.Close()
+	// The server takes a moment to end a closed session, and another run may
+	// be at this same point
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		var free bool
+		if err := database.QueryRow(`SELECT pg_try_advisory_lock($1)`, claimLock).Scan(&free); err != nil {
+			t.Fatal(err)
+		}
+		if free {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s is still locked after the failed reset", name)
+		}
 	}
 }
 
