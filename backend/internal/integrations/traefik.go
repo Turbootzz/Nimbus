@@ -26,7 +26,7 @@ func (traefik) Meta() Meta {
 		KPIs: []KPI{
 			{Key: "routers", Label: "Routers"},
 			{Key: "services", Label: "Services"},
-			{Key: "middlewares", Label: "Middlewares"},
+			{Key: "middlewares", Label: "Middleware"},
 			{Key: "errors", Label: "Errors"},
 		},
 		Hint: "Enter the address of the dashboard without /dashboard.",
