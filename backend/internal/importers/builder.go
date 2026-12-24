@@ -34,6 +34,8 @@ var kinds = map[string]string{
 	"homeassistant": "home_assistant",
 	"immich":        "immich",
 	"jellyfin":      "jellyfin",
+	"paperlessng":   "paperless_ngx", // Homer
+	"paperlessngx":  "paperless_ngx",
 	"pihole":        "pihole",
 	"proxmox":       "proxmox",
 	"qbittorrent":   "qbittorrent",

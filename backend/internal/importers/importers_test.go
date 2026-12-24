@@ -140,6 +140,8 @@ func TestKindsExist(t *testing.T) {
 	assert.Equal(t, "uptime_kuma", kindOf("Uptime-Kuma"))
 	// Homepage's and Homarr's names for the same apps
 	assert.Equal(t, "immich", kindOf("immich"))
+	assert.Equal(t, "paperless_ngx", kindOf("paperlessngx"))
+	assert.Equal(t, "paperless_ngx", kindOf("paperlessNgx"))
 	assert.Empty(t, kindOf("emby"))
 }
 
