@@ -29,8 +29,7 @@ func NewAPITokenRepository(db *sql.DB) *APITokenRepository {
 
 // Create stores a new API token if the user is under maxPerUser. A row lock
 // on the owning user serializes concurrent creates so the limit can't be
-// exceeded. The ID is generated in Go so tests can run on SQLite, which lacks
-// gen_random_uuid().
+// exceeded.
 func (r *APITokenRepository) Create(ctx context.Context, token *models.APIToken, maxPerUser int) error {
 	token.ID = uuid.New().String()
 
@@ -41,8 +40,7 @@ func (r *APITokenRepository) Create(ctx context.Context, token *models.APIToken,
 	defer func() { _ = tx.Rollback() }()
 
 	// Self-assign UPDATE takes an exclusive row lock on the owner until commit,
-	// serializing concurrent creates per user. Portable across Postgres and
-	// SQLite, unlike SELECT ... FOR UPDATE.
+	// serializing concurrent creates per user.
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET id = id WHERE id = $1`, token.UserID); err != nil {
 		return fmt.Errorf("failed to lock user for token create: %w", err)
 	}

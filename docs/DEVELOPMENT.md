@@ -273,7 +273,7 @@ make test           # Standard tests
 make ci-check       # Tests with race detector
 ```
 
-Backend tests that need a database get a PostgreSQL one with every migration applied, through `testutil.DB(t)`. The server is the one your `.env` points at (`DB_URL`, or `DB_HOST`, `DB_PORT`, `DB_USER` and `DB_PASSWORD`), so if Nimbus runs, its tests run. The role has to be allowed to create databases (`ALTER ROLE nimbus CREATEDB;`). To use another server:
+Backend tests that need a database get a PostgreSQL one with every migration applied, through `testutil.DB(t)`. The server is the one your `.env` points at (`DB_URL`, or `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_NAME`), so if Nimbus runs, its tests run. The role has to be allowed to create databases (`ALTER ROLE nimbus CREATEDB;`). To use another server:
 
 ```bash
 NIMBUS_TEST_POSTGRES_DSN='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable' make test
@@ -285,10 +285,8 @@ The test databases are kept and used again: `nimbus_test_template_<hash>` holds 
 
 ```bash
 SERVER='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable'
-psql "$SERVER" -Atc "SELECT format('DROP DATABASE %I WITH (FORCE);', datname) FROM pg_database WHERE datname LIKE 'nimbus_test_%'" | psql "$SERVER"
+psql "$SERVER" -Atc "SELECT format('DROP DATABASE %I WITH (FORCE);', datname) FROM pg_database WHERE datname LIKE 'nimbus\_test\_%'" | psql "$SERVER"
 ```
-
-Many older tests still run on SQLite with a table definition of their own; they move to `testutil.DB` step by step (#321).
 
 ### Frontend Tests
 
