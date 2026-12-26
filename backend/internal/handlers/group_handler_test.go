@@ -618,6 +618,28 @@ func TestGroupHandler_ReorderGroups(t *testing.T) {
 			expectError:    true,
 		},
 		{
+			name:   "Group ID that is not a UUID",
+			userID: "cccccccc-cccc-cccc-cccc-ccccccccccc1",
+			requestBody: models.GroupReorderRequest{
+				Groups: []models.GroupPosition{
+					{ID: "not-a-uuid", Position: 0},
+				},
+			},
+			expectedStatus: http.StatusBadRequest,
+			expectError:    true,
+		},
+		{
+			name:   "Group ID as a URN",
+			userID: "cccccccc-cccc-cccc-cccc-ccccccccccc1",
+			requestBody: models.GroupReorderRequest{
+				Groups: []models.GroupPosition{
+					{ID: "urn:uuid:99999999-9999-9999-9999-999999999999", Position: 0},
+				},
+			},
+			expectedStatus: http.StatusNotFound,
+			expectError:    true,
+		},
+		{
 			name:   "Negative position",
 			userID: "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 			requestBody: models.GroupReorderRequest{

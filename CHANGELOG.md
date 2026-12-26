@@ -17,6 +17,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The hidden value of a header in a Custom API widget no longer goes along when the widget is pointed at another host or port. (#342)
 - The login session of an integration that logs in, such as Pi-hole or qBittorrent, stays with the address it was made for. Before, a poll at the moment you changed the address could take it along to the new one. (#342)
 
+### Fixed
+
+- A service without a description in the database, which only a write outside Nimbus could leave, no longer makes the service list of its board and the health checks of every user fail. (#345)
+- Reordering groups through the API with an ID that is not a UUID answers 400 instead of 500. (#345)
+
 ## [2.2.0] - 2026-12-26
 
 Eight more app integrations. Nothing to do when you upgrade: no migrations and no new settings.
