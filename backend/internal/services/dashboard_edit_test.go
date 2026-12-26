@@ -338,6 +338,7 @@ func TestEditRefusesMistakesTogether(t *testing.T) {
 		Widgets: []WidgetEdit{
 			{Type: "clock", TileEdit: TileEdit{CardSize: new("9x9")}},
 			{Type: "calendar", Config: map[string]any{"integrations": []any{"nope"}, "ical_urls": []any{"https://192.168.1.20/a.ics"}}},
+			{Type: "markdown", Config: map[string]any{"text": "Hello"}},
 		},
 		Preferences: &PreferencesEdit{
 			LayoutMode: new("sideways"), ThemePreset: new("dracula"), ThemeMode: new("light"),
@@ -345,7 +346,7 @@ func TestEditRefusesMistakesTogether(t *testing.T) {
 		},
 	}, "boards[0].slug", "groups[0].delete", "groups[1].id", "groups[2]", "integrations[0]",
 		"services[0]", "services[1]", "services[2].group", "services[2].position", "services[3].id", "services[4].id",
-		"widgets[0]", "widgets[1].config.integrations",
+		"widgets[0]", "widgets[1].config.integrations", "widgets[2].config.text",
 		"preferences", "preferences.theme_mode", "preferences.status_strip.chips[0].kpi", "preferences.status_strip.chips[1].source")
 
 	board := e.edit(t, DashboardEdit{Boards: []BoardEdit{{ItemEdit: ItemEdit{Ref: "b"}, Name: new("Home")}}}).Created["b"]
@@ -354,6 +355,22 @@ func TestEditRefusesMistakesTogether(t *testing.T) {
 		Groups:   []GroupEdit{{ItemEdit: ItemEdit{ID: media.ID}, Board: &board}},
 		Services: []ServiceEdit{{ItemEdit: ItemEdit{ID: service.ID}, TileEdit: TileEdit{Board: &board, Group: &media.ID}}},
 	}, "groups[0].board", "services[0].group")
+}
+
+// An assistant can be there before the user ever opened the dashboard
+func TestReadOfANewUserHasADefaultGroup(t *testing.T) {
+	e := newEditEnv(t)
+	d, err := e.editor.Read(context.Background(), transferUser)
+	require.NoError(t, err)
+	require.Len(t, d.Boards, 1)
+	require.Len(t, d.Groups, 1)
+	assert.True(t, d.Groups[0].IsDefault)
+
+	_, err = e.editor.Edit(context.Background(), transferUser, "Claude", &DashboardEdit{Groups: []GroupEdit{{Name: new("Media")}}})
+	require.NoError(t, err)
+	d, err = e.editor.Read(context.Background(), transferUser)
+	require.NoError(t, err)
+	assert.Equal(t, []int{0, 1}, []int{d.Groups[0].Position, d.Groups[1].Position})
 }
 
 // Someone else's items do not exist for an edit

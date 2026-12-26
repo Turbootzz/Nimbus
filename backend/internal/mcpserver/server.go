@@ -40,6 +40,7 @@ const editInstructions = `
 Changing the dashboard (needs the write:dashboard scope):
 - Read it with get_dashboard first. It returns all of the user's own boards, in the shape update_dashboard takes.
 - update_dashboard changes everything there is: boards, groups, services, widgets, integrations and the look. Put what belongs together in one call: it is saved all or nothing, and the user can undo it in one go. New items can point at each other with a "ref".
+- Every board has one default group, which can't be deleted. Rename it and use it, instead of leaving it empty.
 - Before you delete things or change a lot, tell the user what you are going to do. dry_run shows what a call would change.
 - Everything can be undone for 7 days: by you with undo_change, and by the user in Settings > AI assistants. Only the uptime history of a deleted service does not come back.
 - Passwords and keys can be written but are never shown. When the user has not given you one, create the integration without it, ask them to enter it in Settings > Integrations, and check it with test_integration.

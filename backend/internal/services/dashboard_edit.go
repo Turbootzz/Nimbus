@@ -212,6 +212,17 @@ func (e *DashboardEditor) load(ctx context.Context, userID string) (*Dashboard, 
 	if d.Groups, err = e.Groups.GetAllByUserID(ctx, userID); err != nil {
 		return nil, fmt.Errorf("failed to list groups: %w", err)
 	}
+	// A board gets its default group when it is first opened
+	for _, board := range d.Boards {
+		if slices.ContainsFunc(d.Groups, func(g *models.Group) bool { return g.IsDefault && g.BoardID == board.ID }) {
+			continue
+		}
+		group, err := e.Groups.EnsureDefaultGroupOn(ctx, userID, board.ID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to ensure default group: %w", err)
+		}
+		d.Groups = append(d.Groups, group)
+	}
 	if d.Integrations, err = e.Integrations.ListByUserID(ctx, userID); err != nil {
 		return nil, err
 	}
@@ -889,6 +900,7 @@ func (r *editRun) widget(path string, in *WidgetEdit) {
 	if current == nil {
 		widget.ID, widget.BoardID, widget.Position = id, r.defaultBoard, r.nextTile()
 	}
+	r.unknownSettings(path+".config", in.Config, widget.Config, current)
 	widget.BoardID, widget.GroupID = r.place(path, &in.TileEdit, widget.BoardID, widget.GroupID)
 	r.position(path, &widget.Position, in.Position)
 	r.widgets.after[id] = widget
@@ -930,6 +942,23 @@ func (r *editRun) config(path, typ string, given map[string]any, current *models
 		return nil, false
 	}
 	return config, true
+}
+
+// unknownSettings reports settings the widget type doesn't have. Its
+// validation drops those without a word, so an assistant would not know.
+func (r *editRun) unknownSettings(path string, given map[string]any, saved json.RawMessage, current *models.Widget) {
+	var known, stored map[string]any
+	_ = json.Unmarshal(saved, &known) // just encoded by the widget type
+	if current != nil {
+		_ = json.Unmarshal(current.Config, &stored) // a setting of an older version may go
+	}
+	for _, name := range slices.Sorted(maps.Keys(given)) {
+		_, isKnown := known[name]
+		_, wasStored := stored[name]
+		if !isKnown && !wasStored {
+			r.issues.Add(path+"."+name, "this type of widget has no such setting; it has: %s", strings.Join(slices.Sorted(maps.Keys(known)), ", "))
+		}
+	}
 }
 
 func (r *editRun) editPreferences(in *PreferencesEdit) {
