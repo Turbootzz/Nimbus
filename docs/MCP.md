@@ -37,7 +37,7 @@ These tools need the `write:dashboard` scope:
 | `get_dashboard` | Returns everything on your own boards, with IDs and settings |
 | `update_dashboard` | Creates, changes and deletes boards, groups, services, widgets and integrations, and changes the look: theme, wallpaper, layout, status strip, custom CSS, language |
 | `test_integration` | Tests whether Nimbus can connect to an app |
-| `list_changes` | Lists what assistants changed in the last 7 days |
+| `list_changes` | Lists what assistants changed in the last 7 days, the latest 100 changes |
 | `undo_change` | Undoes one of those changes, unless that would overwrite newer edits |
 
 - **All or nothing.** One `update_dashboard` call is saved completely or not at all. With `dry_run` it only tells what would change.
@@ -51,7 +51,7 @@ If a [config file](CONFIGURATION.md) manages your dashboard and `NIMBUS_CONFIG_R
 
 ## Undo what an assistant did
 
-**Settings → AI assistants** lists every change of the last 7 days: which app made it, what it said about it, and what it added, changed or deleted.
+**Settings → AI assistants** lists the changes of the last 7 days (the latest 100): which app made it, what it said about it, and what it added, changed or deleted.
 
 - **Undo** puts everything of that change back the way it was, also things that were deleted along with something else. Passwords and keys of a deleted integration come back too.
 - **Redo** does an undone change again.
@@ -233,6 +233,7 @@ With `write:dashboard`:
 - **`mcp` is not API access.** The scope opens `/mcp` only. To use the REST API the token needs the other scopes.
 - **No secrets.** Credentials of integrations are never returned. Secrets in widget settings are masked like they are in the web UI, and URLs lose their query string and user info, where keys often live. The URLs and options of integrations are only shown to an assistant that may change the dashboard.
 - **Saved keys stay with their app.** An assistant can write a password or key but never read one. When it points an integration or a Custom API widget at another host, the saved key is not sent there; it has to be entered again.
+- **Shared boards are visible to everyone.** What an assistant puts on a board you share is seen by every user of your Nimbus. It is told to ask you first. It can not share a board itself.
 - **Rather not give an assistant your keys?** Then it creates the integration without them, and you enter them under **Settings → Integrations**. What you type in a chat goes to the AI provider.
 - **The assistant sees your dashboard.** Service names, URLs, descriptions and widget content go to the AI provider of the client you connect. Use a local model if that matters to you.
 - **Text from your apps is data.** Widget content such as RSS items or calendar entries comes from outside. Nimbus tells clients to treat it as data, but an assistant can still be tricked by it. Let your client ask before it runs `update_dashboard`, look at what changed under **Settings → AI assistants**, and be careful with assistants that can also act on other tools.
