@@ -57,6 +57,7 @@ func (rss) Meta() Meta {
 		Name:              "RSS",
 		Category:          CategoryInfo,
 		DefaultSize:       "2x2",
+		ConfigHelp:        `{"feeds":["https://example.com/feed.xml"],"limit":10,"verify_tls":true} limit is how many items are shown.`,
 		AllowedSizes:      allSizes,
 		MinRefreshSeconds: rssMinRefreshSeconds,
 	}

@@ -69,6 +69,7 @@ func (calendar) Meta() Meta {
 		Name:                   "Calendar",
 		Category:               CategoryInfo,
 		DefaultSize:            "2x2",
+		ConfigHelp:             `{"integrations":["<ID or ref>"],"ical_urls":["https://example.com/cal.ics"],"days":14,"verify_tls":true} Give integrations, ical_urls or both. A feed that ends in ******** keeps its address when sent back like that.`,
 		AllowedSizes:           []string{"2x1", "1x2", "2x2"},
 		ConfigIntegrationKinds: []string{"sonarr", "radarr"},
 		MinRefreshSeconds:      calendarMinRefreshSeconds,

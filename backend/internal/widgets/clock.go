@@ -33,6 +33,7 @@ func (clock) Meta() Meta {
 		Name:         "Clock",
 		Category:     CategoryGeneral,
 		DefaultSize:  "2x1",
+		ConfigHelp:   `{"timezone":"Europe/Amsterdam","hour12":false,"show_seconds":false,"date_format":"short"} An empty timezone is the browser's; date_format is none, short or long.`,
 		AllowedSizes: serviceSizes,
 		Static:       true,
 	}

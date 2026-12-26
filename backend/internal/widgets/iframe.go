@@ -26,6 +26,7 @@ func (iframe) Meta() Meta {
 		Category:    CategoryGeneral,
 		DefaultSize: "2x2",
 		// A page needs height; one row is too short to use
+		ConfigHelp:   `{"url":"https://example.com"} The site must allow being embedded.`,
 		AllowedSizes: []string{models.CardSize1x2, models.CardSize2x2},
 		Static:       true,
 	}

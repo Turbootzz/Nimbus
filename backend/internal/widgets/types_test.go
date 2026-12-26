@@ -2,6 +2,8 @@ package widgets
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -96,4 +98,28 @@ func TestIframe(t *testing.T) {
 
 	w, _ := Get("iframe")
 	assert.Equal(t, []string{"1x2", "2x2"}, w.Meta().AllowedSizes, "an embed needs two rows")
+}
+
+// Every type explains its config to an assistant, starting with an example
+// that is valid
+func TestConfigHelp(t *testing.T) {
+	for _, meta := range Types() {
+		widgetType, _ := Get(meta.Type)
+		var example json.RawMessage
+		if !assert.NoError(t, json.NewDecoder(strings.NewReader(meta.ConfigHelp)).Decode(&example), meta.Type) {
+			continue
+		}
+		if lister, ok := widgetType.(ConfigIntegrations); ok {
+			var err error
+			example, err = lister.SetIntegrationIDs(example, nil)
+			assert.NoError(t, err)
+		}
+		normalised, err := widgetType.Validate(example)
+		assert.NoError(t, err, meta.Type)
+		// It names every field there is
+		var given, all map[string]any
+		assert.NoError(t, json.Unmarshal(example, &given))
+		assert.NoError(t, json.Unmarshal(normalised, &all))
+		assert.ElementsMatch(t, slices.Collect(maps.Keys(all)), slices.Collect(maps.Keys(given)), meta.Type)
+	}
 }

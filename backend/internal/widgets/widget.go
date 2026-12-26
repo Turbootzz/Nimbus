@@ -117,6 +117,9 @@ type Meta struct {
 	Category     string   `json:"category"`
 	DefaultSize  string   `json:"default_size"`
 	AllowedSizes []string `json:"allowed_sizes"`
+	// ConfigHelp tells an AI assistant what the config looks like: an
+	// example that is valid, then what it doesn't say itself
+	ConfigHelp string `json:"-"`
 	// Static widgets render in the browser and are never polled
 	Static bool `json:"static"`
 	// IntegrationKinds lists the integration kinds the widget can use.

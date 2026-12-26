@@ -68,6 +68,7 @@ func (customAPI) Meta() Meta {
 		Name:         "Custom API",
 		Category:     CategoryInfo,
 		DefaultSize:  "2x1",
+		ConfigHelp:   `{"url":"http://192.168.1.10/api","headers":[{"name":"X-Api-Key","value":"..."}],"fields":[{"label":"Users","path":"data.items[0].count","unit":""}],"verify_tls":true} Shows up to 4 values of a JSON response. A header value of ******** keeps the stored one, as long as the url stays with the same app.`,
 		AllowedSizes: serviceSizes,
 		AdminOnly:    true,
 	}
