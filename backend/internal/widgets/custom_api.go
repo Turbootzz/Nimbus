@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -177,14 +178,16 @@ func (customAPI) Redact(config json.RawMessage) json.RawMessage {
 }
 
 // Unredact puts back the stored value of each masked header, matched by
-// name. A renamed header has to be entered again (Validate says so).
+// name. A renamed header has to be entered again (Validate says so), and so
+// do all of them when the URL points to another app: a stored key only goes
+// where it was entered for.
 func (customAPI) Unredact(config, stored json.RawMessage) json.RawMessage {
 	cfg, err := decodeConfig[customAPIConfig](config)
 	if err != nil {
 		return config
 	}
 	old, err := decodeConfig[customAPIConfig](stored)
-	if err != nil {
+	if err != nil || !sameApp(cfg.URL, old.URL) {
 		return config
 	}
 	for i := range cfg.Headers {
@@ -204,6 +207,17 @@ func (customAPI) Unredact(config, stored json.RawMessage) json.RawMessage {
 		return config
 	}
 	return out
+}
+
+// sameApp reports whether two addresses are of one app, by the
+// rule redirects follow (utils.SameService)
+func sameApp(address, stored string) bool {
+	to, err := url.Parse(strings.TrimSpace(address))
+	if err != nil {
+		return false
+	}
+	from, err := url.Parse(stored)
+	return err == nil && utils.SameService(from, to)
 }
 
 func (w customAPI) Fetch(ctx context.Context, req *FetchRequest) (any, error) {
