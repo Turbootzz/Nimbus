@@ -71,7 +71,7 @@ Multi-user support, real-time health checks, beautiful themes, and Prometheus me
 - Configurable check intervals
 - Prometheus metrics export
 - Dashboard export and import (JSON), for backups and moving between instances
-- Scoped API tokens, and an MCP endpoint that lets AI assistants read or change your dashboard, with undo
+- Scoped API tokens, and an MCP endpoint that lets AI assistants read or change your dashboard, with undo. Connecting one only takes the URL
 - Mobile responsive design
 
 </td>
@@ -214,15 +214,16 @@ Nimbus uses **convention over configuration** — sensible defaults are applied 
 
 Nimbus has a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`, so Claude, Open WebUI or another MCP client can answer "what is down?" or "how was Jellyfin's uptime this week?" from your dashboard. If you allow it, it can also build and change the dashboard for you: boards, groups, services, widgets, integrations and the look. **Settings → AI assistants** lists what it did, and you can undo it for 7 days. Nimbus itself holds no AI keys.
 
-1. Create a token with the **MCP** scope under **Settings → API Tokens**. Add **Change the dashboard** if the assistant may change it.
-2. Point your client at it, for example Claude Code:
+Enter the URL of your Nimbus with `/mcp` behind it as a connector in Claude or another AI app. The app opens Nimbus, where you sign in and choose whether it may only read, or change things too. In Claude Code:
 
 ```bash
-claude mcp add --transport http nimbus http://localhost:3000/mcp \
-  --header "Authorization: Bearer nimbus_your_token"
+claude mcp add --transport http nimbus https://nimbus.example.com/mcp
+claude mcp login nimbus
 ```
 
-Setup for Claude Desktop, Open WebUI and Home Assistant, the tools and the security notes are in [docs/MCP.md](docs/MCP.md). The same tokens give scripts scoped access to the REST API, see [API Tokens](docs/CONFIGURATION.md#api-tokens).
+This needs HTTPS, unless the app runs on the same computer as Nimbus. Without it, or for an app that can't sign in, use a token with the **MCP** scope from **Settings → API Tokens**.
+
+Setup per app, the tools and the security notes are in [docs/MCP.md](docs/MCP.md). The same tokens give scripts scoped access to the REST API, see [API Tokens](docs/CONFIGURATION.md#api-tokens).
 
 **For production**, set custom secrets in a `.env` file:
 ```bash

@@ -24,7 +24,7 @@ type ChangePruner interface {
 	PruneChanges(ctx context.Context) (int, error)
 }
 
-// OAuthCleaner deletes expired tokens and unused apps of the sign-in for /mcp
+// OAuthCleaner deletes expired codes and tokens of the sign-in for /mcp
 type OAuthCleaner interface {
 	DeleteExpired(ctx context.Context) (int64, error)
 }
@@ -191,7 +191,7 @@ func (w *MetricsCleanupWorker) runCleanup() {
 		}
 	}
 
-	// Clean up expired OAuth tokens and apps nobody connected
+	// Clean up expired OAuth codes and tokens
 	if w.oauthServer != nil {
 		if deleted, err := w.oauthServer.DeleteExpired(ctx); err != nil {
 			log.Printf("Error during OAuth cleanup: %v", err)
