@@ -232,12 +232,18 @@ func main() {
 		discoveryService.SetManaged(configWatcher.OwnsServices)
 	}
 	// NIMBUS_CONFIG_READONLY: the owner can't edit what the file manages
-	lockDashboard := middleware.ConfigReadOnly(func(userID string) bool {
+	dashboardLocked := func(userID string) bool {
 		return configWatcher != nil && configWatcher.Locks(userID)
-	})
-	lockPreferences := middleware.ConfigReadOnly(func(userID string) bool {
+	}
+	preferencesLocked := func(userID string) bool {
 		return configWatcher != nil && configWatcher.LocksPreferences(userID)
-	})
+	}
+	lockDashboard := middleware.ConfigReadOnly(dashboardLocked)
+	lockPreferences := middleware.ConfigReadOnly(preferencesLocked)
+
+	// What AI assistants change over MCP, and undoing that
+	dashboardEditor := services.NewDashboardEditor(transferService, sseHub, dashboardLocked, preferencesLocked)
+	changesHandler := handlers.NewDashboardChangesHandler(dashboardEditor)
 
 	// Create fiber app
 	app := fiber.New(fiber.Config{
@@ -426,6 +432,13 @@ func main() {
 	widgetRoutes.Delete("/:id<guid>", widgetHandler.DeleteWidget)
 	widgetRoutes.Post("/:id<guid>/refresh", widgetHandler.RefreshWidget)
 
+	// What AI assistants changed (session only). Registered before the
+	// dashboard group: it checks the config file lock itself.
+	changes := v1.Group("/dashboard/changes", sessionAuth, sessionOnly)
+	changes.Get("/", changesHandler.List)
+	changes.Post("/:id<guid>/undo", changesHandler.Undo)
+	changes.Post("/:id<guid>/redo", changesHandler.Redo)
+
 	// Dashboard routes (all protected); services and widgets share one order
 	dashboard := v1.Group("/dashboard", middleware.AuthMiddleware(authService, userRepo, apiTokenRepo, models.ScopeReadWidgets), lockDashboard)
 	dashboard.Put("/reorder", widgetHandler.ReorderTiles)
@@ -480,6 +493,8 @@ func main() {
 		Integrations: integrationService,
 		Health:       healthCheckService,
 		Boards:       boardReader,
+		Editor:       dashboardEditor,
+		IconsBase:    handlers.DashboardIconsBase(),
 		Users:        userRepo,
 		Tokens:       apiTokenRepo,
 	}))
@@ -492,6 +507,7 @@ func main() {
 	// Start metrics cleanup worker (also cleans up webhook logs)
 	metricsCleanup := workers.NewMetricsCleanupWorker(metricsService, webhookRepo, passwordResetRepo)
 	metricsCleanup.SetSnapshotPruner(liveDataService)
+	metricsCleanup.SetChangePruner(dashboardEditor)
 	metricsCleanup.Start()
 
 	// Start widget poller

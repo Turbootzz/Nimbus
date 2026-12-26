@@ -346,3 +346,18 @@ func TestMetricsCleanupWorker_ZeroRetentionDays(t *testing.T) {
 		t.Errorf("Expected default retention days 30 for zero value, got %d", worker.retentionDays)
 	}
 }
+
+type countingPruner struct{ runs int }
+
+func (p *countingPruner) PruneChanges(context.Context) (int, error) { p.runs++; return 1, nil }
+
+func TestCleanupPrunesAssistantChanges(t *testing.T) {
+	db := setupCleanupTestDB(t)
+	worker := NewMetricsCleanupWorker(services.NewMetricsService(repository.NewStatusLogRepository(db), repository.NewServiceRepository(db)), nil, nil)
+	pruner := &countingPruner{}
+	worker.SetChangePruner(pruner)
+	worker.runCleanup()
+	if pruner.runs != 1 {
+		t.Errorf("Expected the changes to be pruned once, got %d", pruner.runs)
+	}
+}
