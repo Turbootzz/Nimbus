@@ -26,7 +26,7 @@ Every listing runs the unified image `turboot/nimbus` with PostgreSQL, and follo
 
 Still to do by hand:
 
-- **Screenshots.** The images in [`docs/images`](../docs/images) are from before 2.0. Take new ones first; every store wants two to five.
+- **Screenshots.** Use the images in [`docs/images`](../docs/images), taken with 2.2.0 on a demo instance. Every store wants two to five.
 - **Icon.** [`logo-square.png`](../frontend/public/images/logo-square.png) is 272×272. Umbrel wants an SVG and most stores want at least 512×512, so export a larger one.
 - **Licence.** GitHub does not recognise the `LICENSE` file as AGPL-3.0 (the API reports no licence), because the file starts with a project notice. Some reviewers check this.
 
