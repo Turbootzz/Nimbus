@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-26
+
+Eight more app integrations. Nothing to do when you upgrade: no migrations and no new settings.
+
 ### Added
 
 - **More integrations**: Immich, Paperless-ngx, Prowlarr, SABnzbd, Seerr (also Overseerr and Jellyseerr), Speedtest Tracker, Tautulli and Traefik. Imports from other dashboards create them too. See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#supported-apps). (#196)
@@ -278,7 +282,8 @@ First stable release.
 - Mobile layout.
 - Docker images for amd64 and arm64 with a docker-compose setup on PostgreSQL 18.
 
-[Unreleased]: https://github.com/Turbootzz/Nimbus/compare/v2.1.1...develop
+[Unreleased]: https://github.com/Turbootzz/Nimbus/compare/v2.2.0...develop
+[2.2.0]: https://github.com/Turbootzz/Nimbus/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/Turbootzz/Nimbus/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/Turbootzz/Nimbus/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Turbootzz/Nimbus/compare/v1.3.1...v2.0.0
