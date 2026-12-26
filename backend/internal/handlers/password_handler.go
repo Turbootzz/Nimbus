@@ -143,7 +143,7 @@ func (h *PasswordHandler) processForgotPassword(email string) {
 	}
 
 	// Send password reset email
-	if err := h.emailService.SendPasswordResetEmail(ctx, user.Email, rawTokenHex, user.Name, frontendURL()); err != nil {
+	if err := h.emailService.SendPasswordResetEmail(ctx, user.Email, rawTokenHex, user.Name, FrontendURL()); err != nil {
 		log.Printf("Failed to send password reset email for user %s: %v", user.ID, err)
 	}
 }

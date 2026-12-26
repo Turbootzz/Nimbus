@@ -289,6 +289,16 @@ func (s *OAuthService) GetRememberMeFromState(stateToken string) bool {
 	return rememberMe
 }
 
+// GetRedirectFromState returns where the user wanted to go after signing in
+func (s *OAuthService) GetRedirectFromState(stateToken string) string {
+	claims, err := s.stateClaims(stateToken)
+	if err != nil {
+		return ""
+	}
+	redirectTo, _ := claims["redirect_to"].(string)
+	return redirectTo
+}
+
 // GetLinkUserFromState returns the user who started the flow to connect the
 // provider to their account, or "" for a sign-in. Also for an expired state,
 // so the callback knows where to send the user; ExchangeCode is what checks

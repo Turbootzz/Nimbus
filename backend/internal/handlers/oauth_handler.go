@@ -61,8 +61,12 @@ func (h *OAuthHandler) InitiateOAuth(c *fiber.Ctx) error {
 		})
 	}
 
-	// Get redirect URL (where to go after OAuth completes)
+	// Get redirect URL (where to go after OAuth completes, see returnPath). It
+	// goes to the provider and back in the state, so it can't be endless.
 	redirectTo := c.Query("redirect", "/dashboard")
+	if len(redirectTo) > maxReturnPath {
+		redirectTo = "/dashboard"
+	}
 
 	// Get remember_me preference
 	rememberMe := c.Query("remember_me", "false") == "true"
@@ -79,6 +83,8 @@ func (h *OAuthHandler) InitiateOAuth(c *fiber.Ctx) error {
 	// Redirect to OAuth provider
 	return c.Redirect(authURL, fiber.StatusTemporaryRedirect)
 }
+
+const maxReturnPath = 3000
 
 // oauthStateCookie holds the nonce that ties an OAuth flow to the browser that
 // started it.
@@ -536,19 +542,36 @@ func (h *OAuthHandler) loginUser(c *fiber.Ctx, user *models.User, rememberMe boo
 	// Update last activity
 	_ = h.userRepo.UpdateLastActivity(user.ID)
 
-	// Redirect to frontend dashboard
-	return c.Redirect(frontendURL()+"/dashboard", fiber.StatusTemporaryRedirect)
+	// Redirect to the frontend: the dashboard, or back to the page the user
+	// had to sign in for
+	page := h.returnPath(c)
+	if page == "" {
+		page = "/dashboard"
+	}
+	return c.Redirect(FrontendURL()+page, fiber.StatusTemporaryRedirect)
+}
+
+// returnPath is the page this sign-in was started for, "" for none. Only the
+// consent page of an app that connects to /mcp: anything can be in ?redirect=,
+// and a sign-in must not end on an address somebody else chose.
+func (h *OAuthHandler) returnPath(c *fiber.Ctx) string {
+	path := h.oauthService.GetRedirectFromState(c.Query("state"))
+	if !strings.HasPrefix(path, "/oauth/authorize?") {
+		return ""
+	}
+	return path
 }
 
 // Helper: redirectToProfile redirects to the profile page with one query parameter
 func (h *OAuthHandler) redirectToProfile(c *fiber.Ctx, key, value string) error {
 	return c.Redirect(
-		fmt.Sprintf("%s/settings/profile?%s=%s", frontendURL(), key, url.QueryEscape(value)),
+		fmt.Sprintf("%s/settings/profile?%s=%s", FrontendURL(), key, url.QueryEscape(value)),
 		fiber.StatusTemporaryRedirect,
 	)
 }
 
-func frontendURL() string {
+// FrontendURL is the public address of the web UI
+func FrontendURL() string {
 	if configured := os.Getenv("FRONTEND_URL"); configured != "" {
 		return configured
 	}
@@ -557,8 +580,9 @@ func frontendURL() string {
 
 // Helper: redirectWithError redirects to the login page with an error message
 func (h *OAuthHandler) redirectWithError(c *fiber.Ctx, message string) error {
-	return c.Redirect(
-		fmt.Sprintf("%s/login?error=%s", frontendURL(), url.QueryEscape(message)),
-		fiber.StatusTemporaryRedirect,
-	)
+	params := url.Values{"error": {message}}
+	if page := h.returnPath(c); page != "" {
+		params.Set("next", page) // so the next try still ends there
+	}
+	return c.Redirect(FrontendURL()+"/login?"+params.Encode(), fiber.StatusTemporaryRedirect)
 }
