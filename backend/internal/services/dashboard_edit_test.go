@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/nimbus/backend/internal/dashdoc"
@@ -26,9 +27,9 @@ type editEnv struct {
 	locked bool
 }
 
-type countingPoller struct{ kicks int }
+type countingPoller struct{ kicks atomic.Int32 }
 
-func (p *countingPoller) Kick()               { p.kicks++ }
+func (p *countingPoller) Kick()               { p.kicks.Add(1) }
 func (p *countingPoller) Refresh(string) bool { return true }
 
 func newEditEnv(t *testing.T) *editEnv {
@@ -134,7 +135,7 @@ func TestEditBuildsABoard(t *testing.T) {
 	require.NotEmpty(t, result.ChangeID)
 	assert.Equal(t, []string{"Radarr 4K"}, result.NeedsCredentials)
 	assert.Len(t, result.Created, 7)
-	assert.Equal(t, 1, e.poller.kicks)
+	assert.EqualValues(t, 1, e.poller.kicks.Load())
 	assert.Equal(t, EventDashboardChanged, (<-sub.Events()).Name)
 
 	d := e.read(t)
@@ -196,7 +197,7 @@ func TestEditDryRun(t *testing.T) {
 	assert.Empty(t, result.ChangeID)
 	assert.Len(t, result.Changes, 3, "the group, and the service and note that were in it")
 	assert.JSONEq(t, before, toJSON(t, e.read(t)))
-	assert.Zero(t, e.poller.kicks)
+	assert.Zero(t, e.poller.kicks.Load())
 }
 
 // What the assistant is shown has no secrets, and sending it back keeps them
@@ -520,7 +521,7 @@ func TestEditEmptiesSettings(t *testing.T) {
 func TestEditsAtTheSameTime(t *testing.T) {
 	e := newEditEnv(t)
 	var calls sync.WaitGroup
-	for i := range 4 {
+	for i := range 10 {
 		calls.Go(func() {
 			_, err := e.editor.Edit(context.Background(), transferAdmin, "Claude", &DashboardEdit{
 				Services: []ServiceEdit{{Name: new(fmt.Sprintf("App %d", i)), URL: new("http://app.lan")}}})
@@ -529,10 +530,10 @@ func TestEditsAtTheSameTime(t *testing.T) {
 	}
 	calls.Wait()
 	positions := map[int]bool{}
-	for i := range 4 {
+	for i := range 10 {
 		positions[e.service(t, fmt.Sprintf("App %d", i)).Position] = true
 	}
-	assert.Len(t, positions, 4, "each behind the other")
+	assert.Len(t, positions, 10, "each behind the other")
 }
 
 // An assistant that is tricked into moving an integration to another host

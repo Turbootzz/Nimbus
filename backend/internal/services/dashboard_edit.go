@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/nimbus/backend/internal/dashdoc"
@@ -190,6 +191,7 @@ type DashboardEditor struct {
 	hub *SSEHub
 	// Whether the config file locks the user's tiles or preferences
 	locked, preferencesLocked func(userID string) bool
+	editing                   sync.Map // user ID to the *sync.Mutex of their edits
 }
 
 func NewDashboardEditor(transfer *DashboardTransferService, hub *SSEHub, locked, preferencesLocked func(userID string) bool) *DashboardEditor {
@@ -352,8 +354,12 @@ func (e *DashboardEditor) Edit(ctx context.Context, userID, client string, in *D
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
-	// Assistants send calls at the same time; the later one is worked out
-	// again, on what the earlier one left
+	// Assistants send calls at the same time: those wait for each other. What
+	// the user or an undo changes meanwhile has the edit worked out again.
+	lock, _ := e.editing.LoadOrStore(userID, &sync.Mutex{})
+	mutex := lock.(*sync.Mutex)
+	mutex.Lock()
+	defer mutex.Unlock()
 	var result *EditResult
 	for range editAttempts {
 		var given DashboardEdit // working it out changes it
