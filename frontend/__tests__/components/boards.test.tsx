@@ -11,6 +11,7 @@ import NewServicePage from '@/app/(dashboard)/services/new/page'
 import { getBoardsSnapshot, refreshBoards, resetBoards } from '@/hooks/useBoards'
 import { setBoardOnScreen, useBoardReadOnly } from '@/lib/dashboard-store'
 import { api } from '@/lib/api'
+import { announceDashboardChange } from '@/lib/user-events'
 import type { Board, CardSize, Group, Service, Tile, Widget } from '@/types'
 
 const replace = vi.fn()
@@ -494,6 +495,35 @@ describe('DashboardView', () => {
     }
   })
 
+  it('drops a first load that an assistant overtook', async () => {
+    let first!: (response: { data: Service[] }) => void
+    vi.mocked(api.getServices)
+      .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+      .mockResolvedValue({ data: [{ ...service, id: 's2' }] })
+    render(<DashboardView />)
+    await act(async () => announceDashboardChange())
+    expect(await screen.findByText('s2')).toBeInTheDocument()
+    await act(async () => first({ data: [service] }))
+    expect(shown()).toEqual(['s2'])
+  })
+
+  it('loads what an assistant changed after a size that is still being saved', async () => {
+    let save!: (response: { data: Service }) => void
+    vi.mocked(api.updateService).mockReturnValueOnce(new Promise((resolve) => (save = resolve)))
+    render(<DashboardView />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Resize s1' }))
+    expect(await screen.findByText('Plex 1x1')).toBeInTheDocument()
+
+    await act(async () => announceDashboardChange())
+    expect(api.getServices).toHaveBeenCalledTimes(1)
+    const resized: Service = { ...service, card_size: '1x1' }
+    vi.mocked(api.getServices).mockResolvedValue({ data: [resized] })
+    await act(async () => save({ data: resized }))
+    await waitFor(() => expect(api.getServices).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('Plex 1x1')).toBeInTheDocument()
+  })
+
   it('takes no move while the order is reloaded after a failed save', async () => {
     const s2 = { ...service, id: 's2', position: 1 }
     let reload!: (response: { data: Service[] }) => void
@@ -518,6 +548,24 @@ describe('DashboardView', () => {
     await drop('service:s1', 'service:s2')
     expect(shown()).toEqual(['s2', 's1'])
     await waitFor(() => expect(api.reorderTiles).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows what an assistant changed, after the moves still being saved', async () => {
+    const s2 = { ...service, id: 's2', position: 1 }
+    vi.mocked(api.getServices)
+      .mockResolvedValueOnce({ data: [service, s2] })
+      .mockResolvedValueOnce({ data: [{ ...service, id: 's3' }] })
+    let saved!: (response: { data: undefined }) => void
+    vi.mocked(api.reorderTiles).mockReturnValueOnce(new Promise((resolve) => (saved = resolve)))
+    render(<DashboardView />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }))
+    await drop('service:s1', 'service:s2')
+    await act(async () => announceDashboardChange())
+    expect(api.getServices).toHaveBeenCalledTimes(1)
+
+    await act(async () => saved({ data: undefined }))
+    await waitFor(() => expect(shown()).toEqual(['s3']))
+    expect(screen.queryByText('Loading dashboard...')).not.toBeInTheDocument()
   })
 
   it('undoes only the size of a resize that failed after an edit was saved', async () => {

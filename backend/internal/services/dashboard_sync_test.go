@@ -60,7 +60,9 @@ func (e *transferEnv) id(t *testing.T, table, column, value string) string {
 
 func (e *transferEnv) credentials(t *testing.T, id string) models.IntegrationCredentials {
 	t.Helper()
-	blob, err := e.svc.Integrations.GetCredentials(context.Background(), id, transferAdmin)
+	integration, err := e.svc.Integrations.GetByID(context.Background(), id, transferAdmin)
+	require.NoError(t, err)
+	blob, err := e.svc.Integrations.GetCredentials(context.Background(), integration)
 	require.NoError(t, err)
 	creds, err := e.integrations.decryptCredentials(blob, id)
 	require.NoError(t, err)
@@ -222,7 +224,9 @@ func TestSyncIntoAnEmptyAccountStoresCredentials(t *testing.T) {
 
 	var id string
 	require.NoError(t, env.db.QueryRow(`SELECT id FROM integrations WHERE name = 'Sonarr'`).Scan(&id))
-	blob, err := env.svc.Integrations.GetCredentials(context.Background(), id, transferFresh)
+	integration, err := env.svc.Integrations.GetByID(context.Background(), id, transferFresh)
+	require.NoError(t, err)
+	blob, err := env.svc.Integrations.GetCredentials(context.Background(), integration)
 	require.NoError(t, err)
 	creds, err := env.integrations.decryptCredentials(blob, id)
 	require.NoError(t, err)

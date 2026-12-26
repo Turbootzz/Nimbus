@@ -81,6 +81,7 @@ postgres://nimbus:password@localhost:5432/nimbus?sslmode=disable
 | `CORS_ORIGINS` | *none* | Comma-separated allowed origins (optional in unified mode) |
 | `COOKIE_SECURE` | `false` | Set to `true` for HTTPS |
 | `COOKIE_DOMAIN` | - | Cookie domain restriction |
+| `FRONTEND_URL` | `http://localhost:3000` | Address of the web UI, for password reset links and for the way back after signing in with a provider |
 
 > **Note:** When using the unified `turboot/nimbus` Docker image, `CORS_ORIGINS` is not needed — the built-in nginx proxy handles same-origin requests.
 
@@ -258,7 +259,10 @@ Each token only gets the scopes you select.
 | `read:metrics` | Read uptime metrics, status history and the Prometheus export |
 | `read:widgets` | Read widgets (secrets masked) and the dashboard data |
 | `write:services` | Create, change, delete, reorder and recheck services and groups. Includes `read:services` |
-| `mcp` | Use the [MCP endpoint](MCP.md) at `/mcp` |
+| `mcp` | Use the [MCP endpoint](MCP.md) at `/mcp`. Only for apps that can't [sign in](MCP.md#connect-with-only-the-url) |
+| `write:dashboard` | Let the MCP tools change the dashboard. Needs `mcp`, and does nothing outside `/mcp` |
+
+In the REST API:
 
 - `GET` requests need the read scope of what they read.
 - A token can only change services and groups, and needs `write:services` for that. Widgets
@@ -272,7 +276,12 @@ Each token only gets the scopes you select.
 - A token never has admin rights, also when its owner is an admin.
 - Lists are about the default board unless they get `?board=<id>`; see
   [BOARDS.md](BOARDS.md#api-export-and-mcp). Managing boards needs a browser session.
-- `mcp` only opens `/mcp`. It gives no access to the REST API.
+
+`mcp` and `write:dashboard` only count on `/mcp` and give no access to the REST API. There, a
+token with both can do more than the list above: change boards, groups, services, widgets,
+integrations and the look, and make Nimbus connect to the address of an integration it adds.
+It still can't read credentials that are stored, or send them to another address. See
+[MCP.md](MCP.md).
 
 ### Expiry and revocation
 
@@ -866,8 +875,8 @@ lock, also when it names another admin.
   setting) skips the owner of the config file in `replace` mode and whenever the dashboard is
   read-only: the file decides which services there are, and what auto-add put there would be
   removed at the next sync. In `merge` mode without read-only, discovery works as usual.
-- **API tokens.** A token of the owner with `write:services` is locked like the owner's
-  browser session; reads and `recheck_service` over MCP keep working.
+- **API tokens and MCP.** A token of the owner with `write:services` or `write:dashboard` is
+  locked like the owner's browser session; reads and `recheck_service` over MCP keep working.
 
 ### When something is wrong
 
@@ -930,13 +939,15 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
+
+`Host` and `X-Forwarded-Proto` tell Nimbus which address you use. AI apps that [sign in to `/mcp`](MCP.md#behind-a-reverse-proxy) need both.
 
 ### Separate Containers (Legacy)
 

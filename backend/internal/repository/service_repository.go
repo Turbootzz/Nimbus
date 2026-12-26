@@ -358,6 +358,9 @@ func (r *ServiceRepository) UpdatePositions(ctx context.Context, userID string, 
 		return err
 	}
 	defer tx.Rollback()
+	if err := lockUser(ctx, tx, userID); err != nil {
+		return err
+	}
 
 	// Single bulk UPDATE using PostgreSQL array operations
 	query := `

@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
+import { onDashboardChange } from '@/lib/user-events'
 import type { Integration, IntegrationKindMeta } from '@/types'
 
 /**
@@ -13,25 +14,31 @@ export function useIntegrations() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  // An answer that a newer load overtook is dropped
+  const loads = useRef(0)
   const reload = useCallback(async () => {
+    const current = ++loads.current
     try {
       const [integrationsResponse, kindsResponse] = await Promise.all([
         api.getIntegrations(),
         api.getIntegrationKinds(),
       ])
+      if (current !== loads.current) return
       const failed = integrationsResponse.error || kindsResponse.error
       setError(failed ? failed.message : null)
       if (integrationsResponse.data) setIntegrations(integrationsResponse.data)
       if (kindsResponse.data) setKinds(kindsResponse.data)
     } catch (err) {
+      if (current !== loads.current) return
       setError(err instanceof Error ? err.message : 'Failed to load integrations')
     } finally {
-      setIsLoading(false)
+      if (current === loads.current) setIsLoading(false)
     }
   }, [])
 
   useEffect(() => {
     reload()
+    return onDashboardChange(reload)
   }, [reload])
 
   return { integrations, setIntegrations, kinds, isLoading, error, reload }

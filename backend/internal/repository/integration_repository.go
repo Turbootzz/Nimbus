@@ -153,13 +153,15 @@ func (r *IntegrationRepository) GetByID(ctx context.Context, id, userID string) 
 	return integration, nil
 }
 
-// GetCredentials returns the encrypted credentials blob (nil when unset).
-// This is the only query that reads credentials_enc.
-func (r *IntegrationRepository) GetCredentials(ctx context.Context, id, userID string) ([]byte, error) {
-	query := `SELECT credentials_enc FROM integrations WHERE id = $1 AND user_id = $2`
+// GetCredentials returns the encrypted credentials blob (nil when unset) of
+// an integration as it was read before. With another address or auth type by
+// now it returns ErrIntegrationNotFound: the caller would send them to an
+// address they were not entered for.
+func (r *IntegrationRepository) GetCredentials(ctx context.Context, integration *models.Integration) ([]byte, error) {
+	query := `SELECT credentials_enc FROM integrations WHERE id = $1 AND user_id = $2 AND base_url = $3 AND auth_type = $4`
 
 	var blob []byte
-	err := r.db.QueryRowContext(ctx, query, id, userID).Scan(&blob)
+	err := r.db.QueryRowContext(ctx, query, integration.ID, integration.UserID, integration.BaseURL, integration.AuthType).Scan(&blob)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrIntegrationNotFound
 	}
@@ -260,14 +262,18 @@ func (r *IntegrationRepository) Update(ctx context.Context, integration *models.
 	return nil
 }
 
-// UpdateTestResult records the outcome of a connection test
-func (r *IntegrationRepository) UpdateTestResult(ctx context.Context, id, userID string, ok bool, lastError *string) error {
+// UpdateTestResult records the outcome of a test of the connection as it was
+// read. With another address or other credentials since it is
+// ErrIntegrationNotFound.
+func (r *IntegrationRepository) UpdateTestResult(ctx context.Context, integration *models.Integration, credentialsEnc []byte, ok bool, lastError *string) error {
 	query := `
 		UPDATE integrations
 		SET last_test_at = CURRENT_TIMESTAMP, last_test_ok = $1, last_error = $2
-		WHERE id = $3 AND user_id = $4
+		WHERE id = $3 AND user_id = $4 AND base_url = $5 AND auth_type = $6
+			AND credentials_enc IS NOT DISTINCT FROM $7
 	`
-	result, err := r.db.ExecContext(ctx, query, ok, lastError, id, userID)
+	result, err := r.db.ExecContext(ctx, query, ok, lastError, integration.ID, integration.UserID,
+		integration.BaseURL, integration.AuthType, nullableBytes(credentialsEnc))
 	if err != nil {
 		return fmt.Errorf("failed to update integration test result: %w", err)
 	}

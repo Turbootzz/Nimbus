@@ -133,11 +133,156 @@
       "mcp": {
         "label": "MCP",
         "description": "Laat een AI-assistent je dashboard lezen via /mcp"
+      },
+      "write:dashboard": {
+        "label": "Dashboard wijzigen",
+        "description": "Laat die AI-assistent boards, groepen, services, widgets, integraties en het uiterlijk wijzigen. Elke wijziging is 7 dagen lang terug te draaien"
       }
     },
     "expiry": {
       "days": "{count, plural, one {# dag} other {# dagen}}",
       "years": "{count, plural, one {# jaar} other {# jaar}}"
+    }
+  },
+  "assistants": {
+    "page": {
+      "title": "AI-assistenten",
+      "description": "Laat een AI-assistent je dashboard aanpassen en draai terug wat die deed"
+    },
+    "changes": {
+      "title": "Recente wijzigingen",
+      "description": "Wat AI-assistenten de afgelopen 7 dagen op je dashboard hebben gewijzigd. Ongedaan maken zet alles terug zoals het was; opnieuw uitvoeren kan ook.",
+      "empty": "Nog niets. Wat een assistent wijzigt, verschijnt hier.",
+      "loadFailed": "Wijzigingen laden mislukt",
+      "failed": "Dat is niet gelukt. Probeer het opnieuw.",
+      "undo": "Ongedaan maken",
+      "redo": "Opnieuw uitvoeren",
+      "undone": "ongedaan gemaakt",
+      "undoDone": "Ongedaan gemaakt: {title}",
+      "redoDone": "Opnieuw uitgevoerd: {title}",
+      "untitled": "{count, plural, one {# wijziging} other {# wijzigingen}}",
+      "details": "{count, plural, one {# onderdeel} other {# onderdelen}}",
+      "more": "En nog {count}.",
+      "notRestored": "Ongedaan maken zet verwijderde services terug, maar niet hun uptimegeschiedenis.",
+      "actions": {
+        "created": "Toegevoegd",
+        "changed": "Gewijzigd",
+        "deleted": "Verwijderd"
+      },
+      "kinds": {
+        "board": "Board",
+        "group": "Groep",
+        "integration": "Integratie",
+        "service": "Service",
+        "widget": "Widget",
+        "preferences": "Je instellingen"
+      },
+      "fields": {
+        "name": "naam",
+        "address": "adres",
+        "icon": "pictogram",
+        "description": "beschrijving",
+        "position": "positie",
+        "size": "formaat",
+        "group": "groep",
+        "board": "board",
+        "integration": "integratie",
+        "credentials": "inloggegevens",
+        "monitoring": "monitoring",
+        "style": "stijl",
+        "theme": "thema",
+        "wallpaper": "achtergrond",
+        "tiles": "tegels",
+        "layout": "indeling",
+        "status_strip": "statusbalk",
+        "custom_css": "eigen CSS",
+        "language": "taal",
+        "settings": "instellingen"
+      },
+      "conflicts": {
+        "changed": "{item} is daarna nog bewerkt.",
+        "in_use": "{item} zou worden verwijderd, maar andere tegels gebruiken die nu.",
+        "board_not_empty": "{item} zou worden verwijderd, maar er zijn daarna dingen aan toegevoegd. Verplaats of verwijder die eerst.",
+        "slug_taken": "{item} kan niet terugkomen: een ander board heeft nu dat adres.",
+        "limit": "Er is geen ruimte om alles terug te zetten. Verwijder eerst wat boards, integraties of widgets."
+      },
+      "confirm": {
+        "undoTitle": "Ongedaan maken en nieuwere bewerkingen overschrijven?",
+        "redoTitle": "Opnieuw uitvoeren en nieuwere bewerkingen overschrijven?",
+        "message": "Als je doorgaat, gaan die nieuwere bewerkingen verloren.",
+        "overwrite": "Overschrijven"
+      }
+    },
+    "connect": {
+      "title": "Een assistent koppelen",
+      "description": "Vul dit adres in bij je AI-app. Die opent Nimbus, waar je inlogt en kiest wat de app mag.",
+      "copy": "Kopiëren",
+      "copied": "Gekopieerd!",
+      "needsHttps": "Dit adres heeft geen HTTPS. Veel apps weigeren dan in te loggen. Open Nimbus via HTTPS of gebruik een API-token.",
+      "app": {
+        "title": "In de instellingen van een app",
+        "add": "Zoek naar MCP-servers, connectors of plugins en voeg er een toe.",
+        "paste": "Plak het adres. Vraagt de app om een type, kies dan HTTP.",
+        "signIn": "Log in bij Nimbus zodra de app het opent.",
+        "reachable": "Een app die op het internet draait, zoals ChatGPT of Claude op het web, kan alleen verbinden als Nimbus daar via HTTPS bereikbaar is."
+      },
+      "file": {
+        "title": "In een configuratiebestand",
+        "description": "Veel code-editors en terminal-apps lezen hun MCP-servers uit een bestand, vaak mcp.json."
+      },
+      "docs": "In de <link>documentatie</link> staan de stappen voor ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant en VS Code (in het Engels).",
+      "token": "Voor een app die niet kan inloggen, werkt een <link>API-token</link> met het recht MCP ook."
+    },
+    "apps": {
+      "title": "Gekoppelde apps",
+      "empty": "Nog geen apps gekoppeld.",
+      "read": "Alleen lezen",
+      "write": "Lezen en wijzigen",
+      "unverified": "{host} · naam niet gecontroleerd",
+      "dates": "Gekoppeld {created} · Laatst gebruikt {lastUsed}",
+      "never": "Nooit",
+      "disconnect": "Ontkoppelen",
+      "disconnectLabel": "{name} ontkoppelen",
+      "confirm": {
+        "title": "{name} ontkoppelen?",
+        "message": "De app werkt dan meteen niet meer met Nimbus. Je kunt hem later opnieuw koppelen."
+      }
+    },
+    "consent": {
+      "loading": "Laden...",
+      "title": "{app} koppelen?",
+      "subtitle": "Deze app wil je Nimbus-dashboard gebruiken",
+      "from": "App van",
+      "returnsTo": "Brengt je terug naar",
+      "account": "Ingelogd als",
+      "unverified": "Deze app heeft zichzelf aangemeld, dus Nimbus kan de naam niet controleren. Ga alleen verder als je net zelf bent begonnen met koppelen.",
+      "local": "Je gaat terug naar een app op je eigen apparaat en Nimbus kan niet zien welke dat is. Ga alleen verder als je net zelf bent begonnen met koppelen.",
+      "access": "Wat mag de app?",
+      "read": {
+        "label": "Alleen lezen",
+        "description": "Je services zien, hun status en uptime, en wat je widgets tonen"
+      },
+      "write": {
+        "label": "Lezen en wijzigen",
+        "description": "Ook boards, groepen, services, widgets, integraties en het uiterlijk wijzigen. Elke wijziging is 7 dagen lang terug te draaien"
+      },
+      "cancel": "Annuleren",
+      "connect": "Koppelen",
+      "manage": "Je kunt de app altijd ontkoppelen onder Instellingen → AI-assistenten.",
+      "done": {
+        "title": "Klaar",
+        "message": "Ga terug naar {app}. Je kunt deze pagina sluiten."
+      },
+      "problem": {
+        "title": "Deze app kan niet worden gekoppeld",
+        "unknown_app": "Nimbus kent deze app niet. Verwijder Nimbus uit de app, voeg het opnieuw toe en probeer het nog eens.",
+        "app_unreadable": "Nimbus kon op de website van de app niet lezen wie het is. Controleer of Nimbus het internet kan bereiken en probeer het opnieuw.",
+        "redirect_mismatch": "De app wil je naar een adres sturen dat niet als zijn eigen adres is aangemeld. Misschien probeert iemand je te misleiden, dus Nimbus stopt hier.",
+        "invalid_request": "Nimbus kan dit verzoek van de app niet beantwoorden.",
+        "other": "Er ging iets mis. Probeer het opnieuw.",
+        "back": "Terug naar de app",
+        "dashboard": "Naar het dashboard"
+      }
     }
   },
   "auth": {
@@ -1003,6 +1148,10 @@
         "apiTokens": {
           "title": "API-tokens",
           "description": "Maak tokens aan voor toegang tot de API vanuit scripts en apps"
+        },
+        "assistants": {
+          "title": "AI-assistenten",
+          "description": "Laat een AI-assistent je dashboard aanpassen en draai terug wat die deed"
         },
         "backup": {
           "title": "Exporteren & importeren",

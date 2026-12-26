@@ -97,6 +97,21 @@ export default function SettingsPage() {
       ),
     },
     {
+      title: t('sections.assistants.title'),
+      description: t('sections.assistants.description'),
+      href: '/settings/assistants',
+      icon: (
+        <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M9.8 15.9L9 18.75l-.8-2.85a4.5 4.5 0 00-3.1-3.1L2.25 12l2.85-.8a4.5 4.5 0 003.1-3.1L9 5.25l.8 2.85a4.5 4.5 0 003.1 3.1l2.85.8-2.85.8a4.5 4.5 0 00-3.1 3.1zM18.25 8.7L18 9.75l-.25-1.05a3.4 3.4 0 00-2.45-2.45L14.25 6l1.05-.25a3.4 3.4 0 002.45-2.45L18 2.25l.25 1.05a3.4 3.4 0 002.45 2.45l1.05.25-1.05.25a3.4 3.4 0 00-2.45 2.45z"
+          />
+        </svg>
+      ),
+    },
+    {
       title: t('sections.backup.title'),
       description: t('sections.backup.description'),
       href: '/settings/backup',

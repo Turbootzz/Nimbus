@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDashboardStream } from '@/hooks/useDashboardStream'
 import { api } from '@/lib/api'
+import { onDashboardChange } from '@/lib/user-events'
 import type { Snapshot } from '@/types'
 
 vi.mock('@/lib/api', () => ({
@@ -122,13 +123,16 @@ describe('useDashboardStream', () => {
     expect(onResync).toHaveBeenCalled()
     const polls = onResync.mock.calls.length
 
-    // Back online: one catch-up resync, then no more polling
+    // Back online: everything catches up once, then no more polling
+    const changed = vi.fn()
+    const stop = onDashboardChange(changed)
     const recovered = FakeEventSource.latest()
     recovered.emit('hello', {})
     expect(result.current.connected).toBe(true)
-    expect(onResync).toHaveBeenCalledTimes(polls + 1)
     act(() => vi.advanceTimersByTime(60000))
-    expect(onResync).toHaveBeenCalledTimes(polls + 1)
+    expect(changed).toHaveBeenCalledOnce()
+    expect(onResync).toHaveBeenCalledTimes(polls)
+    stop()
   })
 
   it('caps the retry delay at 30 seconds', () => {
@@ -219,5 +223,17 @@ describe('useDashboardStream', () => {
     })
     expect(api.getDashboardData).toHaveBeenCalledTimes(2)
     expect(result.current.snapshots['widget:w1'].payload).toEqual({ t: 1 })
+  })
+
+  it('tells the page and loads data when an assistant changed the dashboard', async () => {
+    const changed = vi.fn()
+    const stop = onDashboardChange(changed)
+    setup()
+    await waitFor(() => expect(api.getDashboardData).toHaveBeenCalledOnce())
+
+    FakeEventSource.latest().emit('dashboard_changed', {})
+    expect(changed).toHaveBeenCalledOnce()
+    await waitFor(() => expect(api.getDashboardData).toHaveBeenCalledTimes(2))
+    stop()
   })
 })

@@ -27,11 +27,11 @@ var _ ServiceRepositoryInterface = (*ServiceRepository)(nil)
 type IntegrationRepositoryInterface interface {
 	Create(ctx context.Context, integration *models.Integration, credentialsEnc []byte, maxPerUser int) error
 	GetByID(ctx context.Context, id, userID string) (*models.Integration, error)
-	GetCredentials(ctx context.Context, id, userID string) ([]byte, error)
+	GetCredentials(ctx context.Context, integration *models.Integration) ([]byte, error)
 	ListByUserID(ctx context.Context, userID string) ([]models.Integration, error)
 	ListInUse(ctx context.Context) ([]models.Integration, error)
 	Update(ctx context.Context, integration *models.Integration, credentialsEnc []byte) error
-	UpdateTestResult(ctx context.Context, id, userID string, ok bool, lastError *string) error
+	UpdateTestResult(ctx context.Context, integration *models.Integration, credentialsEnc []byte, ok bool, lastError *string) error
 	Delete(ctx context.Context, id, userID string) error
 }
 

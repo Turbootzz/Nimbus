@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/oauthserver"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
 	"github.com/nimbus/backend/internal/testutil"
@@ -309,6 +310,24 @@ func TestMetricsCleanupWorker_RunCleanup_Integration(t *testing.T) {
 	}
 }
 
+func TestMetricsCleanupWorker_CleansOAuthServer(t *testing.T) {
+	db := setupCleanupTestDB(t)
+	defer db.Close()
+	if _, err := db.Exec(`INSERT INTO oauth_grants (user_id, client_id, client_name, redirect_uri, resource, scopes)
+		SELECT id, 'x', 'Never finished', 'https://app.example/', 'x', 'mcp' FROM users LIMIT 1`); err != nil {
+		t.Fatalf("Failed to insert OAuth grant: %v", err)
+	}
+
+	worker := NewMetricsCleanupWorker(services.NewMetricsService(repository.NewStatusLogRepository(db), repository.NewServiceRepository(db)), nil, nil)
+	worker.SetOAuthServer(oauthserver.New(repository.NewOAuthGrantRepository(db)))
+	worker.runCleanup()
+
+	var left int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM oauth_grants`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("Expected no OAuth grants after cleanup, got %d (%v)", left, err)
+	}
+}
+
 func TestMetricsCleanupWorker_InvalidRetentionDays(t *testing.T) {
 	db := setupCleanupTestDB(t)
 	defer db.Close()
@@ -344,5 +363,20 @@ func TestMetricsCleanupWorker_ZeroRetentionDays(t *testing.T) {
 	// Should fallback to default value (30) when value is 0 or negative
 	if worker.retentionDays != 30 {
 		t.Errorf("Expected default retention days 30 for zero value, got %d", worker.retentionDays)
+	}
+}
+
+type countingPruner struct{ runs int }
+
+func (p *countingPruner) PruneChanges(context.Context) (int, error) { p.runs++; return 1, nil }
+
+func TestCleanupPrunesAssistantChanges(t *testing.T) {
+	db := setupCleanupTestDB(t)
+	worker := NewMetricsCleanupWorker(services.NewMetricsService(repository.NewStatusLogRepository(db), repository.NewServiceRepository(db)), nil, nil)
+	pruner := &countingPruner{}
+	worker.SetChangePruner(pruner)
+	worker.runCleanup()
+	if pruner.runs != 1 {
+		t.Errorf("Expected the changes to be pruned once, got %d", pruner.runs)
 	}
 }

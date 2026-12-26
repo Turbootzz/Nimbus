@@ -157,9 +157,15 @@ func upsertPreferences(ctx context.Context, db execer, userID string, p *models.
 	return err
 }
 
-// WallpapersInUse returns the uploaded wallpapers that preferences point at
+// WallpapersInUse returns the uploaded wallpapers that preferences point at,
+// or point at again when an action is undone
 func (r *PreferencesRepository) WallpapersInUse(ctx context.Context) (map[string]bool, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT theme_background FROM user_preferences WHERE theme_background LIKE '/uploads/wallpapers/%'`)
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT theme_background FROM user_preferences WHERE theme_background LIKE '/uploads/wallpapers/%'
+		UNION
+		SELECT version->>'theme_background' FROM dashboard_actions a, jsonb_array_elements(a.changes) c,
+			LATERAL (VALUES (c->'before'), (c->'after')) AS versions(version)
+		WHERE c->>'table' = 'user_preferences' AND version->>'theme_background' LIKE '/uploads/wallpapers/%'`)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list wallpapers: %w", err)
 	}

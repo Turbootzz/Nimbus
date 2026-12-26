@@ -21,6 +21,7 @@ import (
 	"github.com/nimbus/backend/internal/mcpserver"
 	"github.com/nimbus/backend/internal/middleware"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/oauthserver"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
 	"github.com/nimbus/backend/internal/utils"
@@ -232,17 +233,27 @@ func main() {
 		discoveryService.SetManaged(configWatcher.OwnsServices)
 	}
 	// NIMBUS_CONFIG_READONLY: the owner can't edit what the file manages
-	lockDashboard := middleware.ConfigReadOnly(func(userID string) bool {
+	dashboardLocked := func(userID string) bool {
 		return configWatcher != nil && configWatcher.Locks(userID)
-	})
-	lockPreferences := middleware.ConfigReadOnly(func(userID string) bool {
+	}
+	preferencesLocked := func(userID string) bool {
 		return configWatcher != nil && configWatcher.LocksPreferences(userID)
-	})
+	}
+	lockDashboard := middleware.ConfigReadOnly(dashboardLocked)
+	lockPreferences := middleware.ConfigReadOnly(preferencesLocked)
+
+	// What AI assistants change over MCP, and undoing that
+	dashboardEditor := services.NewDashboardEditor(transferService, sseHub, dashboardLocked, preferencesLocked)
+	changesHandler := handlers.NewDashboardChangesHandler(dashboardEditor)
 
 	// Create fiber app
 	app := fiber.New(fiber.Config{
 		AppName:   "Nimbus API",
 		BodyLimit: handlers.MaxRequestBodySize,
+		// The request line and headers. The default of 4 KB is tight when
+		// signing in to /mcp: an app's request travels through the login page
+		// and the sign-in provider in the URL, next to the cookies.
+		ReadBufferSize: 16 << 10,
 		// In the Docker image nginx sits in front on the same host and sets
 		// X-Real-IP; believe that header from loopback only, so c.IP() is the
 		// client and nobody else can fake it
@@ -426,6 +437,13 @@ func main() {
 	widgetRoutes.Delete("/:id<guid>", widgetHandler.DeleteWidget)
 	widgetRoutes.Post("/:id<guid>/refresh", widgetHandler.RefreshWidget)
 
+	// What AI assistants changed (session only). Registered before the
+	// dashboard group: it checks the config file lock itself.
+	changes := v1.Group("/dashboard/changes", sessionAuth, sessionOnly)
+	changes.Get("/", changesHandler.List)
+	changes.Post("/:id<guid>/undo", changesHandler.Undo)
+	changes.Post("/:id<guid>/redo", changesHandler.Redo)
+
 	// Dashboard routes (all protected); services and widgets share one order
 	dashboard := v1.Group("/dashboard", middleware.AuthMiddleware(authService, userRepo, apiTokenRepo, models.ScopeReadWidgets), lockDashboard)
 	dashboard.Put("/reorder", widgetHandler.ReorderTiles)
@@ -469,8 +487,12 @@ func main() {
 	admin.Get("/settings/:key", settingsHandler.GetSetting)
 	admin.Put("/settings/:key", settingsHandler.UpdateSetting)
 
+	// Signing in to /mcp with OAuth: metadata, tokens, consent, connected apps
+	oauthServer := oauthserver.New(repository.NewOAuthGrantRepository(database))
+	oauthServer.Mount(app, sessionAuth, sessionOnly)
+
 	// MCP endpoint for AI assistants. Not under /api: clients are configured
-	// with this URL. Needs an API token with the mcp scope.
+	// with this URL. Needs an API token with the mcp scope, or an OAuth sign-in.
 	app.All("/mcp", mcpserver.NewHandler(mcpserver.Deps{
 		Services:     serviceRepo,
 		Groups:       groupRepo,
@@ -480,8 +502,11 @@ func main() {
 		Integrations: integrationService,
 		Health:       healthCheckService,
 		Boards:       boardReader,
+		Editor:       dashboardEditor,
+		IconsBase:    handlers.DashboardIconsBase(),
 		Users:        userRepo,
 		Tokens:       apiTokenRepo,
+		OAuth:        oauthServer,
 	}))
 
 	// Start health check monitor
@@ -492,6 +517,8 @@ func main() {
 	// Start metrics cleanup worker (also cleans up webhook logs)
 	metricsCleanup := workers.NewMetricsCleanupWorker(metricsService, webhookRepo, passwordResetRepo)
 	metricsCleanup.SetSnapshotPruner(liveDataService)
+	metricsCleanup.SetChangePruner(dashboardEditor)
+	metricsCleanup.SetOAuthServer(oauthServer)
 	metricsCleanup.Start()
 
 	// Start widget poller

@@ -57,6 +57,13 @@ export const getApiUrl = (): string => {
 }
 
 /**
+ * The address of the MCP endpoint, for the user to enter in an AI app. Only in
+ * the browser: it can be on the address the user has open.
+ */
+export const mcpUrl = (): string =>
+  new URL('/mcp', new URL(getApiUrl(), window.location.origin)).href
+
+/**
  * Turns a stored file reference into a URL: uploads (avatars, wallpapers) are
  * kept as a path on the API server, anything else is already a full URL.
  */

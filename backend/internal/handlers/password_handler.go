@@ -75,7 +75,7 @@ func (h *PasswordHandler) ForgotPassword(c *fiber.Ctx) error {
 
 	// Rate limit by email and IP
 	ip := c.IP()
-	if isRateLimited(req.Email, maxRequestsPerEmail) || isRateLimited("ip:"+ip, maxRequestsPerIP) {
+	if IsRateLimited(req.Email, maxRequestsPerEmail) || IsRateLimited("ip:"+ip, maxRequestsPerIP) {
 		// Return same success message to prevent enumeration
 		return c.JSON(fiber.Map{
 			"message": "If an account with that email exists, a password reset link has been sent.",
@@ -143,7 +143,7 @@ func (h *PasswordHandler) processForgotPassword(email string) {
 	}
 
 	// Send password reset email
-	if err := h.emailService.SendPasswordResetEmail(ctx, user.Email, rawTokenHex, user.Name, frontendURL()); err != nil {
+	if err := h.emailService.SendPasswordResetEmail(ctx, user.Email, rawTokenHex, user.Name, FrontendURL()); err != nil {
 		log.Printf("Failed to send password reset email for user %s: %v", user.ID, err)
 	}
 }
@@ -306,8 +306,8 @@ func (h *PasswordHandler) ChangePassword(c *fiber.Ctx) error {
 	})
 }
 
-// isRateLimited checks if a key has exceeded the rate limit
-func isRateLimited(key string, maxRequests int) bool {
+// IsRateLimited checks if a key has exceeded the rate limit
+func IsRateLimited(key string, maxRequests int) bool {
 	forgotPasswordRateLimitMu.Lock()
 	defer forgotPasswordRateLimitMu.Unlock()
 
