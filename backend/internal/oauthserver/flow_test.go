@@ -124,10 +124,8 @@ func newNimbus(t *testing.T) *nimbus {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	go func() { _ = app.Listener(listener) }()
-	t.Cleanup(func() {
-		http.DefaultClient.CloseIdleConnections() // or Shutdown waits for them
-		_ = app.Shutdown()
-	})
+	// Not app.Shutdown: fasthttp then races with queries that just ended
+	t.Cleanup(func() { _ = listener.Close() })
 	n.origin = "http://" + listener.Addr().String()
 	return n
 }
