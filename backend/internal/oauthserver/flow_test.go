@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -44,7 +45,8 @@ const (
 	appRedirect = "https://claude.example/callback"
 )
 
-var alice, bob = testutil.ID("alice"), testutil.ID("bob")
+// Other IDs in every test: the rate limits count per user in the whole process
+var alice, bob string
 
 // nimbus is the part of main.go an AI client talks to, on a real port
 type nimbus struct {
@@ -70,6 +72,7 @@ func (v fromVisitor) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func newNimbus(t *testing.T) *nimbus {
 	t.Helper()
+	alice, bob = uuid.NewString(), uuid.NewString()
 	t.Setenv("JWT_SECRET", "test-jwt-secret-of-at-least-32-characters")
 	t.Setenv("FRONTEND_URL", frontendURL)
 
@@ -419,6 +422,7 @@ func TestAuthorize_RefusesBadRequests(t *testing.T) {
 		"plain PKCE":                   {url.Values{"code_challenge_method": {"plain"}}, "invalid_request", "invalid_request"},
 		"default PKCE method is plain": {url.Values{"code_challenge_method": {""}}, "invalid_request", "invalid_request"},
 		"short challenge":              {url.Values{"code_challenge": {"abc"}}, "invalid_request", "invalid_request"},
+		"challenge with a line break":  {url.Values{"code_challenge": {strings.Repeat("A", 43) + "\n"}}, "invalid_request", "invalid_request"},
 		"another resource":             {url.Values{"resource": {"https://evil.example/mcp"}}, "invalid_request", "invalid_target"},
 		"the REST API":                 {url.Values{"resource": {n.origin + "/api/v1"}}, "invalid_request", "invalid_target"},
 	} {
@@ -700,9 +704,25 @@ func TestToken_RefreshHasNoSecondLife(t *testing.T) {
 	assert.Empty(t, n.connections(t, alice))
 }
 
+// Once the app went on, the old token is of no use within the grace either:
+// it would start a second line of tokens next to that of the app
+func TestToken_NoGraceOnceTheAppWentOn(t *testing.T) {
+	n := newNimbus(t)
+	first := n.signIn(t, alice, true)
+	_, second := n.token(t, refreshForm(first.Refresh))
+	status, third := n.token(t, refreshForm(second.Refresh))
+	require.Equal(t, http.StatusOK, status)
+
+	_, got := n.token(t, refreshForm(first.Refresh))
+	assert.Equal(t, "invalid_grant", got.Error)
+	assert.False(t, n.works(t, third.Access))
+	assert.Empty(t, n.connections(t, alice))
+}
+
 func TestToken_RefreshIsLimited(t *testing.T) {
 	n := newNimbus(t)
 	current, other := n.signIn(t, alice, true), n.signIn(t, alice, true)
+	first := current
 	status := http.StatusOK
 	for range 30 {
 		status, current = n.token(t, refreshForm(current.Refresh))
@@ -714,6 +734,12 @@ func TestToken_RefreshIsLimited(t *testing.T) {
 	assert.True(t, n.works(t, current.Access), "it ends nothing")
 	status, _ = n.token(t, refreshForm(other.Refresh))
 	assert.Equal(t, http.StatusOK, status, "per connection")
+
+	// A token that was used before ends the connection all the same
+	n.wait(time.Minute)
+	_, got = n.token(t, refreshForm(first.Refresh))
+	assert.Equal(t, "invalid_grant", got.Error)
+	assert.False(t, n.works(t, current.Access))
 }
 
 func TestToken_RefreshIsBoundToTheApp(t *testing.T) {

@@ -89,10 +89,14 @@ type OAuthExchange struct {
 	Now        time.Time
 	// Grace is how long after its first use the token still works, for a
 	// response that got lost or two refreshes at once. Of the refresh tokens
-	// it gives out that way only the first one used lives on.
+	// it gives out that way only the first one used lives on, and from then on
+	// there is no grace.
 	Grace time.Duration
 	// Check refuses a request that does not belong to the grant or the code
 	Check func(*models.OAuthGrant, models.OAuthToken) error
+	// Limit, when set, can refuse new tokens. It comes after the check for a token that
+	// was used before: that one ends the grant whatever the limit.
+	Limit func(*models.OAuthGrant) error
 	// Issue is what the app gets
 	Issue []models.OAuthToken
 }
@@ -100,7 +104,7 @@ type OAuthExchange struct {
 // Exchange uses the token up and stores the new ones. A token that was used
 // before ends the grant: the app and somebody else both have it, and there is
 // no telling who asks. Then, and for an unknown or expired token, it returns
-// ErrOAuthTokenInvalid; an error of Check is passed on.
+// ErrOAuthTokenInvalid; an error of Check or Limit is passed on.
 func (r *OAuthGrantRepository) Exchange(ctx context.Context, ex OAuthExchange) (*models.OAuthGrant, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -134,9 +138,16 @@ func (r *OAuthGrantRepository) Exchange(ctx context.Context, ex OAuthExchange) (
 	if err := ex.Check(grant, token); err != nil {
 		return nil, err
 	}
+	// Whether the app went on with a refresh token it got for this one
+	var wentOn bool
+	if err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM oauth_tokens
+			WHERE grant_id = $1 AND kind = 'refresh' AND parent_hash = $2 AND used_at IS NOT NULL)`, grant.ID, ex.Hash).Scan(&wentOn); err != nil {
+		return nil, fmt.Errorf("failed to check oauth token use: %w", err)
+	}
 	// Without a grace any use counts: the clock was read before the lock, so
 	// the second request can have the earlier time
-	if token.UsedAt != nil && (ex.Grace == 0 || ex.Now.Sub(*token.UsedAt) >= ex.Grace) {
+	if token.UsedAt != nil && (wentOn || ex.Grace == 0 || ex.Now.Sub(*token.UsedAt) >= ex.Grace) {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM oauth_grants WHERE id = $1`, grant.ID); err != nil {
 			return nil, fmt.Errorf("failed to end oauth grant: %w", err)
 		}
@@ -147,6 +158,11 @@ func (r *OAuthGrantRepository) Exchange(ctx context.Context, ex OAuthExchange) (
 	}
 	if !ex.Now.Before(token.ExpiresAt) {
 		return nil, ErrOAuthTokenInvalid
+	}
+	if ex.Limit != nil {
+		if err := ex.Limit(grant); err != nil {
+			return nil, err
+		}
 	}
 
 	if _, err := tx.ExecContext(ctx,

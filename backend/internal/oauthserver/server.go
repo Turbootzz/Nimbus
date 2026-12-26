@@ -234,7 +234,10 @@ func (s *Server) exchange(ctx context.Context, req tokenRequest) (*tokenResponse
 		if token.Kind == models.OAuthCode && (grant.RedirectURI != req.redirectURI || !verifyPKCE(token.CodeChallenge, req.verifier)) {
 			return &tokenError{"invalid_grant", "redirect_uri or code_verifier does not match the authorization request"}
 		}
-		if token.Kind == models.OAuthRefreshToken && handlers.IsRateLimited("oauth-refresh:"+grant.ID, maxRefreshes) {
+		return nil
+	}
+	ex.Limit = func(grant *models.OAuthGrant) error {
+		if ex.Kind == models.OAuthRefreshToken && handlers.IsRateLimited("oauth-refresh:"+grant.ID, maxRefreshes) {
 			return errTooManyRefreshes
 		}
 		return nil
@@ -262,10 +265,11 @@ func (s *Server) exchange(ctx context.Context, req tokenRequest) (*tokenResponse
 	}, nil
 }
 
-// validChallenge: the S256 challenge is the base64url form of 32 bytes
+// validChallenge: the S256 challenge is the base64url form of 32 bytes. The
+// decoder skips line breaks, so the length counts too.
 func validChallenge(challenge string) bool {
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(challenge)
-	return err == nil && len(raw) == sha256.Size
+	return err == nil && len(raw) == sha256.Size && len(challenge) == base64.RawURLEncoding.EncodedLen(sha256.Size)
 }
 
 func verifyPKCE(challenge, verifier string) bool {

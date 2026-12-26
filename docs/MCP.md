@@ -109,7 +109,7 @@ The second command opens Nimbus to sign in. In Claude Code itself, `/mcp` does t
 
 ### Home Assistant
 
-The [Model Context Protocol integration](https://www.home-assistant.io/integrations/mcp/) of Home Assistant can use the Nimbus tools in Assist. It signs in with OAuth, but it can't register itself: it asks for a client ID and a client secret. This setup is **untested**. It follows the Home Assistant documentation and source code as of December 2026.
+The [Model Context Protocol integration](https://www.home-assistant.io/integrations/mcp/) of Home Assistant can use the Nimbus tools in Assist. It signs in with OAuth, but it can't register itself: it asks for a client ID and a client secret. This needs Home Assistant 2026.12 or newer: older versions sign in without PKCE, which Nimbus requires. The setup is **untested** and follows the Home Assistant documentation and source code as of December 2026.
 
 1. Register Home Assistant with Nimbus once:
 
@@ -301,7 +301,7 @@ With `write:dashboard`:
 | Answer | Cause |
 |---|---|
 | `401` | Not signed in, a wrong, revoked or expired token, or the header did not arrive (check your reverse proxy) |
-| The app can't find the sign-in, or says that the resource or issuer does not match | Open `<your URL>/.well-known/oauth-protected-resource`. `resource` must be exactly the URL you entered in the app. If the host, port or `https` is off, see [Behind a reverse proxy](#behind-a-reverse-proxy) |
+| The app can't find the sign-in, or says that the resource or issuer does not match | Open `https://nimbus.example.com/.well-known/oauth-protected-resource` with your own host, without `/mcp`. `resource` must be exactly the URL you entered in the app, with `/mcp`. If the host, port or `https` is off, see [Behind a reverse proxy](#behind-a-reverse-proxy) |
 | The app refuses a token endpoint without HTTPS | See [Connect with only the URL](#connect-with-only-the-url) |
 | "This app can't be connected" | Nimbus does not know the app or its address, or can't read the app's description on its website: that needs a connection from Nimbus to the internet. The page says which |
 | `403` | The token has no `mcp` scope. Create a new token with it; scopes of an existing token cannot be changed |
