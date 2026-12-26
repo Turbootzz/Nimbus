@@ -71,7 +71,7 @@ Multi-user support, real-time health checks, beautiful themes, and Prometheus me
 - Configurable check intervals
 - Prometheus metrics export
 - Dashboard export and import (JSON), for backups and moving between instances
-- Scoped API tokens and an MCP endpoint for AI assistants
+- Scoped API tokens, and an MCP endpoint that lets AI assistants read or change your dashboard, with undo
 - Mobile responsive design
 
 </td>
@@ -212,9 +212,9 @@ Nimbus uses **convention over configuration** — sensible defaults are applied 
 
 ### 🤖 AI assistants (MCP)
 
-Nimbus has a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`, so Claude, Open WebUI or another MCP client can answer "what is down?" or "how was Jellyfin's uptime this week?" from your dashboard. It is read-only unless you allow more, and Nimbus itself holds no AI keys.
+Nimbus has a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`, so Claude, Open WebUI or another MCP client can answer "what is down?" or "how was Jellyfin's uptime this week?" from your dashboard. If you allow it, it can also build and change the dashboard for you: boards, groups, services, widgets, integrations and the look. **Settings → AI assistants** lists what it did, and you can undo it for 7 days. Nimbus itself holds no AI keys.
 
-1. Create a token with the **MCP** scope under **Settings → API Tokens**.
+1. Create a token with the **MCP** scope under **Settings → API Tokens**. Add **Change the dashboard** if the assistant may change it.
 2. Point your client at it, for example Claude Code:
 
 ```bash

@@ -867,8 +867,8 @@ lock, also when it names another admin.
   setting) skips the owner of the config file in `replace` mode and whenever the dashboard is
   read-only: the file decides which services there are, and what auto-add put there would be
   removed at the next sync. In `merge` mode without read-only, discovery works as usual.
-- **API tokens.** A token of the owner with `write:services` is locked like the owner's
-  browser session; reads and `recheck_service` over MCP keep working.
+- **API tokens and MCP.** A token of the owner with `write:services` or `write:dashboard` is
+  locked like the owner's browser session; reads and `recheck_service` over MCP keep working.
 
 ### When something is wrong
 

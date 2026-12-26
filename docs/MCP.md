@@ -1,10 +1,12 @@
 # Connect AI assistants (MCP)
 
-Nimbus has a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`. Connect Claude, Open WebUI or another MCP client to it and ask things like "what is down?" or "how was Jellyfin's uptime this week?". The assistant reads the answer from your dashboard.
+Nimbus has a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`. Connect Claude, Open WebUI or another MCP client to it and ask things like "what is down?" or "how was Jellyfin's uptime this week?". The assistant reads the answer from your dashboard. If you allow it, it can also build and change the dashboard for you, and you can undo everything it does for 7 days.
 
 Nimbus holds no LLM keys and calls no AI service. It only answers the requests your assistant sends, and only with a token you created.
 
 ## What an assistant can do
+
+### Read
 
 | Tool | What it returns |
 |---|---|
@@ -14,7 +16,9 @@ Nimbus holds no LLM keys and calls no AI service. It only answers the requests y
 | `search_services` | Services whose name, description, URL or group contains a text |
 | `get_widget_data` | Settings and latest data of one widget |
 | `list_integrations` | Connected apps and whether their connection works. No URLs, no credentials |
-| `recheck_service` | Runs a health check now, for a service that is monitored. The only tool that changes anything, see below |
+| `list_widget_types` | The types of widgets, their sizes and their settings |
+| `list_integration_kinds` | The apps Nimbus can connect to, how to set them up and the numbers they have |
+| `recheck_service` | Runs a health check now, for a service that is monitored. Needs `write:services` or `write:dashboard` |
 
 There is also one resource, `nimbus://dashboard`: a short text summary with the status counts, the offline services, the groups, the widgets and the integrations.
 
@@ -23,6 +27,38 @@ Services are reported as the dashboard shows them. A service is `not_monitored` 
 The tools and the resource read your default [board](BOARDS.md) unless a tool gets `board`, see [Boards](#boards).
 
 Everything is limited to the user who owns the token. An assistant sees no more than that user sees in Nimbus, with the same masking of secrets, and nothing of other users.
+
+### Change the dashboard
+
+These tools need the `write:dashboard` scope:
+
+| Tool | What it does |
+|---|---|
+| `get_dashboard` | Returns everything on your own boards, with IDs and settings |
+| `update_dashboard` | Creates, changes and deletes boards, groups, services, widgets and integrations, and changes the look: theme, wallpaper, layout, status strip, custom CSS, language |
+| `test_integration` | Tests whether Nimbus can connect to an app |
+| `list_changes` | Lists what assistants changed in the last 7 days |
+| `undo_change` | Undoes one of those changes, unless that would overwrite newer edits |
+
+- **All or nothing.** One `update_dashboard` call is saved completely or not at all. With `dry_run` it only tells what would change.
+- **Same rules as the web UI.** Names, URLs, sizes, limits and custom CSS go through the same checks.
+- **Live.** A dashboard that is open in your browser shows the change right away.
+- **Your own boards only.** That includes a board you share with everyone. A board of someone else can't be changed.
+
+What stays in the web UI: sharing a board, uploading images (an assistant can use the address of an image), notifications, the public status page, API tokens, users and other admin settings.
+
+If a [config file](CONFIGURATION.md) manages your dashboard and `NIMBUS_CONFIG_READONLY` is on, assistants can't change it either. Without that setting they can, and the next sync puts back what the file manages.
+
+## Undo what an assistant did
+
+**Settings → AI assistants** lists every change of the last 7 days: which app made it, what it said about it, and what it added, changed or deleted.
+
+- **Undo** puts everything of that change back the way it was, also things that were deleted along with something else. Passwords and keys of a deleted integration come back too.
+- **Redo** does an undone change again.
+- When you or an assistant edited the same thing later, Nimbus asks before it overwrites that. Edits to other things are never touched, so you can undo an old change and keep newer ones.
+- A few things can't be undone while something is in the way, for example a new board you have added tiles to since. Nimbus says what it is.
+
+The uptime history of a deleted service does not come back. Changes you make in the web UI are not in this list.
 
 ## Boards
 
@@ -35,7 +71,7 @@ A board an admin shares with everyone can be read by every user's assistant, rea
 1. Open **Settings → API Tokens**.
 2. Give the token a name, for example `Claude`.
 3. Select the **MCP** scope. You can clear the other scopes: `mcp` is enough for every read tool.
-4. Optional: select **Write services** (`write:services`) too if the assistant may run `recheck_service`.
+4. Optional: select **Change the dashboard** (`write:dashboard`) too if the assistant may change your dashboard. For just `recheck_service`, **Write services** (`write:services`) is enough.
 5. Optional: choose when the token expires.
 6. Select **Create Token** and copy the token. It starts with `nimbus_` and is shown once.
 
@@ -180,15 +216,26 @@ Clients that only start local programs (stdio) can use `mcp-remote` as in the Cl
 - "Why is Sonarr failing its health check?"
 - "Are all my integrations still connected?"
 - "What does my weather widget show?"
-- "Check Pi-hole again." (needs `write:services`)
+- "Check Pi-hole again." (needs `write:services` or `write:dashboard`)
+
+With `write:dashboard`:
+
+- "Here is my docker-compose.yml. Make a dashboard for it: sort the apps into groups and give them icons."
+- "Make a board called Media with Plex, Sonarr and Radarr, and show how many items are missing on the tiles."
+- "Put the weather for Utrecht and my calendar at the top."
+- "Give my dashboard a calm dark look with a mountain wallpaper."
+- "Which services have been offline all week? Remove them after I say yes."
+- "Undo what you just did."
 
 ## Security notes
 
-- **Read-only by default.** A token with only the `mcp` scope can read and nothing else. `recheck_service` needs `write:services` on the same token, and all it does is run a health check.
+- **Read-only by default.** A token with only the `mcp` scope can read and nothing else. Changing the dashboard needs `write:dashboard` on the same token.
 - **`mcp` is not API access.** The scope opens `/mcp` only. To use the REST API the token needs the other scopes.
-- **No secrets.** Credentials of integrations are never returned, and neither are the URLs or options of integrations. Secrets in widget settings are masked like they are in the web UI, and URLs in widget settings lose their query string and user info, where keys often live.
+- **No secrets.** Credentials of integrations are never returned. Secrets in widget settings are masked like they are in the web UI, and URLs lose their query string and user info, where keys often live. The URLs and options of integrations are only shown to an assistant that may change the dashboard.
+- **Saved keys stay with their app.** An assistant can write a password or key but never read one. When it points an integration or a Custom API widget at another host, the saved key is not sent there; it has to be entered again.
+- **Rather not give an assistant your keys?** Then it creates the integration without them, and you enter them under **Settings → Integrations**. What you type in a chat goes to the AI provider.
 - **The assistant sees your dashboard.** Service names, URLs, descriptions and widget content go to the AI provider of the client you connect. Use a local model if that matters to you.
-- **Text from your apps is data.** Widget content such as RSS items or calendar entries comes from outside. Nimbus tells clients to treat it as data, but be careful with assistants that can also act on other tools.
+- **Text from your apps is data.** Widget content such as RSS items or calendar entries comes from outside. Nimbus tells clients to treat it as data, but an assistant can still be tricked by it. Let your client ask before it runs `update_dashboard`, look at what changed under **Settings → AI assistants**, and be careful with assistants that can also act on other tools.
 - **Keep it on your network.** `/mcp` is as reachable as Nimbus itself. On a LAN that is fine. If Nimbus is reachable from the internet, use HTTPS: a token sent over plain HTTP can be read on the way.
 - **Reverse proxy.** `/mcp` needs the `Authorization` header to arrive unchanged. A proxy that does its own sign-in (Authelia, Authentik, basic auth) in front of `/mcp` blocks MCP clients; exclude that path there. The token still protects it.
 - **One token per client.** Then you can revoke a single client under **Settings → API Tokens**, and "last used" shows which ones are in use. Set an expiry for tokens you hand out for a short time.
@@ -204,5 +251,7 @@ Clients that only start local programs (stdio) can use `mcp-remote` as in the Cl
 | `413` | The request is larger than 1 MB |
 | `405` | The client sent `GET`. That is normal for clients probing for a stream; they continue with `POST` |
 | `429` | Rate limit. Wait a minute or raise `API_TOKEN_RATE_LIMIT` |
-| "this API token is read-only" | `recheck_service` needs a token that also has `write:services` |
+| "this connection can only read" | The tool needs a token that also has `write:dashboard` |
+| "this connection is read-only" | `recheck_service` needs a token that also has `write:services` or `write:dashboard` |
+| "nothing was undone, because ..." | Newer edits are in the way. Look at it under **Settings → AI assistants**, where you can overwrite them |
 | "monitoring is disabled for ..." | `recheck_service` only checks a monitored service. Turn monitoring on for the service and its group |
