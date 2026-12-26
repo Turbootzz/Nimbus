@@ -8,7 +8,7 @@ Want something that is not here? Open an idea in [Discussions](https://github.co
 |---|---|---|
 | [v1.3 Quick wins](https://github.com/Turbootzz/Nimbus/milestone/1) | Small features with a visible effect | Shipped in 2.0.0 and 2.1.0 |
 | [v2.0 Widgets & integrations](https://github.com/Turbootzz/Nimbus/milestone/2) | Widgets, live numbers from your apps, canvas layout | Released as [2.0.0](https://github.com/Turbootzz/Nimbus/releases/tag/v2.0.0) on 2026-10-06, follow-ups in 2.1.0 |
-| [v2.1 Discovery & MCP](https://github.com/Turbootzz/Nimbus/milestone/3) | Less typing to set up, access for AI assistants | Shipped in 2.1.0, community integrations planned |
+| [v2.1 Discovery & MCP](https://github.com/Turbootzz/Nimbus/milestone/3) | Less typing to set up, access for AI assistants | Shipped in 2.1.0 and 2.2.0, more community integrations planned |
 | [v2.2 Polish & reach](https://github.com/Turbootzz/Nimbus/milestone/4) | Boards, theming, languages, app stores | Shipped in 2.1.0, store submissions planned |
 
 ## v1.3 Quick wins
@@ -63,6 +63,10 @@ Shipped in 2.1.0:
 - Config-file mode with `NIMBUS_CONFIG_FILE` ([#226](https://github.com/Turbootzz/Nimbus/issues/226), [PR #292](https://github.com/Turbootzz/Nimbus/pull/292))
 - Scoped API tokens ([#227](https://github.com/Turbootzz/Nimbus/issues/227), [PR #286](https://github.com/Turbootzz/Nimbus/pull/286))
 - MCP server at `/mcp` ([#228](https://github.com/Turbootzz/Nimbus/issues/228)), with a guide for Claude, Open WebUI and Home Assistant ([#229](https://github.com/Turbootzz/Nimbus/issues/229)) ([PR #286](https://github.com/Turbootzz/Nimbus/pull/286))
+
+Shipped in 2.2.0:
+
+- Integrations: Prowlarr, SABnzbd, Tautulli and Seerr ([PR #332](https://github.com/Turbootzz/Nimbus/pull/332)), Immich, Paperless-ngx, Speedtest Tracker and Traefik ([PR #333](https://github.com/Turbootzz/Nimbus/pull/333))
 
 Planned:
 
