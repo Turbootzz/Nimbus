@@ -77,69 +77,72 @@ export default function RecentChanges() {
   }
 
   return (
-    <section className="glass-card border-card-border mb-8 rounded-lg border p-6">
-      <h2 className="text-text-primary mb-1 text-lg font-semibold">{t('title')}</h2>
-      <p className="text-text-secondary mb-4 text-sm">{t('description')}</p>
+    <>
+      <section className="glass-card border-card-border mb-8 rounded-lg border p-6">
+        <h2 className="text-text-primary mb-1 text-lg font-semibold">{t('title')}</h2>
+        <p className="text-text-secondary mb-4 text-sm">{t('description')}</p>
 
-      <div aria-live="polite">{error && <p className="text-error mb-4 text-sm">{error}</p>}</div>
+        <div aria-live="polite">{error && <p className="text-error mb-4 text-sm">{error}</p>}</div>
 
-      {changes?.length === 0 && <p className="text-text-muted text-sm">{t('empty')}</p>}
-      <ul className="divide-card-border divide-y">
-        {changes?.map((change) => {
-          const action = revertAction(change)
-          const Icon = action === 'undo' ? ArrowUturnLeftIcon : ArrowUturnRightIcon
-          const title = change.note || t('untitled', { count: change.items.length })
-          return (
-            <li key={change.id} className="py-4 first:pt-0 last:pb-0">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p
-                    className={`font-medium break-words ${change.undone_at ? 'text-text-muted line-through' : 'text-text-primary'}`}
+        {changes?.length === 0 && <p className="text-text-muted text-sm">{t('empty')}</p>}
+        <ul className="divide-card-border divide-y">
+          {changes?.map((change) => {
+            const action = revertAction(change)
+            const Icon = action === 'undo' ? ArrowUturnLeftIcon : ArrowUturnRightIcon
+            const title = change.note || t('untitled', { count: change.items.length })
+            return (
+              <li key={change.id} className="py-4 first:pt-0 last:pb-0">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <p
+                      className={`font-medium break-words ${change.undone_at ? 'text-text-muted line-through' : 'text-text-primary'}`}
+                    >
+                      {title}
+                    </p>
+                    <p className="text-text-secondary text-sm">
+                      {change.client} · {relativeTime(change.created_at)}
+                      {change.undone_at && ` · ${t('undone')}`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => revert(change)}
+                    disabled={busy}
+                    aria-label={`${t(action)}: ${title}`}
+                    className="border-card-border text-text-primary hover:bg-card-hover focus-visible:ring-primary inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {title}
-                  </p>
-                  <p className="text-text-secondary text-sm">
-                    {change.client} · {relativeTime(change.created_at)}
-                    {change.undone_at && ` · ${t('undone')}`}
-                  </p>
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    {t(action)}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => revert(change)}
-                  disabled={busy}
-                  aria-label={`${t(action)}: ${title}`}
-                  className="border-card-border text-text-primary hover:bg-card-hover focus-visible:ring-primary inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  {t(action)}
-                </button>
-              </div>
-              <details className="mt-1 text-sm">
-                <summary className="text-text-secondary hover:text-text-primary cursor-pointer">
-                  {t('details', { count: change.items.length })}
-                </summary>
-                <ul className="text-text-secondary mt-2 space-y-1">
-                  {change.items.map((item) => (
-                    <li key={`${item.kind}:${item.id}`} className="break-words">
-                      <span className="text-text-primary font-medium">
-                        {t(`actions.${item.action}`)}
-                      </span>{' '}
-                      {itemName(item.kind, item.name)}
-                      {item.fields &&
-                        `: ${item.fields.map((field) => t(`fields.${field}`)).join(', ')}`}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-              {!change.undone_at &&
-                change.items.some((i) => i.action === 'deleted' && i.kind === 'service') && (
-                  <p className="text-text-muted mt-1 text-sm">{t('notRestored')}</p>
-                )}
-            </li>
-          )
-        })}
-      </ul>
+                <details className="mt-1 text-sm">
+                  <summary className="text-text-secondary hover:text-text-primary cursor-pointer">
+                    {t('details', { count: change.items.length })}
+                  </summary>
+                  <ul className="text-text-secondary mt-2 space-y-1">
+                    {change.items.map((item) => (
+                      <li key={`${item.kind}:${item.id}`} className="break-words">
+                        <span className="text-text-primary font-medium">
+                          {t(`actions.${item.action}`)}
+                        </span>{' '}
+                        {itemName(item.kind, item.name)}
+                        {item.fields &&
+                          `: ${item.fields.map((field) => t(`fields.${field}`)).join(', ')}`}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+                {!change.undone_at &&
+                  change.items.some((i) => i.action === 'deleted' && i.kind === 'service') && (
+                    <p className="text-text-muted mt-1 text-sm">{t('notRestored')}</p>
+                  )}
+              </li>
+            )
+          })}
+        </ul>
+      </section>
 
+      {/* Outside the glass card, which would keep the backdrop to itself */}
       {asking && (
         <ConfirmDialog
           title={t(`confirm.${revertAction(asking.change)}Title`)}
@@ -149,6 +152,6 @@ export default function RecentChanges() {
           onCancel={() => setAsking(null)}
         />
       )}
-    </section>
+    </>
   )
 }
