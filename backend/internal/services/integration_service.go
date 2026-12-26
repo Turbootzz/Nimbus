@@ -116,6 +116,12 @@ func (s *IntegrationService) forgetUser(ctx context.Context, userID string) (fun
 	if err != nil {
 		return nil, err
 	}
+	return s.forget(ctx, list), nil
+}
+
+// forget prepares ending what is open on integrations that are deleted or
+// get another connection. Call the returned func once that is stored.
+func (s *IntegrationService) forget(ctx context.Context, list []models.Integration) func() {
 	closers := make([]func(), 0, len(list))
 	for i := range list {
 		if closeSession := s.sessionCloser(ctx, &list[i]); closeSession != nil {
@@ -129,7 +135,7 @@ func (s *IntegrationService) forgetUser(ctx context.Context, userID string) (fun
 		for _, closeSession := range closers {
 			closeSession()
 		}
-	}, nil
+	}
 }
 
 // sessionCloser prepares ending the session the integration's kind keeps on

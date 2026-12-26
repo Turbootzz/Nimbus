@@ -17,6 +17,8 @@ const (
 	EventHello         = "hello"
 	EventSnapshot      = "snapshot"
 	EventServiceStatus = "service_status"
+	// EventDashboardChanged: tiles or settings changed outside the browser
+	EventDashboardChanged = "dashboard_changed"
 )
 
 var (
