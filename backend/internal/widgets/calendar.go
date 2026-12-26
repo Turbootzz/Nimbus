@@ -69,7 +69,7 @@ func (calendar) Meta() Meta {
 		Name:                   "Calendar",
 		Category:               CategoryInfo,
 		DefaultSize:            "2x2",
-		ConfigHelp:             `{"integrations":["<ID or ref>"],"ical_urls":["https://example.com/cal.ics"],"days":14,"verify_tls":true} Give integrations, ical_urls or both. A feed that ends in ******** keeps its address when sent back like that.`,
+		ConfigHelp:             `{"integrations":["<ID or ref>"],"ical_urls":["https://example.com/cal.ics"],"days":14,"verify_tls":true} Give integrations, ical_urls or both. A feed that ends in ******** keeps its address when sent back exactly like that.`,
 		AllowedSizes:           []string{"2x1", "1x2", "2x2"},
 		ConfigIntegrationKinds: []string{"sonarr", "radarr"},
 		MinRefreshSeconds:      calendarMinRefreshSeconds,
@@ -116,12 +116,7 @@ func (calendar) validate(config json.RawMessage, allowMasked bool) (json.RawMess
 	}
 
 	// Count first: checking a URL looks up its host
-	urls := []string{}
-	for _, u := range cfg.ICalURLs {
-		if u = strings.TrimSpace(u); u != "" {
-			urls = append(urls, u)
-		}
-	}
+	urls, places := filledIn(cfg.ICalURLs)
 	if len(urls) > maxCalendarFeeds {
 		return nil, fmt.Errorf("at most %d calendar feeds are allowed", maxCalendarFeeds)
 	}
@@ -130,11 +125,11 @@ func (calendar) validate(config json.RawMessage, allowMasked bool) (json.RawMess
 			if allowMasked {
 				continue
 			}
-			return nil, fmt.Errorf("enter calendar URL %d again", i+1)
+			return nil, fmt.Errorf("enter calendar URL %d again", places[i])
 		}
 		if err := utils.ValidateWebhookURL(u); err != nil {
 			// Without the URL: it often holds a key
-			return nil, fmt.Errorf("invalid calendar URL %d: %s", i+1, err.Error())
+			return nil, fmt.Errorf("invalid calendar URL %d: %s", places[i], err.Error())
 		}
 	}
 	if len(ids) == 0 && len(urls) == 0 {
@@ -169,14 +164,22 @@ func (calendar) SetIntegrationIDs(config json.RawMessage, ids []string) (json.Ra
 	return encodeConfig(cfg)
 }
 
-// maskFeedURL keeps the host of a feed URL and hides the rest: secret
-// calendar addresses carry their key in the path or query
-func maskFeedURL(feedURL string) string {
-	u, err := url.Parse(feedURL)
-	if err != nil || u.Host == "" {
-		return redactedHeaderValue
+// maskFeedURLs keeps the host of each feed URL and hides the rest: secret
+// calendar addresses carry their key in the path or query. More feeds of one
+// host get a number, so Unredact can tell them apart.
+func maskFeedURLs(feedURLs []string) []string {
+	masks := make([]string, len(feedURLs))
+	for i, feedURL := range feedURLs {
+		host := ""
+		if u, err := url.Parse(feedURL); err == nil && u.Host != "" {
+			host = u.Scheme + "://" + u.Host + "/"
+		}
+		masks[i] = host + redactedHeaderValue
+		for n := 2; slices.Contains(masks[:i], masks[i]); n++ {
+			masks[i] = fmt.Sprintf("%s%d/%s", host, n, redactedHeaderValue)
+		}
 	}
-	return u.Scheme + "://" + u.Host + "/" + redactedHeaderValue
+	return masks
 }
 
 // Redact masks the feed URLs, which are often secret addresses
@@ -185,9 +188,7 @@ func (calendar) Redact(config json.RawMessage) json.RawMessage {
 	if err != nil {
 		return json.RawMessage(`{}`)
 	}
-	for i, feedURL := range cfg.ICalURLs {
-		cfg.ICalURLs[i] = maskFeedURL(feedURL)
-	}
+	cfg.ICalURLs = maskFeedURLs(cfg.ICalURLs)
 	out, err := encodeConfig(cfg)
 	if err != nil {
 		return json.RawMessage(`{}`)
@@ -195,8 +196,7 @@ func (calendar) Redact(config json.RawMessage) json.RawMessage {
 	return out
 }
 
-// Unredact puts back each masked URL that was sent unchanged: the first
-// stored URL with the same mask that isn't taken yet
+// Unredact puts back each masked URL that was sent unchanged, once
 func (calendar) Unredact(config, stored json.RawMessage) json.RawMessage {
 	cfg, err := decodeConfig[calendarConfig](config)
 	if err != nil {
@@ -206,16 +206,10 @@ func (calendar) Unredact(config, stored json.RawMessage) json.RawMessage {
 	if err != nil {
 		return config
 	}
-	taken := make([]bool, len(old.ICalURLs))
+	masks := maskFeedURLs(old.ICalURLs)
 	for i, feedURL := range cfg.ICalURLs {
-		if !strings.HasSuffix(feedURL, redactedHeaderValue) {
-			continue
-		}
-		for j, oldURL := range old.ICalURLs {
-			if !taken[j] && maskFeedURL(oldURL) == strings.TrimSpace(feedURL) {
-				cfg.ICalURLs[i], taken[j] = oldURL, true
-				break
-			}
+		if j := slices.Index(masks, strings.TrimSpace(feedURL)); j >= 0 {
+			cfg.ICalURLs[i], masks[j] = old.ICalURLs[j], ""
 		}
 	}
 	out, err := encodeConfig(cfg)

@@ -61,8 +61,13 @@ func TestRestoreURLSecrets(t *testing.T) {
 		return value
 	}
 	stored := `{"items":[{"url":"https://a.lan/x"},{"url":"https://a.lan/x?key=1"},{"url":"https://a.lan/x?key=2"}],"note":"see http://me:pw@b.lan now"}`
-	shown := StripURLSecrets(decode(stored))
+	shown := ShowURLs(decode(stored))
+	assert.Equal(t, decode(`{"items":[{"url":"https://a.lan/x"},{"url":"https://a.lan/x#2"},{"url":"https://a.lan/x#3"}],"note":"see http://b.lan now"}`), shown)
 	assert.Equal(t, decode(stored), RestoreURLSecrets(shown, decode(stored)), "sent back as it was shown")
+
+	// Moved, and one is gone
+	assert.Equal(t, decode(`{"items":[{"url":"https://a.lan/x?key=2"},{"url":"https://a.lan/x"}]}`),
+		RestoreURLSecrets(decode(`{"items":[{"url":"https://a.lan/x#3"},{"url":"https://a.lan/x"}]}`), decode(stored)))
 
 	edited := RestoreURLSecrets(decode(`{"items":[{"url":"https://b.lan/x"},{"url":""}],"note":"see http://b.lan later"}`), decode(stored))
 	assert.Equal(t, decode(`{"items":[{"url":"https://b.lan/x"},{"url":""}],"note":"see http://b.lan later"}`), edited)

@@ -71,7 +71,7 @@ func TestDashboardChanges(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(body), &list))
 	require.Len(t, list, 1)
 	assert.Equal(t, "Adds Plex", list[0].Note)
-	assert.Equal(t, []services.ItemChange{{Kind: "service", ID: result.Created["plex"], Name: "Plex", Action: "created"}}, list[0].Items)
+	assert.Equal(t, []services.ItemChange{{Kind: "service", ID: result.Created["services"]["plex"], Name: "Plex", Action: "created"}}, list[0].Items)
 
 	status, _ = send("POST", base+"/undo", "application/x-www-form-urlencoded", "force=true")
 	assert.Equal(t, 400, status, "a form from another site can't undo")

@@ -63,6 +63,18 @@ func (rss) Meta() Meta {
 	}
 }
 
+// filledIn trims a list of URLs and leaves out the empty ones. places says
+// where each was in the list, from 1: errors name that, not the URL.
+func filledIn(list []string) (urls []string, places []int) {
+	urls = []string{}
+	for i, u := range list {
+		if u = strings.TrimSpace(u); u != "" {
+			urls, places = append(urls, u), append(places, i+1)
+		}
+	}
+	return urls, places
+}
+
 func (rss) Validate(config json.RawMessage) (json.RawMessage, error) {
 	cfg, err := decodeConfig[rssConfig](config)
 	if err != nil {
@@ -70,19 +82,14 @@ func (rss) Validate(config json.RawMessage) (json.RawMessage, error) {
 	}
 
 	// Count first: checking a URL looks up its host
-	feeds := []string{}
-	for _, feed := range cfg.Feeds {
-		if feed = strings.TrimSpace(feed); feed != "" {
-			feeds = append(feeds, feed)
-		}
-	}
+	feeds, places := filledIn(cfg.Feeds)
 	if len(feeds) == 0 || len(feeds) > maxRSSFeeds {
 		return nil, fmt.Errorf("add 1 to %d feeds", maxRSSFeeds)
 	}
 	for i, feed := range feeds {
 		if err := utils.ValidateWebhookURL(feed); err != nil {
 			// Without the URL: it can hold a key
-			return nil, fmt.Errorf("invalid feed URL %d: %s", i+1, err.Error())
+			return nil, fmt.Errorf("invalid feed URL %d: %s", places[i], err.Error())
 		}
 	}
 	cfg.Feeds = feeds

@@ -134,7 +134,7 @@ func TestEditBuildsABoard(t *testing.T) {
 	})
 	require.NotEmpty(t, result.ChangeID)
 	assert.Equal(t, []string{"Radarr 4K"}, result.NeedsCredentials)
-	assert.Len(t, result.Created, 7)
+	assert.Len(t, result.Created, 5)
 	assert.EqualValues(t, 1, e.poller.kicks.Load())
 	assert.Equal(t, EventDashboardChanged, (<-sub.Events()).Name)
 
@@ -149,18 +149,18 @@ func TestEditBuildsABoard(t *testing.T) {
 	radarr := e.service(t, "Radarr")
 	assert.Equal(t, board.ID, radarr.BoardID, "a group brings its board")
 	assert.Equal(t, models.IconTypeImageURL, radarr.IconType)
-	assert.Equal(t, result.Created["radarr"], *radarr.IntegrationID)
+	assert.Equal(t, result.Created["integrations"]["radarr"], *radarr.IntegrationID)
 	integration := e.integration(t, "Radarr")
 	conn, err := e.integrations.Conn(context.Background(), &integration)
 	require.NoError(t, err)
 	assert.Equal(t, "radarr-secret", conn.Creds.APIKey)
 	for _, widget := range d.Widgets {
-		if widget.ID == result.Created["soon"] {
-			assert.Contains(t, string(widget.Config), result.Created["radarr"])
+		if widget.ID == result.Created["widgets"]["soon"] {
+			assert.Contains(t, string(widget.Config), result.Created["integrations"]["radarr"])
 			assert.Equal(t, 0, widget.Position)
 		}
 	}
-	assert.Equal(t, result.Created["radarr"], d.Preferences.StatusStrip.Chips[0].ID)
+	assert.Equal(t, result.Created["integrations"]["radarr"], d.Preferences.StatusStrip.Chips[0].ID)
 
 	changes, err := e.editor.Changes(context.Background(), transferAdmin)
 	require.NoError(t, err)
@@ -366,7 +366,7 @@ func TestEditRefusesMistakesTogether(t *testing.T) {
 		"widgets[0]", "widgets[1].config.integrations", "widgets[2].config.text",
 		"preferences", "preferences.theme_mode", "preferences.status_strip.chips[0].kpi", "preferences.status_strip.chips[1].source")
 
-	board := e.edit(t, DashboardEdit{Boards: []BoardEdit{{ItemEdit: ItemEdit{Ref: "b"}, Name: new("Home")}}}).Created["b"]
+	board := e.edit(t, DashboardEdit{Boards: []BoardEdit{{ItemEdit: ItemEdit{Ref: "b"}, Name: new("Home")}}}).Created["boards"]["b"]
 	assert.Equal(t, "home-2", byName(t, e.read(t).Boards, func(b *models.Board) string { return b.ID }, board).Slug)
 	e.refuse(t, DashboardEdit{
 		Groups:   []GroupEdit{{ItemEdit: ItemEdit{ID: media.ID}, Board: &board}},
@@ -495,8 +495,8 @@ func TestEditMovesATileOffADeletedBoard(t *testing.T) {
 	before := toJSON(t, e.export(t, transferAdmin))
 	media := e.group(t, "Media")
 	moved := e.edit(t, DashboardEdit{
-		Boards:   []BoardEdit{{ItemEdit: ItemEdit{ID: built.Created["old"], Delete: true}}},
-		Services: []ServiceEdit{{ItemEdit: ItemEdit{ID: built.Created["kept"]}, TileEdit: TileEdit{Board: &media.BoardID}}},
+		Boards:   []BoardEdit{{ItemEdit: ItemEdit{ID: built.Created["boards"]["old"], Delete: true}}},
+		Services: []ServiceEdit{{ItemEdit: ItemEdit{ID: built.Created["services"]["kept"]}, TileEdit: TileEdit{Board: &media.BoardID}}},
 	})
 	assert.Len(t, moved.Changes, 4, "the board, its group and one service deleted, one service moved")
 	kept := e.service(t, "Kept")
@@ -566,5 +566,83 @@ func TestUndoAndEditNeverSendAKeyElsewhere(t *testing.T) {
 		}
 		_, err = move(home, &CredentialsEdit{APIKey: "sonarr-secret-key"})
 		require.NoError(t, err)
+	}
+}
+
+// An admin who is one no longer can't get back what only admins set up, but
+// can still send everything back as it was shown
+func TestEditorAfterLosingTheAdminRole(t *testing.T) {
+	e := newEditEnv(t)
+	ctx := context.Background()
+	widget := e.widget(t, "Temperature")
+	var shown map[string]any
+	require.NoError(t, json.Unmarshal(widget.Config, &shown))
+	config := func(label string) map[string]any {
+		return map[string]any{"url": "http://192.168.1.30/api", "fields": []any{map[string]any{"label": label, "path": "temp"}}}
+	}
+	changed := e.edit(t, DashboardEdit{Widgets: []WidgetEdit{{ItemEdit: ItemEdit{ID: widget.ID}, Config: config("Heat")}}})
+	docker := e.edit(t, DashboardEdit{Integrations: []IntegrationEdit{{Kind: "docker", Name: new("Docker"), BaseURL: new("http://192.168.1.5:2375"), AuthType: "none"}}})
+	moved := e.edit(t, DashboardEdit{Widgets: []WidgetEdit{{ItemEdit: ItemEdit{ID: widget.ID}, TileEdit: TileEdit{Position: new(40)}}}})
+	require.NoError(t, json.Unmarshal(e.widget(t, "Temperature").Config, &shown))
+
+	e.svc.Users.(fakeUsers)[transferAdmin] = "user"
+	var refused *ValidationError
+	_, _, err := e.editor.Revert(ctx, transferAdmin, changed.ChangeID, false, true)
+	require.ErrorAs(t, err, &refused)
+	assert.Contains(t, refused.Message, "Only admins")
+	e.undo(t, docker.ChangeID) // taking it away is fine
+	_, _, err = e.editor.Revert(ctx, transferAdmin, docker.ChangeID, true, true)
+	require.ErrorAs(t, err, &refused)
+	e.undo(t, moved.ChangeID)
+
+	result := e.edit(t, DashboardEdit{Widgets: []WidgetEdit{{ItemEdit: ItemEdit{ID: widget.ID}, TileEdit: TileEdit{Position: new(41)}, Config: shown}}})
+	require.Len(t, result.Changes, 1)
+	assert.Equal(t, []string{"position"}, result.Changes[0].Fields)
+	e.refuse(t, DashboardEdit{Widgets: []WidgetEdit{{ItemEdit: ItemEdit{ID: widget.ID}, Config: config("Cold")}}}, "widgets[0]")
+}
+
+// Without a position a new tile is the last one, also behind the tiles that
+// get a position in the same call
+func TestEditPutsNewTilesLast(t *testing.T) {
+	e := newEditEnv(t)
+	e.edit(t, DashboardEdit{
+		Services: []ServiceEdit{{Name: new("New"), URL: new("http://192.168.1.9")}, {ItemEdit: ItemEdit{ID: e.service(t, "Plex").ID}, TileEdit: TileEdit{Position: new(100)}}},
+		Widgets:  []WidgetEdit{{Type: "markdown", Title: new("Last"), Config: map[string]any{"content": "x"}}},
+	})
+	assert.Equal(t, 101, e.service(t, "New").Position)
+	assert.Equal(t, 102, e.widget(t, "Last").Position)
+}
+
+// A ref only has to be unique in its own list
+func TestEditRefsOfTwoListsMayBeTheSame(t *testing.T) {
+	e := newEditEnv(t)
+	created := e.edit(t, DashboardEdit{
+		Boards: []BoardEdit{{ItemEdit: ItemEdit{Ref: "media"}, Name: new("Movies")}},
+		Groups: []GroupEdit{{ItemEdit: ItemEdit{Ref: "media"}, Board: new("media"), Name: new("Watch")}},
+	}).Created
+	assert.Equal(t, e.group(t, "Watch").ID, created["groups"]["media"])
+	assert.Equal(t, e.group(t, "Watch").BoardID, created["boards"]["media"])
+}
+
+// Links that look the same without their query stay with their names
+func TestEditMovesLinksWithTheirQuery(t *testing.T) {
+	e := newEditEnv(t)
+	links := e.addWidget(t, transferAdmin, models.WidgetRequest{Type: "bookmarks", Title: new("Links"),
+		Config: json.RawMessage(`{"items":[{"name":"A","url":"https://app.example.com/view?id=a"},{"name":"B","url":"https://app.example.com/view?id=b"}]}`)})
+	var config struct {
+		Items []any `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(e.widget(t, "Links").Config, &config))
+	slices.Reverse(config.Items)
+	e.edit(t, DashboardEdit{Widgets: []WidgetEdit{{ItemEdit: ItemEdit{ID: links.ID}, Config: map[string]any{"items": config.Items}}}})
+
+	stored, _, err := e.editor.load(context.Background(), transferAdmin)
+	require.NoError(t, err)
+	widget := byName(t, stored.Widgets, func(w models.Widget) string { return w.Title }, "Links")
+	require.NoError(t, json.Unmarshal(widget.Config, &config))
+	for i, want := range []string{"b", "a"} {
+		item := config.Items[i].(map[string]any)
+		assert.Equal(t, strings.ToUpper(want), item["name"])
+		assert.Equal(t, "https://app.example.com/view?id="+want, item["url"])
 	}
 }

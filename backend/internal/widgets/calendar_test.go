@@ -94,17 +94,18 @@ func TestCalendarMasksFeedURLs(t *testing.T) {
 
 	shown := secret.Redact(stored)
 	assert.NotContains(t, string(shown), "private-abc")
-	assert.Contains(t, string(shown), `"https://calendar.google.com/********"`)
+	assert.Contains(t, string(shown), `["https://calendar.google.com/********","https://calendar.google.com/2/********"]`)
 
-	// Sent back unchanged, in another order: each mask gets a stored URL once
-	back := secret.Unredact(json.RawMessage(`{"ical_urls":["https://calendar.google.com/********","https://calendar.google.com/********","https://new.test/cal.ics"]}`), stored)
-	assert.Contains(t, string(back), "private-abc")
+	// Sent back in another order, and without one
+	back := secret.Unredact(json.RawMessage(`{"ical_urls":["https://calendar.google.com/2/********","https://calendar.google.com/********","https://new.test/cal.ics"]}`), stored)
+	assert.Regexp(t, `private-def.*private-abc.*https://new.test/cal.ics`, string(back))
+	back = secret.Unredact(json.RawMessage(`{"ical_urls":["https://calendar.google.com/2/********"]}`), stored)
 	assert.Contains(t, string(back), "private-def")
-	assert.Contains(t, string(back), "https://new.test/cal.ics")
+	assert.NotContains(t, string(back), "private-abc")
 
 	// A mask that matches nothing has to be entered again
-	_, err := w.Validate(json.RawMessage(`{"ical_urls":["https://other.test/********"]}`))
-	assert.ErrorContains(t, err, "enter calendar URL 1 again")
+	_, err := w.Validate(json.RawMessage(`{"ical_urls":["","https://other.test/********"]}`))
+	assert.ErrorContains(t, err, "enter calendar URL 2 again", "its place in the list as it was sent")
 }
 
 func TestCalendarWindowUsesUTCDates(t *testing.T) {

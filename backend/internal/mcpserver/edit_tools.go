@@ -54,7 +54,7 @@ func (t *tools) registerEdit(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_dashboard",
-		Description: "Everything on the user's own boards, with IDs and settings, to change it with update_dashboard. A tile without a group is shown in the default group of its board. Needs the write:dashboard scope.",
+		Description: "Everything on the user's own boards, with IDs and settings, to change it with update_dashboard. A tile without a group is shown in the default group of its board. URLs are shown without their query, where keys often are: send one back exactly as shown to keep it. Needs the write:dashboard scope.",
 		Annotations: readOnly,
 	}, t.getDashboard)
 	mcp.AddTool(server, &mcp.Tool{

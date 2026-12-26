@@ -639,6 +639,11 @@ func revertColumns(table string, from, to, now models.Row) (columns models.Row, 
 		conflict = conflict || !sameValue(now[name], from[name])
 		columns[name] = to[name]
 	}
+	// The group a tile got since stays behind on the board it leaves
+	_, leaves := columns["board_id"]
+	if _, regrouped := columns["group_id"]; leaves && !regrouped && text(now, "group_id") != "" {
+		conflict = true
+	}
 	if connection && len(columns) > 0 {
 		// The last test was of the other connection
 		for _, name := range []string{"last_test_at", "last_test_ok", "last_error"} {

@@ -96,11 +96,11 @@ func TestEditTools(t *testing.T) {
 	assert.Equal(t, "Media board", changes.Changes[0].Note)
 
 	// An edit made since is in the way of an undo
-	_, err = server.db.Exec(`UPDATE services SET name = 'Shows' WHERE id = $1`, result.Created["tile"])
+	_, err = server.db.Exec(`UPDATE services SET name = 'Shows' WHERE id = $1`, result.Created["services"]["tile"])
 	require.NoError(t, err)
 	undo := map[string]any{"id": result.ChangeID}
 	assert.Contains(t, errorText(t, call(t, session, "undo_change", undo, nil)), `service "Shows" was edited again since`)
-	_, err = server.db.Exec(`UPDATE services SET name = 'Sonarr' WHERE id = $1`, result.Created["tile"])
+	_, err = server.db.Exec(`UPDATE services SET name = 'Sonarr' WHERE id = $1`, result.Created["services"]["tile"])
 	require.NoError(t, err)
 	call(t, session, "undo_change", undo, &svc.DashboardChange{})
 	assert.Contains(t, errorText(t, call(t, session, "undo_change", undo, nil)), "undone already")
@@ -148,8 +148,8 @@ func TestEditTools_StayWithTheUser(t *testing.T) {
 	call(t, mine, "update_dashboard", exampleEdit, &result)
 
 	assert.Contains(t, errorText(t, call(t, theirs, "undo_change", map[string]any{"id": result.ChangeID}, nil)), "no change with this ID")
-	assert.Contains(t, errorText(t, call(t, theirs, "test_integration", map[string]any{"id": result.Created["sonarr"]}, nil)), "no integration")
-	rename := map[string]any{"services": []any{map[string]any{"id": result.Created["tile"], "name": "Mine"}}}
+	assert.Contains(t, errorText(t, call(t, theirs, "test_integration", map[string]any{"id": result.Created["integrations"]["sonarr"]}, nil)), "no integration")
+	rename := map[string]any{"services": []any{map[string]any{"id": result.Created["services"]["tile"], "name": "Mine"}}}
 	assert.Contains(t, errorText(t, call(t, theirs, "update_dashboard", rename, nil)), "no service with this ID")
 	view := call(t, theirs, "get_dashboard", nil, &svc.DashboardEdit{})
 	raw, err := json.Marshal(view.StructuredContent)

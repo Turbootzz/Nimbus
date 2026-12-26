@@ -31,7 +31,7 @@ type IntegrationRepositoryInterface interface {
 	ListByUserID(ctx context.Context, userID string) ([]models.Integration, error)
 	ListInUse(ctx context.Context) ([]models.Integration, error)
 	Update(ctx context.Context, integration *models.Integration, credentialsEnc []byte) error
-	UpdateTestResult(ctx context.Context, integration *models.Integration, ok bool, lastError *string) error
+	UpdateTestResult(ctx context.Context, integration *models.Integration, credentialsEnc []byte, ok bool, lastError *string) error
 	Delete(ctx context.Context, id, userID string) error
 }
 

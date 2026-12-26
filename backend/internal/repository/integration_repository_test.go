@@ -142,7 +142,7 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 
 	integration := createTestIntegration(t, repo, testutil.ID("user-1"), "Sonarr", nil)
 	msg := "connection refused"
-	if err := repo.UpdateTestResult(ctx, integration, false, &msg); err != nil {
+	if err := repo.UpdateTestResult(ctx, integration, nil, false, &msg); err != nil {
 		t.Fatalf("UpdateTestResult returned error: %v", err)
 	}
 
@@ -152,7 +152,7 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 		t.Errorf("test result not persisted: %+v", got)
 	}
 
-	if err := repo.UpdateTestResult(ctx, integration, true, nil); err != nil {
+	if err := repo.UpdateTestResult(ctx, integration, nil, true, nil); err != nil {
 		t.Fatalf("UpdateTestResult returned error: %v", err)
 	}
 	got, err = repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
@@ -184,7 +184,12 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 	tested := *cleared
 	cleared.BaseURL = "http://192.168.1.66:8989"
 	require.NoError(t, repo.Update(ctx, cleared, nil))
-	assert.ErrorIs(t, repo.UpdateTestResult(ctx, &tested, true, nil), ErrIntegrationNotFound)
+	assert.ErrorIs(t, repo.UpdateTestResult(ctx, &tested, nil, true, nil), ErrIntegrationNotFound)
+
+	// ... or while the credentials did
+	require.NoError(t, repo.Update(ctx, cleared, []byte("new")))
+	assert.ErrorIs(t, repo.UpdateTestResult(ctx, cleared, []byte("old"), true, nil), ErrIntegrationNotFound)
+	assert.NoError(t, repo.UpdateTestResult(ctx, cleared, []byte("new"), true, nil))
 }
 
 func TestIntegrationRepository_OwnershipIsEnforced(t *testing.T) {
@@ -204,7 +209,7 @@ func TestIntegrationRepository_OwnershipIsEnforced(t *testing.T) {
 	if err := repo.Update(ctx, &other, nil); !errors.Is(err, ErrIntegrationNotFound) {
 		t.Errorf("Update: expected ErrIntegrationNotFound, got %v", err)
 	}
-	if err := repo.UpdateTestResult(ctx, &other, true, nil); !errors.Is(err, ErrIntegrationNotFound) {
+	if err := repo.UpdateTestResult(ctx, &other, nil, true, nil); !errors.Is(err, ErrIntegrationNotFound) {
 		t.Errorf("UpdateTestResult: expected ErrIntegrationNotFound, got %v", err)
 	}
 	if err := repo.Delete(ctx, integration.ID, testutil.ID("user-2")); !errors.Is(err, ErrIntegrationNotFound) {

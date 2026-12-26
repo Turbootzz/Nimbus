@@ -165,10 +165,11 @@ type ChipEdit struct {
 // EditResult is what an edit did, or would do
 type EditResult struct {
 	// ChangeID is empty for a dry run, and when nothing changed
-	ChangeID string            `json:"change_id,omitempty" jsonschema:"what undo_change takes"`
-	DryRun   bool              `json:"dry_run,omitempty"`
-	Changes  []ItemChange      `json:"changes" jsonschema:"empty when everything already was like this"`
-	Created  map[string]string `json:"created,omitempty" jsonschema:"ID of each new item by its ref"`
+	ChangeID string       `json:"change_id,omitempty" jsonschema:"what undo_change takes"`
+	DryRun   bool         `json:"dry_run,omitempty"`
+	Changes  []ItemChange `json:"changes" jsonschema:"empty when everything already was like this"`
+	// Created is by list, as a board and a group may have the same ref
+	Created map[string]map[string]string `json:"created,omitempty" jsonschema:"ID of each new item by its list and ref, such as created.boards.media"`
 	// NeedsCredentials names integrations that can't connect yet
 	NeedsCredentials []string `json:"needs_credentials,omitempty" jsonschema:"integrations without credentials; the user enters them in Settings > Integrations"`
 }
@@ -308,13 +309,18 @@ func (e *DashboardEditor) Read(ctx context.Context, userID string) (*Dashboard, 
 		service.IconImagePath = stripped(service.IconImagePath)
 	}
 	for i := range d.Widgets {
-		redact(&d.Widgets[i])
-		d.Widgets[i].Config = mapConfig(d.Widgets[i].Config, widgets.StripURLSecrets)
+		d.Widgets[i].Config = shownConfig(d.Widgets[i])
 	}
 	if background := d.Preferences.ThemeBackground; background != nil {
 		d.Preferences.ThemeBackground = new(stripped(*background))
 	}
 	return d, nil
+}
+
+// shownConfig is the config of a widget as an assistant sees it
+func shownConfig(widget models.Widget) json.RawMessage {
+	redact(&widget)
+	return mapConfig(widget.Config, widgets.ShowURLs)
 }
 
 func stripped(url string) string {
@@ -557,6 +563,18 @@ func pointers[R any](rows []R) []*R {
 
 func (r *editRun) apply(in *DashboardEdit) {
 	deletedBoards := map[string]bool{}
+	// A new tile without a position goes behind the ones that get one
+	taken := func(position *int) {
+		if position != nil {
+			r.lastTile = max(r.lastTile, *position)
+		}
+	}
+	for _, item := range in.Services {
+		taken(item.Position)
+	}
+	for _, item := range in.Widgets {
+		taken(item.Position)
+	}
 	// Deletes first, so nothing in the same call can still use the item.
 	// From the inside out: an entry for a tile on a deleted board is fine.
 	for i, item := range in.Widgets {
@@ -975,6 +993,15 @@ func (r *editRun) widget(path string, in *WidgetEdit) {
 	if current != nil {
 		typ = current.Type
 	}
+	// Sent back as it was shown is the same as left out
+	given, err := json.Marshal(in.Config)
+	if err != nil {
+		r.fail(path+".config", err)
+		return
+	}
+	if current != nil && sameJSON(given, shownConfig(*current)) {
+		in.Config = nil
+	}
 	if in.Config != nil {
 		if req.Config, ok = r.config(path+".config", typ, in.Config, current); !ok {
 			return
@@ -1164,12 +1191,12 @@ func trimmed(value *string) *string {
 	return new(strings.TrimSpace(*value))
 }
 
-// created maps the refs of the edit to the IDs their rows got
-func (r *editRun) created() map[string]string {
-	created := map[string]string{}
-	for _, refs := range []map[string]string{r.boards.refs, r.groups.refs, r.integrations.refs, r.services.refs, r.widgets.refs} {
-		maps.Copy(created, refs)
+// created maps the refs of the edit to the IDs their rows got, by list
+func (r *editRun) created() map[string]map[string]string {
+	created := map[string]map[string]string{
+		"boards": r.boards.refs, "groups": r.groups.refs, "integrations": r.integrations.refs, "services": r.services.refs, "widgets": r.widgets.refs,
 	}
+	maps.DeleteFunc(created, func(_ string, refs map[string]string) bool { return len(refs) == 0 })
 	return created
 }
 

@@ -261,6 +261,8 @@ Each token only gets the scopes you select.
 | `mcp` | Use the [MCP endpoint](MCP.md) at `/mcp` |
 | `write:dashboard` | Let the MCP tools change the dashboard. Needs `mcp`, and does nothing outside `/mcp` |
 
+In the REST API:
+
 - `GET` requests need the read scope of what they read.
 - A token can only change services and groups, and needs `write:services` for that. Widgets
   and the dashboard layout are read-only for tokens.
@@ -273,7 +275,12 @@ Each token only gets the scopes you select.
 - A token never has admin rights, also when its owner is an admin.
 - Lists are about the default board unless they get `?board=<id>`; see
   [BOARDS.md](BOARDS.md#api-export-and-mcp). Managing boards needs a browser session.
-- `mcp` and `write:dashboard` only count on `/mcp`. They give no access to the REST API.
+
+`mcp` and `write:dashboard` only count on `/mcp` and give no access to the REST API. There, a
+token with both can do more than the list above: change boards, groups, services, widgets,
+integrations and the look, and make Nimbus connect to the address of an integration it adds.
+It still can't read credentials that are stored, or send them to another address. See
+[MCP.md](MCP.md).
 
 ### Expiry and revocation
 

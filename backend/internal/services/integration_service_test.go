@@ -158,7 +158,7 @@ func (r *fakeIntegrationRepo) Update(_ context.Context, i *models.Integration, b
 	return nil
 }
 
-func (r *fakeIntegrationRepo) UpdateTestResult(_ context.Context, integration *models.Integration, ok bool, lastError *string) error {
+func (r *fakeIntegrationRepo) UpdateTestResult(_ context.Context, integration *models.Integration, _ []byte, ok bool, lastError *string) error {
 	i, err := r.get(integration.ID, integration.UserID)
 	if err != nil {
 		return err

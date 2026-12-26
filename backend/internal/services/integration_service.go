@@ -343,7 +343,7 @@ func (s *IntegrationService) TestSaved(ctx context.Context, id, userID string) (
 	if result.Error != "" {
 		lastError = &result.Error
 	}
-	if err := s.repo.UpdateTestResult(ctx, current, result.OK, lastError); err != nil {
+	if err := s.repo.UpdateTestResult(ctx, current, blob, result.OK, lastError); err != nil {
 		return nil, err
 	}
 	return &result, nil

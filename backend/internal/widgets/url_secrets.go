@@ -1,6 +1,7 @@
 package widgets
 
 import (
+	"fmt"
 	"maps"
 	"net/url"
 	"regexp"
@@ -28,30 +29,53 @@ func StripURLSecrets(value any) any {
 	})
 }
 
-// RestoreURLSecrets puts back what StripURLSecrets took out: a string in
-// value that is a string of the same field in stored without its secrets
-// becomes that string again. Only the same field: a URL of one field in, say,
-// a label would show its secrets. Items of a list may have moved; two stored
-// strings that strip to the same one come back in order.
-func RestoreURLSecrets(value, stored any) any {
-	type hidden struct{ field, stripped string }
-	originals := map[hidden][]string{}
-	mapFields("", stored, func(field, v string) string {
-		if stripped, _ := StripURLSecrets(v).(string); stripped != "" {
-			originals[hidden{field, stripped}] = append(originals[hidden{field, stripped}], v)
+// shownString is a string as an assistant sees it, and the field it is in
+type shownString struct{ field, text string }
+
+// shownStrings remembers what each string that was shown is in full
+type shownStrings map[shownString]string
+
+// show is v without its secrets. A URL that would look like another one of
+// the same field gets a number (#2), so it is clear later which is which.
+func (s shownStrings) show(field, v string) string {
+	text, _ := StripURLSecrets(v).(string)
+	if text == "" {
+		return ""
+	}
+	key := shownString{field, text}
+	for n := 2; ; n++ {
+		original, taken := s[key]
+		if !taken {
+			s[key] = v
 		}
+		if !taken || original == v || !loneURL.MatchString(text) {
+			return key.text
+		}
+		key.text = fmt.Sprintf("%s#%d", text, n)
+	}
+}
+
+// ShowURLs is StripURLSecrets for a config that may come back: see
+// RestoreURLSecrets
+func ShowURLs(value any) any {
+	return mapFields("", value, shownStrings{}.show)
+}
+
+// RestoreURLSecrets puts back what ShowURLs took out of stored: a string in
+// value that was shown for the same field becomes the full one again. Only
+// the same field: a URL of one field in, say, a label would show its secrets.
+// Items of a list may have moved, or be gone.
+func RestoreURLSecrets(value, stored any) any {
+	shown := shownStrings{}
+	mapFields("", stored, func(field, v string) string {
+		shown.show(field, v)
 		return v
 	})
 	return mapFields("", value, func(field, v string) string {
-		key := hidden{field, v}
-		found := originals[key]
-		if len(found) == 0 {
-			return v
+		if original, ok := shown[shownString{field, v}]; ok {
+			return original
 		}
-		if len(found) > 1 {
-			originals[key] = found[1:]
-		}
-		return found[0]
+		return v
 	})
 }
 

@@ -2,11 +2,15 @@ package services
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"slices"
 	"time"
 
+	"github.com/nimbus/backend/internal/integrations"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
+	"github.com/nimbus/backend/internal/widgets"
 )
 
 // What a change did to an item
@@ -134,6 +138,9 @@ func (e *DashboardEditor) Revert(ctx context.Context, userID, changeID string, r
 	if err := e.checkLocked(userID, tiles, preferences); err != nil {
 		return nil, nil, err
 	}
+	if err := e.checkAdminOnly(userID, action.Changes, redo); err != nil {
+		return nil, nil, err
+	}
 	endSessions := func() {}
 	if len(connections) > 0 {
 		list, err := e.Integrations.ListByUserID(ctx, userID)
@@ -154,6 +161,44 @@ func (e *DashboardEditor) Revert(ctx context.Context, userID, changeID string, r
 	change := describeAction(action)
 	return &change, conflicts, nil
 }
+
+// checkAdminOnly refuses to put back what only an admin may set up: the user
+// can have lost that role since
+func (e *DashboardEditor) checkAdminOnly(userID string, changes []models.RowChange, redo bool) error {
+	name := ""
+	for _, change := range changes {
+		from, to := change.After, change.Before
+		if redo {
+			from, to = to, from
+		}
+		var kind string
+		if raw := to[adminOnlyColumn[change.Table]]; raw == nil || json.Unmarshal(raw, &kind) != nil {
+			continue
+		}
+		if change.Table == repository.TableIntegrations {
+			if integration, ok := integrations.Get(kind); ok && integration.Meta().AdminOnly {
+				name = integration.Meta().Name + " integrations"
+			}
+		} else if widget, ok := widgets.Get(kind); ok && widget.Meta().AdminOnly && !sameJSON(from["config"], to["config"]) {
+			name = widget.Meta().Name + " widgets"
+		}
+	}
+	if name == "" {
+		return nil
+	}
+	user, err := e.Users.GetByID(userID)
+	if err != nil {
+		return fmt.Errorf("failed to get user: %w", err)
+	}
+	if user.Role != "admin" {
+		return invalid("Only admins can set up %s", name)
+	}
+	return nil
+}
+
+// adminOnlyColumn says what a row is, for the tables where some are only for
+// admins
+var adminOnlyColumn = map[string]string{repository.TableIntegrations: "kind", repository.TableWidgets: "type"}
 
 // PruneChanges forgets changes that are too old to undo, and deletes the
 // images only they still used. It returns how many.

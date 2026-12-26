@@ -369,6 +369,27 @@ func TestUndoKeepsTheGroupOfATile(t *testing.T) {
 	}
 }
 
+// A tile that was moved to another board got a group there since: moving it
+// back takes that away, so it asks first
+func TestUndoAsksBeforeItEmptiesAGroup(t *testing.T) {
+	e := newActionEnv(t)
+	board, group := uuid.NewString(), uuid.NewString()
+	e.exec(t, `INSERT INTO boards (id, user_id, name, slug) VALUES ($1, $2, 'Media', 'media')`, board, e.user)
+	e.exec(t, `INSERT INTO groups (id, user_id, board_id, name, color) VALUES ($1, $2, $3, 'Video', '#112233')`, group, e.user, board)
+	e.exec(t, `UPDATE services SET group_id = NULL WHERE id = $1`, e.service)
+	action := e.edit(t, RowWrite{Kind: RowUpdate, Table: TableServices, ID: e.service, Columns: columns(t, map[string]any{"board_id": board})})
+	e.exec(t, `UPDATE services SET group_id = $1 WHERE id = $2`, group, e.service)
+
+	conflicts := e.revert(t, action.ID, false, false)
+	require.Len(t, conflicts, 1)
+	assert.Equal(t, models.ConflictChanged, conflicts[0].Reason)
+	assert.Equal(t, group, e.value(t, "services", "group_id", e.service))
+
+	require.Empty(t, e.revert(t, action.ID, false, true))
+	assert.Equal(t, e.board, e.value(t, "services", "board_id", e.service))
+	assert.Empty(t, e.value(t, "services", "group_id", e.service))
+}
+
 // What the user does in the web UI meanwhile waits for an edit, and never
 // ends in a deadlock with it
 func TestEditDoesNotDeadlockWithTheWebUI(t *testing.T) {
