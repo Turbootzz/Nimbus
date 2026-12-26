@@ -140,8 +140,8 @@ export default function LandingPage() {
                 <Image
                   src="/images/dashboard-preview.png"
                   alt="Nimbus Dashboard Preview"
-                  width={2361}
-                  height={1025}
+                  width={2048}
+                  height={1324}
                   className="w-full"
                   priority
                   unoptimized
