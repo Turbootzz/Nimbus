@@ -83,7 +83,7 @@ func TestBoardsMigrationOnPostgres(t *testing.T) {
 	exec(`INSERT INTO services (id, user_id, name, url, icon, description, status, position, group_id, integration_id) VALUES
 		('30000000-0000-0000-0000-000000000001', $1, 'Plex', 'http://plex.lan', '', '', 'online', 0, '20000000-0000-0000-0000-000000000013', '50000000-0000-0000-0000-000000000003'),
 		('30000000-0000-0000-0000-000000000002', $1, 'Router', 'http://router.lan', '', '', 'unknown', 1, NULL, NULL),
-		('30000000-0000-0000-0000-000000000003', $2, 'NAS', 'http://nas.lan', '', '', 'offline', 0, NULL, NULL)`, full, admin)
+		('30000000-0000-0000-0000-000000000003', $2, 'NAS', 'http://nas.lan', '', NULL, 'offline', 0, NULL, NULL)`, full, admin)
 	exec(`INSERT INTO widgets (id, user_id, type, title, group_id, position) VALUES
 		('40000000-0000-0000-0000-000000000001', $1, 'clock', 'Clock', NULL, 2),
 		('40000000-0000-0000-0000-000000000002', $1, 'markdown', 'Notes', '20000000-0000-0000-0000-000000000013', 3)`, full)
@@ -105,6 +105,12 @@ func TestBoardsMigrationOnPostgres(t *testing.T) {
 	assert.Equal(t, 2, count(`SELECT COUNT(*) FROM widgets`))
 	assert.Equal(t, 1, count(`SELECT COUNT(*) FROM pg_indexes WHERE indexname = 'idx_groups_default_per_board'`))
 	assert.Zero(t, count(`SELECT COUNT(*) FROM pg_indexes WHERE indexname = 'idx_groups_default_per_user'`))
+
+	// A description is never NULL: the service list reads it as text (#345)
+	assert.Equal(t, 3, count(`SELECT COUNT(*) FROM services WHERE description = ''`))
+	_, err = database.Exec(`UPDATE services SET description = NULL`)
+	var notNull *pq.Error
+	assert.True(t, errors.As(err, &notNull) && notNull.Code.Name() == "not_null_violation", "services.description is required: %v", err)
 
 	// Running it again changes nothing
 	up, err := os.ReadFile(filepath.Join(dir, boardsMigration+".up.sql"))
