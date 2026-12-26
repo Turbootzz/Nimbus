@@ -123,13 +123,16 @@ describe('useDashboardStream', () => {
     expect(onResync).toHaveBeenCalled()
     const polls = onResync.mock.calls.length
 
-    // Back online: one catch-up resync, then no more polling
+    // Back online: everything catches up once, then no more polling
+    const changed = vi.fn()
+    const stop = onDashboardChange(changed)
     const recovered = FakeEventSource.latest()
     recovered.emit('hello', {})
     expect(result.current.connected).toBe(true)
-    expect(onResync).toHaveBeenCalledTimes(polls + 1)
     act(() => vi.advanceTimersByTime(60000))
-    expect(onResync).toHaveBeenCalledTimes(polls + 1)
+    expect(changed).toHaveBeenCalledOnce()
+    expect(onResync).toHaveBeenCalledTimes(polls)
+    stop()
   })
 
   it('caps the retry delay at 30 seconds', () => {

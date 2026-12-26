@@ -158,6 +158,8 @@
       "undo": "Undo",
       "redo": "Redo",
       "undone": "undone",
+      "undoDone": "Undone: {title}",
+      "redoDone": "Redone: {title}",
       "untitled": "{count, plural, one {# change} other {# changes}}",
       "details": "{count, plural, one {# item} other {# items}}",
       "more": "And {count} more.",

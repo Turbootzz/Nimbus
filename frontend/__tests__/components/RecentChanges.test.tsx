@@ -61,6 +61,7 @@ describe('RecentChanges', () => {
     expect(api.revertAssistantChange).toHaveBeenCalledWith('c1', 'undo', false)
     expect(announced).toHaveBeenCalledOnce()
     stop()
+    expect(await screen.findByText('Undone: Adds Plex and a darker theme')).toBeInTheDocument()
 
     await userEvent.click(await screen.findByRole('button', { name: /^Redo/ }))
     expect(api.revertAssistantChange).toHaveBeenLastCalledWith('c1', 'redo', false)

@@ -158,6 +158,8 @@
       "undo": "Ongedaan maken",
       "redo": "Opnieuw uitvoeren",
       "undone": "ongedaan gemaakt",
+      "undoDone": "Ongedaan gemaakt: {title}",
+      "redoDone": "Opnieuw uitgevoerd: {title}",
       "untitled": "{count, plural, one {# wijziging} other {# wijzigingen}}",
       "details": "{count, plural, one {# onderdeel} other {# onderdelen}}",
       "more": "En nog {count}.",

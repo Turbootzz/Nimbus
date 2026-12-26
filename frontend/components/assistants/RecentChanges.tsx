@@ -22,6 +22,8 @@ export default function RecentChanges() {
   const relativeTime = useRelativeTime()
   const [changes, setChanges] = useState<AssistantChange[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // For screen readers: the list only shows it
+  const [done, setDone] = useState('')
   const [busy, setBusy] = useState(false)
   // Undoing this one overwrites newer edits: asked first
   const [asking, setAsking] = useState<{
@@ -31,8 +33,10 @@ export default function RecentChanges() {
 
   const load = useCallback(async () => {
     const response = await api.getAssistantChanges()
-    if (response.data) setChanges(response.data)
-    else setError(response.error?.message ?? t('loadFailed'))
+    if (response.data) {
+      setChanges(response.data)
+      setError(null)
+    } else setError(response.error?.message ?? t('loadFailed'))
   }, [t])
 
   useEffect(() => {
@@ -55,13 +59,18 @@ export default function RecentChanges() {
   const itemName = (kind: AssistantChange['items'][number]['kind'], name: string) =>
     kind === 'preferences' ? t('kinds.preferences') : `${t(`kinds.${kind}`)} “${name}”`
 
+  const titleOf = (change: AssistantChange) =>
+    change.note || t('untitled', { count: change.items.length })
+
   const revert = async (change: AssistantChange, force = false) => {
     setBusy(true)
     setError(null)
+    setDone('')
     setAsking(null)
     const response = await api.revertAssistantChange(change.id, revertAction(change), force)
     setBusy(false)
     if (response.data) {
+      setDone(t(`${revertAction(change)}Done`, { title: titleOf(change) }))
       // Reloads this list too
       announceDashboardChange()
       return
@@ -82,14 +91,17 @@ export default function RecentChanges() {
         <h2 className="text-text-primary mb-1 text-lg font-semibold">{t('title')}</h2>
         <p className="text-text-secondary mb-4 text-sm">{t('description')}</p>
 
-        <div aria-live="polite">{error && <p className="text-error mb-4 text-sm">{error}</p>}</div>
+        <div aria-live="polite">
+          {error && <p className="text-error mb-4 text-sm">{error}</p>}
+          <p className="sr-only">{done}</p>
+        </div>
 
         {changes?.length === 0 && <p className="text-text-muted text-sm">{t('empty')}</p>}
         <ul className="divide-card-border divide-y">
           {changes?.map((change) => {
             const action = revertAction(change)
             const Icon = action === 'undo' ? ArrowUturnLeftIcon : ArrowUturnRightIcon
-            const title = change.note || t('untitled', { count: change.items.length })
+            const title = titleOf(change)
             return (
               <li key={change.id} className="py-4 first:pt-0 last:pb-0">
                 <div className="flex items-start justify-between gap-4">

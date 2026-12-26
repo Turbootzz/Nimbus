@@ -158,6 +158,8 @@
       "undo": "Rückgängig machen",
       "redo": "Wiederholen",
       "undone": "rückgängig gemacht",
+      "undoDone": "Rückgängig gemacht: {title}",
+      "redoDone": "Wiederholt: {title}",
       "untitled": "{count, plural, one {# Änderung} other {# Änderungen}}",
       "details": "{count, plural, one {# Element} other {# Elemente}}",
       "more": "Und {count} weitere.",

@@ -42,7 +42,8 @@ interface DashboardStreamOptions {
   boardId?: string
   // A health check finished for one of the user's services
   onServiceStatus: (event: ServiceStatusEvent) => void
-  // Refetch services; called while the stream is down and after it recovers
+  // Refetch services; called while the stream is down. After it recovers
+  // everything refetches (onDashboardChange).
   onResync: () => void
 }
 
@@ -125,8 +126,12 @@ export function useDashboardStream({ boardId, onServiceStatus, onResync }: Dashb
 
       source.addEventListener('hello', () => {
         setConnected(true)
-        // Catch up on what happened while we were away
-        if (failures > 0) resync()
+        // Catch up on what happened while we were away, which may be a change
+        // by an AI assistant
+        if (failures > 0) {
+          announceDashboardChange()
+          loadData()
+        }
         failures = 0
         retryDelay = MIN_RETRY_MS
         stopPolling()

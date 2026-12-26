@@ -158,6 +158,8 @@
       "undo": "Annuler",
       "redo": "Rétablir",
       "undone": "annulé",
+      "undoDone": "Annulé : {title}",
+      "redoDone": "Rétabli : {title}",
       "untitled": "{count, plural, one {# modification} other {# modifications}}",
       "details": "{count, plural, one {# élément} other {# éléments}}",
       "more": "Et {count} de plus.",

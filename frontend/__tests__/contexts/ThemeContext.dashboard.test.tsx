@@ -153,4 +153,60 @@ describe('ThemeContext when an assistant changes the dashboard', () => {
     await waitFor(() => expect(result.current.accentColor).toBe('#222222'))
     expect(getLayoutSnapshot()).toBe('canvas')
   })
+
+  // A server that answers with what was saved so far, when told to
+  const slowServer = async (data: object) => {
+    let stored: object = data
+    preferences(data)
+    const result = await loadTheme()
+    const loads: (() => void)[] = []
+    const saves: (() => void)[] = []
+    vi.mocked(api.getPreferences).mockImplementation(() => {
+      const answer = { data: { theme_mode: 'auto', ...stored } } as never
+      return new Promise((resolve) => loads.push(() => resolve(answer)))
+    })
+    vi.mocked(api.updatePreferences).mockImplementation(
+      (update) =>
+        new Promise((resolve) =>
+          saves.push(() => {
+            stored = { ...stored, ...update }
+            resolve({ data: {} } as never)
+          })
+        )
+    )
+    const next = async (queue: (() => void)[]) => {
+      await waitFor(() => expect(queue.length).toBeGreaterThan(0))
+      await act(async () => queue.shift()!())
+    }
+    return { result, loads, saves, next }
+  }
+
+  it('waits for changes that are not saved yet', async () => {
+    const { result, loads, saves, next } = await slowServer({ card_scale: 'medium' })
+    act(() => result.current.setCardScale('large'))
+    act(() => result.current.setViewMode('list')) // queued behind the first
+    act(() => result.current.setGlass({ wallpaperDim: 70 })) // waits for the slider
+    await act(async () => announceDashboardChange())
+    await next(saves)
+    await next(saves)
+    expect(loads).toHaveLength(0)
+    await next(saves)
+    await next(loads)
+    expect(result.current.cardScale).toBe('large')
+    expect(result.current.viewMode).toBe('list')
+    expect(result.current.glass.wallpaperDim).toBe(70)
+  })
+
+  it('loads again when the user changes something meanwhile', async () => {
+    const { result, loads, saves, next } = await slowServer({ card_scale: 'medium' })
+    await act(async () => announceDashboardChange())
+    await waitFor(() => expect(loads).toHaveLength(1))
+    act(() => result.current.setCardScale('large'))
+    await next(loads)
+    expect(result.current.cardScale).toBe('large')
+    await next(saves)
+    await next(loads)
+    expect(result.current.cardScale).toBe('large')
+    expect(loads).toHaveLength(0)
+  })
 })

@@ -158,6 +158,8 @@
       "undo": "Deshacer",
       "redo": "Rehacer",
       "undone": "deshecho",
+      "undoDone": "Deshecho: {title}",
+      "redoDone": "Rehecho: {title}",
       "untitled": "{count, plural, one {# cambio} other {# cambios}}",
       "details": "{count, plural, one {# elemento} other {# elementos}}",
       "more": "Y {count} más.",

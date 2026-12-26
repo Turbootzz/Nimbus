@@ -177,6 +177,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const changedRef = useRef(
     new Set<'layout' | 'statusStrip' | 'groupDisplay' | 'language' | ThemeSetting>()
   )
+  // Goes up with every change made here, so a refresh can tell that what it
+  // loaded is outdated
+  const editsRef = useRef(0)
+  // Runs while a glass slider moves (setGlass)
+  const glassSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  // Resolves when the server has every change made here: the save on its way,
+  // the queue it flushes when done, and a slider that has yet to rest
+  const settled = useCallback(async () => {
+    let older: Promise<unknown> | undefined
+    while (glassSaveTimer.current || older !== inFlightSaveRef.current) {
+      if (glassSaveTimer.current) await new Promise((resolve) => setTimeout(resolve, 100))
+      older = inFlightSaveRef.current
+      await older
+    }
+  }, [])
 
   // Compute effective theme (resolve 'auto' to actual theme)
   const effectiveTheme = theme === 'auto' ? systemTheme : theme
@@ -269,90 +285,94 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     []
   )
 
-  // Shows the preferences the server has, except what the user changed while
-  // they loaded
-  const syncPreferences = useCallback(async () => {
-    try {
-      const response = await api.getPreferences()
+  // Shows the preferences the server has, except the kept ones. Does nothing
+  // when they are outdated by the time they are here.
+  const syncPreferences = useCallback(
+    async (kept: ReadonlySet<string>, outdated?: () => boolean) => {
+      try {
+        const response = await api.getPreferences()
+        if (outdated?.()) return
 
-      if (response.data) {
-        // API data is the source of truth - update state and localStorage
-        const apiTheme = response.data.theme_mode || 'auto'
-        const apiAccent = response.data.theme_accent_color
-        const apiBackground = response.data.theme_background
-        const apiOpenInNewTab = response.data.open_in_new_tab ?? true
-        const apiEnableCardResizing = response.data.enable_card_resizing ?? true
-        const apiEnableServiceGrouping = response.data.enable_service_grouping ?? true
-        const apiCardScale = response.data.card_scale ?? 'medium'
-        const apiViewMode = response.data.view_mode ?? 'grid'
-        const apiGlass = glassFromPreferences(response.data)
+        if (response.data) {
+          // API data is the source of truth - update state and localStorage
+          const apiTheme = response.data.theme_mode || 'auto'
+          const apiAccent = response.data.theme_accent_color
+          const apiBackground = response.data.theme_background
+          const apiOpenInNewTab = response.data.open_in_new_tab ?? true
+          const apiEnableCardResizing = response.data.enable_card_resizing ?? true
+          const apiEnableServiceGrouping = response.data.enable_service_grouping ?? true
+          const apiCardScale = response.data.card_scale ?? 'medium'
+          const apiViewMode = response.data.view_mode ?? 'grid'
+          const apiGlass = glassFromPreferences(response.data)
 
-        // The mode and accent stay with a preset picked while this loaded
-        if (!changedRef.current.has('preset')) {
-          setThemeState(apiTheme)
-          setAccentColorState(apiAccent)
-          localStorage.setItem('theme', apiTheme)
-          if (apiAccent) {
-            localStorage.setItem('accentColor', apiAccent)
+          // The mode and accent stay with a preset picked while this loaded
+          if (!kept.has('preset')) {
+            setThemeState(apiTheme)
+            setAccentColorState(apiAccent)
+            localStorage.setItem('theme', apiTheme)
+            if (apiAccent) {
+              localStorage.setItem('accentColor', apiAccent)
+            } else {
+              localStorage.removeItem('accentColor')
+            }
+          }
+          setBackgroundState(apiBackground)
+          setOpenInNewTabState(apiOpenInNewTab)
+          setEnableCardResizingState(apiEnableCardResizing)
+          setEnableServiceGroupingState(apiEnableServiceGrouping)
+          setCardScaleState(apiCardScale)
+          setViewModeState(apiViewMode)
+          setGlassState(apiGlass)
+          applyThemePreferences(response.data, kept)
+          if (!kept.has('statusStrip')) {
+            const apiStatusStrip = response.data.status_strip ?? noStatusStrip
+            setStatusStripState(apiStatusStrip)
+            localStorage.setItem('statusStrip', JSON.stringify(apiStatusStrip))
+          }
+          if (!kept.has('groupDisplay')) {
+            const apiGroupDisplay = parseGroupDisplay(response.data.group_display)
+            setGroupDisplayState(apiGroupDisplay)
+            if (apiGroupDisplay) {
+              localStorage.setItem('groupDisplay', apiGroupDisplay)
+            } else {
+              localStorage.removeItem('groupDisplay')
+            }
+          }
+          if (!kept.has('language')) {
+            setLanguageState(response.data.language ?? null)
+          }
+          // Unless the user already picked one while this was loading
+          if (!kept.has('layout')) {
+            storeLayoutMode(response.data.layout_mode ?? 'classic')
+          }
+
+          // Update localStorage cache with API data
+          localStorage.setItem('openInNewTab', String(apiOpenInNewTab))
+          localStorage.setItem('enableCardResizing', String(apiEnableCardResizing))
+          localStorage.setItem('enableServiceGrouping', String(apiEnableServiceGrouping))
+          localStorage.setItem('cardScale', apiCardScale)
+          localStorage.setItem('viewMode', apiViewMode)
+          localStorage.setItem('glass', JSON.stringify(apiGlass))
+          if (apiBackground) {
+            localStorage.setItem('background', apiBackground)
           } else {
-            localStorage.removeItem('accentColor')
+            localStorage.removeItem('background')
           }
         }
-        setBackgroundState(apiBackground)
-        setOpenInNewTabState(apiOpenInNewTab)
-        setEnableCardResizingState(apiEnableCardResizing)
-        setEnableServiceGroupingState(apiEnableServiceGrouping)
-        setCardScaleState(apiCardScale)
-        setViewModeState(apiViewMode)
-        setGlassState(apiGlass)
-        applyThemePreferences(response.data, changedRef.current)
-        if (!changedRef.current.has('statusStrip')) {
-          const apiStatusStrip = response.data.status_strip ?? noStatusStrip
-          setStatusStripState(apiStatusStrip)
-          localStorage.setItem('statusStrip', JSON.stringify(apiStatusStrip))
-        }
-        if (!changedRef.current.has('groupDisplay')) {
-          const apiGroupDisplay = parseGroupDisplay(response.data.group_display)
-          setGroupDisplayState(apiGroupDisplay)
-          if (apiGroupDisplay) {
-            localStorage.setItem('groupDisplay', apiGroupDisplay)
-          } else {
-            localStorage.removeItem('groupDisplay')
-          }
-        }
-        if (!changedRef.current.has('language')) {
-          setLanguageState(response.data.language ?? null)
-        }
-        // Unless the user already picked one while this was loading
-        if (!changedRef.current.has('layout')) {
-          storeLayoutMode(response.data.layout_mode ?? 'classic')
-        }
-
-        // Update localStorage cache with API data
-        localStorage.setItem('openInNewTab', String(apiOpenInNewTab))
-        localStorage.setItem('enableCardResizing', String(apiEnableCardResizing))
-        localStorage.setItem('enableServiceGrouping', String(apiEnableServiceGrouping))
-        localStorage.setItem('cardScale', apiCardScale)
-        localStorage.setItem('viewMode', apiViewMode)
-        localStorage.setItem('glass', JSON.stringify(apiGlass))
-        if (apiBackground) {
-          localStorage.setItem('background', apiBackground)
+        // If response.error (e.g., 401 Unauthorized), silently use localStorage values
+      } catch (error) {
+        // Network error or other issue - fall back to localStorage
+        if (error instanceof Error) {
+          console.warn('Failed to load preferences from API, using localStorage:', error.message)
         } else {
-          localStorage.removeItem('background')
+          // Unexpected error type - log and re-throw in development
+          console.error('Unexpected error loading preferences:', error)
+          if (process.env.NODE_ENV === 'development') throw error
         }
       }
-      // If response.error (e.g., 401 Unauthorized), silently use localStorage values
-    } catch (error) {
-      // Network error or other issue - fall back to localStorage
-      if (error instanceof Error) {
-        console.warn('Failed to load preferences from API, using localStorage:', error.message)
-      } else {
-        // Unexpected error type - log and re-throw in development
-        console.error('Unexpected error loading preferences:', error)
-        if (process.env.NODE_ENV === 'development') throw error
-      }
-    }
-  }, [applyThemePreferences])
+    },
+    [applyThemePreferences]
+  )
 
   // Load preferences on mount (from localStorage first, then API)
   useEffect(() => {
@@ -400,7 +420,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
       // Step 2: Try to load from API and sync
       try {
-        await syncPreferences()
+        await syncPreferences(changedRef.current)
       } finally {
         clearTimeout(giveUp)
         settle()
@@ -411,15 +431,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(giveUp)
   }, [syncPreferences])
 
-  // An AI assistant may have changed the theme or the settings
+  // An AI assistant may have changed the theme or the settings. Never puts
+  // back what the user changes in the meantime: then it loads them again.
   useEffect(
     () =>
       onDashboardChange(async () => {
-        await inFlightSaveRef.current
-        changedRef.current.clear()
-        await syncPreferences()
+        let edits = ++editsRef.current
+        const outdated = () => edits !== editsRef.current
+        do {
+          edits = editsRef.current
+          await settled()
+          await syncPreferences(new Set(), outdated)
+        } while (outdated())
       }),
-    [syncPreferences]
+    [settled, syncPreferences]
   )
 
   // Measure the wallpaper, for the colours of what sits on it.
@@ -573,6 +598,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Save preferences to API and localStorage
   const savePreferences = useCallback(
     async (updates: PreferencesUpdateRequest) => {
+      editsRef.current++
       // Always update localStorage immediately for instant UI feedback
       updateLocalStorage(updates)
 
@@ -666,13 +692,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const saveTheme = useCallback(
     async (update: PreferencesUpdateRequest) => {
-      // After the save on its way and the queue it flushes when done, or an
-      // older change could land after this one and undo it
-      let older: Promise<unknown> | undefined
-      while (older !== inFlightSaveRef.current) {
-        older = inFlightSaveRef.current
-        await older
-      }
+      // Or an older change could land after this one and undo it
+      await settled()
+      editsRef.current++
       const request = api.updatePreferences(update)
       inFlightSaveRef.current = request.catch(() => undefined)
       const response = await request
@@ -695,7 +717,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('glass', JSON.stringify(glass))
       return null
     },
-    [applyThemePreferences, t]
+    [applyThemePreferences, settled, t]
   )
 
   const setAccentColor = useCallback(
@@ -757,22 +779,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // A slider fires on every step; the page follows at once, the save waits
   // until the slider rests. The timer calls the latest savePreferences: an
   // older one may still think a save is in flight and only queue the change.
-  const glassSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const savePreferencesRef = useRef(savePreferences)
   useEffect(() => {
     savePreferencesRef.current = savePreferences
   }, [savePreferences])
   const setGlass = useCallback(
     (change: Partial<Glass>) => {
+      editsRef.current++
       const next = withContrast({ ...glass, ...change })
       setGlassState(next)
       localStorage.setItem('glass', JSON.stringify(next))
       clearTimeout(glassSaveTimer.current)
       // All four at once, so the cached copy is always complete
-      glassSaveTimer.current = setTimeout(
-        () => savePreferencesRef.current(glassToPreferences(next)),
-        300
-      )
+      glassSaveTimer.current = setTimeout(() => {
+        glassSaveTimer.current = undefined
+        savePreferencesRef.current(glassToPreferences(next))
+      }, 300)
     },
     [glass]
   )
@@ -787,6 +809,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (response.error || !response.data?.theme_background) {
         return response.error?.message ?? t('uploadWallpaperFailed')
       }
+      editsRef.current++
       setBackgroundState(response.data.theme_background)
       localStorage.setItem('background', response.data.theme_background)
       return null
