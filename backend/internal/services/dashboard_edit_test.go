@@ -340,7 +340,7 @@ func TestEditRefusesMistakesTogether(t *testing.T) {
 			{Type: "calendar", Config: map[string]any{"integrations": []any{"nope"}, "ical_urls": []any{"https://192.168.1.20/a.ics"}}},
 		},
 		Preferences: &PreferencesEdit{
-			LayoutMode: new("sideways"), ThemePreset: new("nord"), ThemeMode: new("light"),
+			LayoutMode: new("sideways"), ThemePreset: new("dracula"), ThemeMode: new("light"),
 			StatusStrip: &StatusStripEdit{Chips: []ChipEdit{{Source: "integration", Ref: e.integration(t, "Sonarr").ID, KPI: "nope"}, {Source: "x"}}},
 		},
 	}, "boards[0].slug", "groups[0].delete", "groups[1].id", "groups[2]", "integrations[0]",

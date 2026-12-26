@@ -104,7 +104,7 @@ type ServiceEdit struct {
 	URL               *string `json:"url,omitempty" jsonschema:"where the tile links to, and what the health check requests"`
 	Description       *string `json:"description,omitempty"`
 	Icon              *string `json:"icon,omitempty" jsonschema:"an emoji; replaces an image unless icon_url is given too"`
-	IconURL           *string `json:"icon_url,omitempty" jsonschema:"address of an image; an empty string goes back to the emoji"`
+	IconURL           *string `json:"icon_url,omitempty" jsonschema:"address of an image, or the bare file name of an uploaded one the service has already; an empty string goes back to the emoji"`
 	MonitoringEnabled *bool   `json:"monitoring_enabled,omitempty" jsonschema:"whether Nimbus health checks the service; default true"`
 }
 
@@ -911,8 +911,16 @@ func (r *editRun) config(path, typ string, given map[string]any, current *models
 	if !ok {
 		return config, true
 	}
+	var had []string
+	if current != nil {
+		had = lister.IntegrationIDs(current.Config)
+	}
 	ids := []string{}
 	for _, ref := range lister.IntegrationIDs(config) {
+		// One that was deleted since is still in the config: drop it
+		if _, ok := r.integrations.find(ref); !ok && slices.Contains(had, ref) {
+			continue
+		}
 		if id := lookup(r, r.integrations, path+".integrations", &ref); id != nil {
 			ids = append(ids, *id)
 		}
@@ -975,7 +983,8 @@ func (r *editRun) chip(path string, chip *dashdoc.Chip) {
 			for _, kpi := range kind.Meta().KPIs {
 				keys = append(keys, kpi.Key)
 			}
-			if !slices.Contains(keys, chip.KPI) {
+			has := models.StatusChip{Source: chip.Source, ID: chip.Ref, KPI: chip.KPI}
+			if !slices.Contains(keys, chip.KPI) && !slices.Contains(r.stored.StatusStrip.Chips, has) {
 				r.issues.Add(path+".kpi", "%s has no number %q; it has: %s", kind.Meta().Name, chip.KPI, strings.Join(keys, ", "))
 			}
 		}
@@ -992,21 +1001,27 @@ func (r *editRun) chip(path string, chip *dashdoc.Chip) {
 // (frontend/lib/theme-presets.ts): a preset exists in one mode and brings
 // its own accent, and another mode goes back to the default preset
 func (r *editRun) themeMode(p *dashdoc.Preferences) {
-	if p.ThemePreset != nil {
+	// Sent along unchanged is the same as left out
+	if p.ThemePreset != nil && *p.ThemePreset == r.stored.ThemePreset {
+		p.ThemePreset = nil
+	}
+	if p.ThemeMode != nil && *p.ThemeMode == r.stored.ThemeMode {
+		p.ThemeMode = nil
+	}
+	switch {
+	case p.ThemePreset != nil:
 		mode := models.ThemePresetMode(*p.ThemePreset)
-		switch {
-		case mode == "":
-		case p.ThemeMode == nil:
-			p.ThemeMode = &mode
-		case *p.ThemeMode != mode:
+		if mode == "" {
+			return
+		}
+		if p.ThemeMode != nil && *p.ThemeMode != mode {
 			r.issues.Add("preferences.theme_mode", "the preset %s is %s", *p.ThemePreset, mode)
 		}
-		if mode != "" && *p.ThemePreset != r.stored.ThemePreset && p.ThemeAccentColor == nil {
+		p.ThemeMode = &mode
+		if p.ThemeAccentColor == nil {
 			p.ThemeAccentColor = new("")
 		}
-		return
-	}
-	if p.ThemeMode != nil && *p.ThemeMode != models.ThemePresetMode(r.stored.ThemePreset) {
+	case p.ThemeMode != nil && *p.ThemeMode != models.ThemePresetMode(r.stored.ThemePreset):
 		p.ThemePreset = new(models.DefaultThemePreset)
 	}
 }
