@@ -215,18 +215,22 @@
     },
     "connect": {
       "title": "Een assistent koppelen",
-      "description": "Vul dit adres in bij Claude of een andere AI-app. Die opent Nimbus, waar je inlogt en kiest wat de app mag.",
+      "description": "Vul dit adres in bij je AI-app. Die opent Nimbus, waar je inlogt en kiest wat de app mag.",
       "copy": "Kopiëren",
       "copied": "Gekopieerd!",
-      "needsHttps": "Dit adres heeft geen HTTPS. Veel apps, zoals Claude Code, weigeren dan in te loggen. Open Nimbus via HTTPS of gebruik een API-token.",
-      "claude": {
-        "title": "Claude op het web, je computer en je telefoon",
-        "add": "Open in Claude Customize → Connectors, klik op Add en kies Add custom connector.",
-        "paste": "Plak het adres, klik op Continue en daarna op Add.",
-        "signIn": "Klik op Connect en log in bij Nimbus.",
-        "reachable": "Claude maakt verbinding vanaf het internet, dus Nimbus moet daar via HTTPS bereikbaar zijn."
+      "needsHttps": "Dit adres heeft geen HTTPS. Veel apps weigeren dan in te loggen. Open Nimbus via HTTPS of gebruik een API-token.",
+      "app": {
+        "title": "In de instellingen van een app",
+        "add": "Zoek naar MCP-servers, connectors of plugins en voeg er een toe.",
+        "paste": "Plak het adres. Vraagt de app om een type, kies dan HTTP.",
+        "signIn": "Log in bij Nimbus zodra de app het opent.",
+        "reachable": "Een app die op het internet draait, zoals ChatGPT of Claude op het web, kan alleen verbinden als Nimbus daar via HTTPS bereikbaar is."
       },
-      "claudeCode": "Voer deze uit in een terminal. De tweede opent Nimbus om in te loggen.",
+      "file": {
+        "title": "In een configuratiebestand",
+        "description": "Veel code-editors en terminal-apps lezen hun MCP-servers uit een bestand, vaak mcp.json."
+      },
+      "docs": "In de <link>documentatie</link> staan de stappen voor ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant en VS Code (in het Engels).",
       "token": "Voor een app die niet kan inloggen, werkt een <link>API-token</link> met het recht MCP ook."
     },
     "apps": {

@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- **AI assistants can build and change your dashboard.** With your permission, Claude or another MCP client creates and edits boards, groups, services, widgets and integrations, and changes the look, in one call that is saved completely or not at all. See [docs/MCP.md](docs/MCP.md#change-the-dashboard). (#342)
+- **AI assistants can build and change your dashboard.** With your permission, an AI app that supports MCP creates and edits boards, groups, services, widgets and integrations, and changes the look, in one call that is saved completely or not at all. See [docs/MCP.md](docs/MCP.md#change-the-dashboard). (#342)
 - **Undo what an assistant did.** Settings → AI assistants lists its changes of the last 7 days, with undo and redo. (#342)
 - **Connect an assistant with only the URL.** Nimbus is now an OAuth server for its own MCP endpoint, with client ID metadata documents (CIMD) and dynamic client registration: enter the URL, sign in, and choose what the app may do. This needs HTTPS, except on localhost. See [docs/MCP.md](docs/MCP.md#connect-with-only-the-url). (#342)
 

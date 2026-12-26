@@ -1,6 +1,6 @@
 # Connect AI assistants (MCP)
 
-Nimbus has a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`. Connect Claude, Open WebUI or another MCP client to it and ask things like "what is down?" or "how was Jellyfin's uptime this week?". The assistant reads the answer from your dashboard. If you allow it, it can also build and change the dashboard for you, and you can undo everything it does for 7 days.
+Nimbus has a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`. Connect an AI app that supports MCP to it, such as ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant or Open WebUI, and ask things like "what is down?" or "how was Jellyfin's uptime this week?". The assistant reads the answer from your dashboard. If you allow it, it can also build and change the dashboard for you, and you can undo everything it does for 7 days.
 
 Nimbus holds no LLM keys and calls no AI service. It only answers the requests of assistants you connected.
 
@@ -85,15 +85,40 @@ An app that supports sign-in for MCP (OAuth) only needs the URL. It opens Nimbus
 
 What to know first:
 
-- **The URL needs HTTPS**, unless the app runs on the same computer as Nimbus and uses `localhost`. Many apps, Claude Code among them, refuse to sign in to a plain `http://` address on your network. Use HTTPS or [an API token](#connect-with-an-api-token) there.
-- **Claude on the web, desktop and mobile connects from Anthropic's servers**, not from your device. Nimbus must be reachable from the internet over HTTPS for it. An app that runs on your own computer, such as Claude Code, also works with a Nimbus that is only on your own network.
+- **The URL needs HTTPS**, unless the app runs on the same computer as Nimbus and uses `localhost`. Many apps refuse to sign in to a plain `http://` address on your network. Use HTTPS or [an API token](#connect-with-an-api-token) there.
+- **An app that runs on the internet connects from there**, not from your device. ChatGPT and Claude on the web, desktop and mobile work that way: Nimbus must be reachable from the internet over HTTPS for them. An app that runs on your own computer, such as a code editor or a terminal app, also works with a Nimbus that is only on your own network.
 
-Signing in has been tested with Claude Code and with the official MCP client libraries for TypeScript and Go. The connector of Claude on the web, desktop and mobile is **untested**: its steps follow the Claude documentation as of December 2026. Please open an issue if a step is off.
+Signing in has been tested with Claude Code, Codex CLI and the official MCP client libraries for TypeScript and Go. The other setups below are **untested** and follow the documentation of each app as of December 2026. Please open an issue if a step is off.
+
+### Any app
+
+1. In the settings of the app, look for **MCP servers**, **connectors** or **plugins** and add one.
+2. Enter the URL. If the app asks for a type or transport, choose **HTTP** (also called **Streamable HTTP**). If it asks how to sign in, choose **OAuth** and leave the client ID and secret empty.
+3. Sign in to Nimbus when the app opens it, and choose what the app may do.
+
+Many code editors and terminal apps read their MCP servers from a file, often `mcp.json`. Most of them share this format:
+
+```json
+{
+  "mcpServers": {
+    "nimbus": {
+      "type": "http",
+      "url": "https://nimbus.example.com/mcp"
+    }
+  }
+}
+```
+
+The app needs OAuth with PKCE. Nimbus supports client ID metadata documents and dynamic client registration, so there is nothing to register by hand. An app can receive the sign-in on an `https://` address, on `localhost`, or on its own scheme: `cursor://`, `vscode://`, `vscode-insiders://`, `windsurf://`, or one with a dot such as `com.example.app:/`.
+
+### ChatGPT
+
+In ChatGPT on the web, open **Plugins**, select the plus button and then **Add custom MCP server**. Enter the URL of Nimbus and choose OAuth. ChatGPT offers this on its Business, Enterprise and Edu plans, and an admin may have to add it.
 
 ### Claude (web, desktop and mobile)
 
 1. In Claude, open **Customize → Connectors**, select **Add** and then **Add custom connector**.
-2. Enter the URL of Nimbus, for example `https://nimbus.example.com/mcp`. Select **Continue** and then **Add**.
+2. Enter the URL of Nimbus. Select **Continue** and then **Add**.
 3. Select **Connect**, sign in to Nimbus and choose what Claude may do.
 
 On a Team or Enterprise plan an owner adds the connector in the organization settings first. Every member then connects with their own Nimbus account.
@@ -105,7 +130,27 @@ claude mcp add --transport http nimbus https://nimbus.example.com/mcp
 claude mcp login nimbus
 ```
 
-The second command opens Nimbus to sign in. In Claude Code itself, `/mcp` does the same. Add `--scope user` to the first command to have Nimbus in every project.
+In Claude Code itself, `/mcp` signs in too. Add `--scope user` to the first command to have Nimbus in every project.
+
+### Codex
+
+```bash
+codex mcp add nimbus --url https://nimbus.example.com/mcp
+```
+
+This opens Nimbus to sign in. To do that again later, run `codex mcp login nimbus`.
+
+### Cursor
+
+Put the config file above in `~/.cursor/mcp.json`, or in `.cursor/mcp.json` for one project. Cursor then asks you to sign in.
+
+### Gemini CLI
+
+```bash
+gemini mcp add --transport http nimbus https://nimbus.example.com/mcp
+```
+
+Then run `/mcp auth nimbus` in Gemini CLI to sign in. Add `--scope user` to the command to have Nimbus in every project.
 
 ### Home Assistant
 
@@ -126,9 +171,9 @@ The [Model Context Protocol integration](https://www.home-assistant.io/integrati
 
 Home Assistant uses tools only, so the `nimbus://dashboard` resource is not available there.
 
-### Other apps
+### VS Code
 
-Enter the URL and look for an option such as **OAuth** or **Sign in**. The app needs the **Streamable HTTP** transport and OAuth with PKCE. Nimbus supports client ID metadata documents and dynamic client registration, so there is nothing to register by hand. An app can receive the sign-in on an `https://` address, on `localhost`, or on its own scheme: `cursor://`, `vscode://`, `vscode-insiders://`, `windsurf://`, or one with a dot such as `com.example.app:/`.
+Run **MCP: Add Server** from the Command Palette, choose **HTTP** and enter the URL of Nimbus. VS Code opens Nimbus to sign in.
 
 ### See and disconnect apps
 

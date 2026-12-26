@@ -215,18 +215,22 @@
     },
     "connect": {
       "title": "Connecter un assistant",
-      "description": "Saisissez cette adresse dans Claude ou une autre application d’IA. Elle ouvre Nimbus, où vous vous connectez et choisissez ce que l’application peut faire.",
+      "description": "Saisissez cette adresse dans votre application d’IA. Elle ouvre Nimbus, où vous vous connectez et choisissez ce que l’application peut faire.",
       "copy": "Copier",
       "copied": "Copié !",
-      "needsHttps": "Cette adresse n’utilise pas HTTPS. De nombreuses applications, comme Claude Code, refusent alors la connexion. Ouvrez Nimbus en HTTPS ou utilisez un jeton d’API.",
-      "claude": {
-        "title": "Claude sur le web, l’ordinateur et le mobile",
-        "add": "Dans Claude, ouvrez Customize → Connectors, cliquez sur Add et choisissez Add custom connector.",
-        "paste": "Collez l’adresse, cliquez sur Continue puis sur Add.",
-        "signIn": "Cliquez sur Connect et connectez-vous à Nimbus.",
-        "reachable": "Claude se connecte depuis Internet : Nimbus doit donc y être accessible en HTTPS."
+      "needsHttps": "Cette adresse n’utilise pas HTTPS. De nombreuses applications refusent alors la connexion. Ouvrez Nimbus en HTTPS ou utilisez un jeton d’API.",
+      "app": {
+        "title": "Dans les réglages d’une application",
+        "add": "Cherchez les serveurs MCP, les connecteurs ou les plugins et ajoutez-en un.",
+        "paste": "Collez l’adresse. Si l’application demande un type, choisissez HTTP.",
+        "signIn": "Connectez-vous à Nimbus quand l’application l’ouvre.",
+        "reachable": "Une application qui fonctionne sur Internet, comme ChatGPT ou Claude sur le web, ne peut se connecter que si Nimbus y est accessible en HTTPS."
       },
-      "claudeCode": "Exécutez ces commandes dans un terminal. La seconde ouvre Nimbus pour vous connecter.",
+      "file": {
+        "title": "Dans un fichier de configuration",
+        "description": "De nombreux éditeurs de code et applications de terminal lisent leurs serveurs MCP dans un fichier, souvent mcp.json."
+      },
+      "docs": "La <link>documentation</link> décrit les étapes pour ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant et VS Code (en anglais).",
       "token": "Pour une application qui ne sait pas se connecter, un <link>jeton d’API</link> avec la portée MCP fonctionne aussi."
     },
     "apps": {

@@ -93,9 +93,8 @@ describe('ConnectInstructions', () => {
     const user = userEvent.setup()
     at('same-origin', 'https://nimbus.example:8443')
     expect(screen.getByText('https://nimbus.example:8443/mcp')).toBeInTheDocument()
-    expect(
-      screen.getByText('claude mcp add --transport http nimbus https://nimbus.example:8443/mcp')
-    ).toBeInTheDocument()
+    const config = screen.getByText(/mcpServers/).textContent!
+    expect(JSON.parse(config).mcpServers.nimbus.url).toBe('https://nimbus.example:8443/mcp')
     expect(screen.queryByText(/has no HTTPS/)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Copy' }))

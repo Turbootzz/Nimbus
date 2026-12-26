@@ -14,7 +14,13 @@ function canSignIn(url: string): boolean {
   return protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
 }
 
-// How to connect an AI app: the address, and the steps for Claude
+const DOCS = 'https://github.com/Turbootzz/Nimbus/blob/main/docs/MCP.md#connect-with-only-the-url'
+
+// The format most apps with a config file share
+const configFile = (url: string) =>
+  JSON.stringify({ mcpServers: { nimbus: { type: 'http', url } } }, null, 2)
+
+// How to connect an AI app. The same for every app; what differs is in the docs.
 export default function ConnectInstructions() {
   const t = useTranslations('assistants.connect')
   const [copied, setCopied] = useState(false)
@@ -56,23 +62,34 @@ export default function ConnectInstructions() {
 
       <div className="grid gap-6 sm:grid-cols-2">
         <div>
-          <h3 className="text-text-primary mb-2 text-sm font-semibold">{t('claude.title')}</h3>
+          <h3 className="text-text-primary mb-2 text-sm font-semibold">{t('app.title')}</h3>
           <ol className="text-text-secondary list-decimal space-y-1 pl-5 text-sm">
-            <li>{t('claude.add')}</li>
-            <li>{t('claude.paste')}</li>
-            <li>{t('claude.signIn')}</li>
+            <li>{t('app.add')}</li>
+            <li>{t('app.paste')}</li>
+            <li>{t('app.signIn')}</li>
           </ol>
-          <p className="text-text-muted mt-2 text-xs">{t('claude.reachable')}</p>
+          <p className="text-text-muted mt-2 text-xs">{t('app.reachable')}</p>
         </div>
         <div className="min-w-0">
-          <h3 className="text-text-primary mb-2 text-sm font-semibold">Claude Code</h3>
-          <p className="text-text-secondary mb-2 text-sm">{t('claudeCode')}</p>
-          <code className={codeStyle}>claude mcp add --transport http nimbus {url}</code>
-          <code className={`${codeStyle} mt-2`}>claude mcp login nimbus</code>
+          <h3 className="text-text-primary mb-2 text-sm font-semibold">{t('file.title')}</h3>
+          <p className="text-text-secondary mb-2 text-sm">{t('file.description')}</p>
+          <code className={`${codeStyle} whitespace-pre-wrap`}>{configFile(url)}</code>
         </div>
       </div>
 
       <p className="text-text-secondary mt-6 text-sm">
+        {t.rich('docs', {
+          link: (chunks) => (
+            <a
+              href={DOCS}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary hover:underline"
+            >
+              {chunks}
+            </a>
+          ),
+        })}{' '}
         {t.rich('token', {
           link: (chunks) => (
             <Link href="/settings/api-tokens" className="text-primary hover:underline">

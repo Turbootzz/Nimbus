@@ -215,18 +215,22 @@
     },
     "connect": {
       "title": "Einen Assistenten verbinden",
-      "description": "Gib diese Adresse in Claude oder einer anderen KI-App ein. Sie öffnet Nimbus, wo du dich anmeldest und auswählst, was die App darf.",
+      "description": "Gib diese Adresse in deiner KI-App ein. Sie öffnet Nimbus, wo du dich anmeldest und auswählst, was die App darf.",
       "copy": "Kopieren",
       "copied": "Kopiert!",
-      "needsHttps": "Diese Adresse hat kein HTTPS. Viele Apps, zum Beispiel Claude Code, verweigern dann die Anmeldung. Öffne Nimbus über HTTPS oder verwende ein API-Token.",
-      "claude": {
-        "title": "Claude im Web, auf dem Desktop und mobil",
-        "add": "Öffne in Claude Customize → Connectors, klicke auf Add und wähle Add custom connector.",
-        "paste": "Füge die Adresse ein, klicke auf Continue und dann auf Add.",
-        "signIn": "Klicke auf Connect und melde dich bei Nimbus an.",
-        "reachable": "Claude verbindet sich aus dem Internet, daher muss Nimbus dort über HTTPS erreichbar sein."
+      "needsHttps": "Diese Adresse hat kein HTTPS. Viele Apps verweigern dann die Anmeldung. Öffne Nimbus über HTTPS oder verwende ein API-Token.",
+      "app": {
+        "title": "In den Einstellungen einer App",
+        "add": "Suche nach MCP-Servern, Connectors oder Plugins und füge einen Eintrag hinzu.",
+        "paste": "Füge die Adresse ein. Fragt die App nach einem Typ, wähle HTTP.",
+        "signIn": "Melde dich bei Nimbus an, sobald die App es öffnet.",
+        "reachable": "Eine App, die im Internet läuft, zum Beispiel ChatGPT oder Claude im Web, kann sich nur verbinden, wenn Nimbus von dort über HTTPS erreichbar ist."
       },
-      "claudeCode": "Führe diese Befehle in einem Terminal aus. Der zweite öffnet Nimbus zum Anmelden.",
+      "file": {
+        "title": "In einer Konfigurationsdatei",
+        "description": "Viele Code-Editoren und Terminal-Apps lesen ihre MCP-Server aus einer Datei, oft mcp.json."
+      },
+      "docs": "Die <link>Dokumentation</link> enthält die Schritte für ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant und VS Code (auf Englisch).",
       "token": "Für eine App, die sich nicht anmelden kann, funktioniert auch ein <link>API-Token</link> mit der Berechtigung MCP."
     },
     "apps": {

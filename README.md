@@ -212,18 +212,13 @@ Nimbus uses **convention over configuration** — sensible defaults are applied 
 
 ### 🤖 AI assistants (MCP)
 
-Nimbus has a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`, so Claude, Open WebUI or another MCP client can answer "what is down?" or "how was Jellyfin's uptime this week?" from your dashboard. If you allow it, it can also build and change the dashboard for you: boards, groups, services, widgets, integrations and the look. **Settings → AI assistants** lists what it did, and you can undo it for 7 days. Nimbus itself holds no AI keys.
+Nimbus has a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`, so any AI app that supports MCP can answer "what is down?" or "how was Jellyfin's uptime this week?" from your dashboard. If you allow it, it can also build and change the dashboard for you: boards, groups, services, widgets, integrations and the look. **Settings → AI assistants** lists what it did, and you can undo it for 7 days. Nimbus itself holds no AI keys.
 
-Enter the URL of your Nimbus with `/mcp` behind it as a connector in Claude or another AI app. The app opens Nimbus, where you sign in and choose whether it may only read, or change things too. In Claude Code:
-
-```bash
-claude mcp add --transport http nimbus https://nimbus.example.com/mcp
-claude mcp login nimbus
-```
+Enter the URL of your Nimbus with `/mcp` behind it in your AI app, as an MCP server or connector. The app opens Nimbus, where you sign in and choose whether it may only read, or change things too. The steps for ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant, VS Code and other apps are in [docs/MCP.md](docs/MCP.md#connect-with-only-the-url).
 
 This needs HTTPS, unless the app runs on the same computer as Nimbus. Without it, or for an app that can't sign in, use a token with the **MCP** scope from **Settings → API Tokens**.
 
-Setup per app, the tools and the security notes are in [docs/MCP.md](docs/MCP.md). The same tokens give scripts scoped access to the REST API, see [API Tokens](docs/CONFIGURATION.md#api-tokens).
+The tools and the security notes are in [docs/MCP.md](docs/MCP.md) too. The same tokens give scripts scoped access to the REST API, see [API Tokens](docs/CONFIGURATION.md#api-tokens).
 
 **For production**, set custom secrets in a `.env` file:
 ```bash
@@ -296,7 +291,7 @@ Run `make help` for all available commands.
 | [INTEGRATIONS.md](docs/INTEGRATIONS.md) | Supported apps and how to add one |
 | [NOTIFICATIONS.md](docs/NOTIFICATIONS.md) | Alerts through webhooks, Discord, Slack, ntfy, Gotify, Telegram and Pushover |
 | [BOARDS.md](docs/BOARDS.md) | Several boards, the shared board and kiosk mode for wall screens |
-| [MCP.md](docs/MCP.md) | Connect Claude, Open WebUI or Home Assistant to your dashboard |
+| [MCP.md](docs/MCP.md) | Connect an AI app to your dashboard |
 | [PWA.md](docs/PWA.md) | Install Nimbus as an app, offline behaviour |
 | [THEMING.md](docs/THEMING.md) | Theme presets, fonts, icon source, custom CSS and theme files |
 | [TRANSLATING.md](docs/TRANSLATING.md) | Languages, improving a translation, adding a language |

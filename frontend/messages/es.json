@@ -215,18 +215,22 @@
     },
     "connect": {
       "title": "Conectar un asistente",
-      "description": "Introduce esta dirección en Claude u otra app de IA. Se abre Nimbus, donde inicias sesión y eliges qué puede hacer la app.",
+      "description": "Introduce esta dirección en tu app de IA. Se abre Nimbus, donde inicias sesión y eliges qué puede hacer la app.",
       "copy": "Copiar",
       "copied": "¡Copiado!",
-      "needsHttps": "Esta dirección no usa HTTPS. Muchas apps, como Claude Code, se niegan entonces a iniciar sesión. Abre Nimbus con HTTPS o usa un token de API.",
-      "claude": {
-        "title": "Claude en la web, el escritorio y el móvil",
-        "add": "En Claude, abre Customize → Connectors, pulsa Add y elige Add custom connector.",
-        "paste": "Pega la dirección, pulsa Continue y después Add.",
-        "signIn": "Pulsa Connect e inicia sesión en Nimbus.",
-        "reachable": "Claude se conecta desde internet, así que Nimbus tiene que estar accesible allí con HTTPS."
+      "needsHttps": "Esta dirección no usa HTTPS. Muchas apps se niegan entonces a iniciar sesión. Abre Nimbus con HTTPS o usa un token de API.",
+      "app": {
+        "title": "En los ajustes de una app",
+        "add": "Busca servidores MCP, conectores o plugins y añade uno.",
+        "paste": "Pega la dirección. Si la app pide un tipo, elige HTTP.",
+        "signIn": "Inicia sesión en Nimbus cuando la app lo abra.",
+        "reachable": "Una app que funciona en internet, como ChatGPT o Claude en la web, solo puede conectarse si Nimbus está accesible desde allí con HTTPS."
       },
-      "claudeCode": "Ejecuta estos comandos en una terminal. El segundo abre Nimbus para iniciar sesión.",
+      "file": {
+        "title": "En un archivo de configuración",
+        "description": "Muchos editores de código y apps de terminal leen sus servidores MCP de un archivo, a menudo mcp.json."
+      },
+      "docs": "La <link>documentación</link> tiene los pasos para ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant y VS Code (en inglés).",
       "token": "Para una app que no puede iniciar sesión, también sirve un <link>token de API</link> con el permiso MCP."
     },
     "apps": {

@@ -215,18 +215,22 @@
     },
     "connect": {
       "title": "Connect an assistant",
-      "description": "Enter this address in Claude or another AI app. It opens Nimbus, where you sign in and choose what the app may do.",
+      "description": "Enter this address in your AI app. It opens Nimbus, where you sign in and choose what the app may do.",
       "copy": "Copy",
       "copied": "Copied!",
-      "needsHttps": "This address has no HTTPS. Many apps, such as Claude Code, then refuse to sign in. Open Nimbus over HTTPS, or use an API token.",
-      "claude": {
-        "title": "Claude on the web, desktop and mobile",
-        "add": "In Claude, open Customize → Connectors, press Add and choose Add custom connector.",
-        "paste": "Paste the address, press Continue and then Add.",
-        "signIn": "Press Connect and sign in to Nimbus.",
-        "reachable": "Claude connects from the internet, so Nimbus must be reachable there over HTTPS."
+      "needsHttps": "This address has no HTTPS. Many apps then refuse to sign in. Open Nimbus over HTTPS, or use an API token.",
+      "app": {
+        "title": "In the settings of an app",
+        "add": "Look for MCP servers, connectors or plugins and add one.",
+        "paste": "Paste the address. If the app asks for a type, choose HTTP.",
+        "signIn": "Sign in to Nimbus when the app opens it.",
+        "reachable": "An app that runs on the internet, such as ChatGPT or Claude on the web, can only connect when Nimbus is reachable from there over HTTPS."
       },
-      "claudeCode": "Run these in a terminal. The second one opens Nimbus to sign in.",
+      "file": {
+        "title": "In a config file",
+        "description": "Many code editors and terminal apps read their MCP servers from a file, often mcp.json."
+      },
+      "docs": "The <link>documentation</link> has the steps for ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant and VS Code.",
       "token": "For an app that can’t sign in, an <link>API token</link> with the MCP scope works too."
     },
     "apps": {
