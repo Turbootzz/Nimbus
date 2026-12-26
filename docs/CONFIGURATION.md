@@ -81,6 +81,7 @@ postgres://nimbus:password@localhost:5432/nimbus?sslmode=disable
 | `CORS_ORIGINS` | *none* | Comma-separated allowed origins (optional in unified mode) |
 | `COOKIE_SECURE` | `false` | Set to `true` for HTTPS |
 | `COOKIE_DOMAIN` | - | Cookie domain restriction |
+| `FRONTEND_URL` | `http://localhost:3000` | Address of the web UI, for password reset links and for the way back after signing in with a provider |
 
 > **Note:** When using the unified `turboot/nimbus` Docker image, `CORS_ORIGINS` is not needed — the built-in nginx proxy handles same-origin requests.
 
@@ -258,7 +259,7 @@ Each token only gets the scopes you select.
 | `read:metrics` | Read uptime metrics, status history and the Prometheus export |
 | `read:widgets` | Read widgets (secrets masked) and the dashboard data |
 | `write:services` | Create, change, delete, reorder and recheck services and groups. Includes `read:services` |
-| `mcp` | Use the [MCP endpoint](MCP.md) at `/mcp` |
+| `mcp` | Use the [MCP endpoint](MCP.md) at `/mcp`. Only for apps that can't [sign in](MCP.md#connect-with-only-the-url) |
 | `write:dashboard` | Let the MCP tools change the dashboard. Needs `mcp`, and does nothing outside `/mcp` |
 
 In the REST API:
@@ -938,13 +939,15 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
+
+`Host` and `X-Forwarded-Proto` tell Nimbus which address you use. AI apps that [sign in to `/mcp`](MCP.md#behind-a-reverse-proxy) need both.
 
 ### Separate Containers (Legacy)
 
