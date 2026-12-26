@@ -148,6 +148,68 @@
     "page": {
       "title": "AI-assistenten",
       "description": "Laat een AI-assistent je dashboard aanpassen en draai terug wat die deed"
+    },
+    "changes": {
+      "title": "Recente wijzigingen",
+      "description": "Wat AI-assistenten de afgelopen 7 dagen op je dashboard hebben gewijzigd. Ongedaan maken zet alles terug zoals het was; opnieuw uitvoeren kan ook.",
+      "empty": "Nog niets. Wat een assistent wijzigt, verschijnt hier.",
+      "loadFailed": "Wijzigingen laden mislukt",
+      "failed": "Dat is niet gelukt. Probeer het opnieuw.",
+      "undo": "Ongedaan maken",
+      "redo": "Opnieuw uitvoeren",
+      "undone": "ongedaan gemaakt",
+      "untitled": "{count, plural, one {# wijziging} other {# wijzigingen}}",
+      "details": "{count, plural, one {# onderdeel} other {# onderdelen}}",
+      "more": "En nog {count}.",
+      "notRestored": "Ongedaan maken zet verwijderde services terug, maar niet hun uptimegeschiedenis.",
+      "actions": {
+        "created": "Toegevoegd",
+        "changed": "Gewijzigd",
+        "deleted": "Verwijderd"
+      },
+      "kinds": {
+        "board": "Board",
+        "group": "Groep",
+        "integration": "Integratie",
+        "service": "Service",
+        "widget": "Widget",
+        "preferences": "Je instellingen"
+      },
+      "fields": {
+        "name": "naam",
+        "address": "adres",
+        "icon": "pictogram",
+        "description": "beschrijving",
+        "position": "positie",
+        "size": "formaat",
+        "group": "groep",
+        "board": "board",
+        "integration": "integratie",
+        "credentials": "inloggegevens",
+        "monitoring": "monitoring",
+        "style": "stijl",
+        "theme": "thema",
+        "wallpaper": "achtergrond",
+        "tiles": "tegels",
+        "layout": "indeling",
+        "status_strip": "statusbalk",
+        "custom_css": "eigen CSS",
+        "language": "taal",
+        "settings": "instellingen"
+      },
+      "conflicts": {
+        "changed": "{item} is daarna nog bewerkt.",
+        "in_use": "{item} zou worden verwijderd, maar andere tegels gebruiken die nu.",
+        "board_not_empty": "{item} zou worden verwijderd, maar er zijn daarna dingen aan toegevoegd. Verplaats of verwijder die eerst.",
+        "slug_taken": "{item} kan niet terugkomen: een ander board heeft nu dat adres.",
+        "limit": "Er is geen ruimte om alles terug te zetten. Verwijder eerst wat boards, integraties of widgets."
+      },
+      "confirm": {
+        "undoTitle": "Ongedaan maken en nieuwere bewerkingen overschrijven?",
+        "redoTitle": "Opnieuw uitvoeren en nieuwere bewerkingen overschrijven?",
+        "message": "Als je doorgaat, gaan die nieuwere bewerkingen verloren.",
+        "overwrite": "Overschrijven"
+      }
     }
   },
   "auth": {

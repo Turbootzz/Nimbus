@@ -46,6 +46,7 @@ import {
   useEditMode,
 } from '@/lib/dashboard-store'
 import { refreshBoards, useBoards } from '@/hooks/useBoards'
+import { onDashboardChange } from '@/lib/user-events'
 import { useKiosk } from '@/hooks/useKiosk'
 import { BOARD_NOT_FOUND, boardHref, defaultBoard, getLastBoard, homeRedirect } from '@/lib/boards'
 import StatusStrip from '@/components/StatusStrip'
@@ -325,6 +326,17 @@ export default function DashboardView({ board }: DashboardViewProps) {
     return () => clearInterval(timer)
   }, [kiosk])
 
+  // An AI assistant changed the dashboard: show it, after the moves that
+  // still have to be saved
+  useEffect(
+    () =>
+      onDashboardChange(() => {
+        refetching.current = true
+        tileSaves.current = tileSaves.current.then(refetch)
+      }),
+    []
+  )
+
   // Live updates: health checks and widget data arrive over SSE; while the
   // stream is down the hook falls back to polling every 30 seconds
   const resyncServices = useCallback(async () => {
@@ -572,8 +584,14 @@ export default function DashboardView({ board }: DashboardViewProps) {
   const tileSaves = useRef(Promise.resolve())
   const queuedSaves = useRef(0)
   const saveFailed = useRef(false)
-  // Set while the server's order loads after a failed save
+  // Set while the server's order loads, after a failed save or a change by an
+  // AI assistant
   const refetching = useRef(false)
+  const refetch = async () => {
+    refetching.current = true
+    await fetchData(true)
+    refetching.current = false
+  }
   const tilesRef = useRef(tiles)
   useEffect(() => {
     tilesRef.current = tiles
@@ -590,8 +608,8 @@ export default function DashboardView({ board }: DashboardViewProps) {
   // any, and every position if the order changed, so services and widgets
   // never share one
   const saveTileMove = (key: string, order: Tile[], group?: Group) => {
-    // The server's order, loading after a failed save, would replace a
-    // move made now: none is taken until it is in
+    // The server's order would replace a move made while it loads: none is
+    // taken until it is in
     if (refetching.current) return
     let before = tiles
     const moved = order.find((tile) => tileKey(tile) === key)
@@ -618,9 +636,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
       // once no move waits, show what it has
       if (--queuedSaves.current === 0 && saveFailed.current) {
         saveFailed.current = false
-        refetching.current = true
-        await fetchData(true)
-        refetching.current = false
+        await refetch()
       }
     })
   }

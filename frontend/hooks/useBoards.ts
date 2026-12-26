@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { api } from '@/lib/api'
+import { onDashboardChange } from '@/lib/user-events'
 import type { Board } from '@/types'
 
 // The boards the user sees, loaded once and shared by the switcher, the
@@ -63,6 +64,8 @@ export function refreshBoards(): Promise<void> {
   })
   return queued
 }
+
+if (typeof window !== 'undefined') onDashboardChange(refreshBoards)
 
 export function getBoardsSnapshot(): Board[] {
   return state.boards

@@ -935,6 +935,58 @@ export interface ConvertResult {
   warnings: string[]
 }
 
+// What the user sees of a changed item (fieldNames in dashboard_changes.go)
+export type AssistantChangeField =
+  | 'name'
+  | 'address'
+  | 'icon'
+  | 'description'
+  | 'position'
+  | 'size'
+  | 'group'
+  | 'board'
+  | 'integration'
+  | 'credentials'
+  | 'monitoring'
+  | 'style'
+  | 'theme'
+  | 'wallpaper'
+  | 'tiles'
+  | 'layout'
+  | 'status_strip'
+  | 'custom_css'
+  | 'language'
+  | 'settings'
+
+// What an AI assistant did to one item. fields say what changed on an item
+// that already existed.
+export interface AssistantItemChange {
+  kind: 'board' | 'group' | 'integration' | 'service' | 'widget' | 'preferences'
+  id: string
+  name: string
+  action: 'created' | 'changed' | 'deleted'
+  fields?: AssistantChangeField[]
+}
+
+// One change an AI assistant made to the dashboard
+export interface AssistantChange {
+  id: string
+  client: string // the app that made it
+  note: string // what the assistant said about it
+  items: AssistantItemChange[]
+  created_at: string
+  undone_at: string | null
+  expires_at: string // when it can't be undone anymore
+}
+
+// Why undoing a change asks first, or can't
+export interface AssistantChangeConflict {
+  kind: AssistantItemChange['kind'] | ''
+  name: string
+  reason: 'changed' | 'in_use' | 'board_not_empty' | 'slug_taken' | 'limit'
+  blocking: boolean // can't be forced
+}
+
 export interface ImportSummary {
   mode: ImportMode
   dry_run: boolean

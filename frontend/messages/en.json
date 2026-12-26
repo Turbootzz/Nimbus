@@ -148,6 +148,68 @@
     "page": {
       "title": "AI assistants",
       "description": "Let an AI assistant change your dashboard, and undo what it did"
+    },
+    "changes": {
+      "title": "Recent changes",
+      "description": "What AI assistants changed on your dashboard in the last 7 days. Undo puts everything back the way it was; you can redo it too.",
+      "empty": "Nothing yet. What an assistant changes appears here.",
+      "loadFailed": "Failed to load the changes",
+      "failed": "That did not work. Try again.",
+      "undo": "Undo",
+      "redo": "Redo",
+      "undone": "undone",
+      "untitled": "{count, plural, one {# change} other {# changes}}",
+      "details": "{count, plural, one {# item} other {# items}}",
+      "more": "And {count} more.",
+      "notRestored": "Undo brings back deleted services, but not their uptime history.",
+      "actions": {
+        "created": "Added",
+        "changed": "Changed",
+        "deleted": "Deleted"
+      },
+      "kinds": {
+        "board": "Board",
+        "group": "Group",
+        "integration": "Integration",
+        "service": "Service",
+        "widget": "Widget",
+        "preferences": "Your settings"
+      },
+      "fields": {
+        "name": "name",
+        "address": "address",
+        "icon": "icon",
+        "description": "description",
+        "position": "position",
+        "size": "size",
+        "group": "group",
+        "board": "board",
+        "integration": "integration",
+        "credentials": "credentials",
+        "monitoring": "monitoring",
+        "style": "style",
+        "theme": "theme",
+        "wallpaper": "wallpaper",
+        "tiles": "tiles",
+        "layout": "layout",
+        "status_strip": "status strip",
+        "custom_css": "custom CSS",
+        "language": "language",
+        "settings": "settings"
+      },
+      "conflicts": {
+        "changed": "{item} was edited again since.",
+        "in_use": "{item} would be deleted, but other tiles use it now.",
+        "board_not_empty": "{item} would be deleted, but things were added to it since. Move or delete those first.",
+        "slug_taken": "{item} can’t come back: another board has its address now.",
+        "limit": "There is no room to put everything back. Delete some boards, integrations or widgets first."
+      },
+      "confirm": {
+        "undoTitle": "Undo and overwrite newer edits?",
+        "redoTitle": "Redo and overwrite newer edits?",
+        "message": "If you continue, those newer edits are lost.",
+        "overwrite": "Overwrite"
+      }
     }
   },
   "auth": {

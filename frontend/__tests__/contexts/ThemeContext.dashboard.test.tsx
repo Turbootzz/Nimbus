@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext'
 import { api } from '@/lib/api'
+import { announceDashboardChange } from '@/lib/user-events'
 import { getLayoutPendingSnapshot, getLayoutSnapshot } from '@/lib/layout-store'
 
 vi.mock('@/lib/api', () => ({
@@ -138,5 +139,18 @@ describe('ThemeContext group display', () => {
     expect(result.current.groupDisplay).toBe('sections')
     expect(store.groupDisplay).toBe('sections')
     expect(api.updatePreferences).toHaveBeenCalledWith({ group_display: 'sections' })
+  })
+})
+
+describe('ThemeContext when an assistant changes the dashboard', () => {
+  it('shows the new settings, also one the user picked before', async () => {
+    preferences({ layout_mode: 'classic', theme_accent_color: '#111111' })
+    const result = await loadTheme()
+    await act(async () => result.current.setLayoutMode('classic'))
+
+    preferences({ layout_mode: 'canvas', theme_accent_color: '#222222' })
+    await act(async () => announceDashboardChange())
+    await waitFor(() => expect(result.current.accentColor).toBe('#222222'))
+    expect(getLayoutSnapshot()).toBe('canvas')
   })
 })

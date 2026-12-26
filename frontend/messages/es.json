@@ -148,6 +148,68 @@
     "page": {
       "title": "Asistentes de IA",
       "description": "Deja que un asistente de IA cambie tu panel y deshaz lo que hizo"
+    },
+    "changes": {
+      "title": "Cambios recientes",
+      "description": "Lo que los asistentes de IA cambiaron en tu panel en los últimos 7 días. Deshacer lo deja todo como estaba; también puedes rehacerlo.",
+      "empty": "Nada todavía. Lo que cambie un asistente aparecerá aquí.",
+      "loadFailed": "No se pudieron cargar los cambios",
+      "failed": "No ha funcionado. Inténtalo de nuevo.",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "undone": "deshecho",
+      "untitled": "{count, plural, one {# cambio} other {# cambios}}",
+      "details": "{count, plural, one {# elemento} other {# elementos}}",
+      "more": "Y {count} más.",
+      "notRestored": "Deshacer recupera los servicios eliminados, pero no su historial de disponibilidad.",
+      "actions": {
+        "created": "Añadido",
+        "changed": "Cambiado",
+        "deleted": "Eliminado"
+      },
+      "kinds": {
+        "board": "Tablero",
+        "group": "Grupo",
+        "integration": "Integración",
+        "service": "Servicio",
+        "widget": "Widget",
+        "preferences": "Tus ajustes"
+      },
+      "fields": {
+        "name": "nombre",
+        "address": "dirección",
+        "icon": "icono",
+        "description": "descripción",
+        "position": "posición",
+        "size": "tamaño",
+        "group": "grupo",
+        "board": "tablero",
+        "integration": "integración",
+        "credentials": "credenciales",
+        "monitoring": "monitorización",
+        "style": "estilo",
+        "theme": "tema",
+        "wallpaper": "fondo",
+        "tiles": "tarjetas",
+        "layout": "diseño",
+        "status_strip": "barra de estado",
+        "custom_css": "CSS personalizado",
+        "language": "idioma",
+        "settings": "ajustes"
+      },
+      "conflicts": {
+        "changed": "{item}: editado de nuevo desde entonces.",
+        "in_use": "{item} se eliminaría, pero ahora lo usan otras tarjetas.",
+        "board_not_empty": "{item} se eliminaría, pero desde entonces se le añadieron cosas. Muévelas o elimínalas primero.",
+        "slug_taken": "{item} no puede volver: otro tablero tiene ahora su dirección.",
+        "limit": "No hay sitio para recuperarlo todo. Elimina antes algunos tableros, integraciones o widgets."
+      },
+      "confirm": {
+        "undoTitle": "¿Deshacer y sobrescribir cambios más recientes?",
+        "redoTitle": "¿Rehacer y sobrescribir cambios más recientes?",
+        "message": "Si continúas, esos cambios más recientes se perderán.",
+        "overwrite": "Sobrescribir"
+      }
     }
   },
   "auth": {

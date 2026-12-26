@@ -148,6 +148,68 @@
     "page": {
       "title": "Assistants IA",
       "description": "Laissez un assistant IA modifier votre tableau de bord et annulez ce qu’il a fait"
+    },
+    "changes": {
+      "title": "Modifications récentes",
+      "description": "Ce que les assistants IA ont modifié sur votre tableau de bord ces 7 derniers jours. Annuler remet tout comme avant ; vous pouvez aussi rétablir.",
+      "empty": "Rien pour l’instant. Ce qu’un assistant modifie apparaît ici.",
+      "loadFailed": "Échec du chargement des modifications",
+      "failed": "Cela n’a pas fonctionné. Réessayez.",
+      "undo": "Annuler",
+      "redo": "Rétablir",
+      "undone": "annulé",
+      "untitled": "{count, plural, one {# modification} other {# modifications}}",
+      "details": "{count, plural, one {# élément} other {# éléments}}",
+      "more": "Et {count} de plus.",
+      "notRestored": "Annuler ramène les services supprimés, mais pas leur historique de disponibilité.",
+      "actions": {
+        "created": "Ajout",
+        "changed": "Modification",
+        "deleted": "Suppression"
+      },
+      "kinds": {
+        "board": "Board",
+        "group": "Groupe",
+        "integration": "Intégration",
+        "service": "Service",
+        "widget": "Widget",
+        "preferences": "Vos paramètres"
+      },
+      "fields": {
+        "name": "nom",
+        "address": "adresse",
+        "icon": "icône",
+        "description": "description",
+        "position": "position",
+        "size": "taille",
+        "group": "groupe",
+        "board": "board",
+        "integration": "intégration",
+        "credentials": "identifiants",
+        "monitoring": "surveillance",
+        "style": "style",
+        "theme": "thème",
+        "wallpaper": "fond d’écran",
+        "tiles": "tuiles",
+        "layout": "disposition",
+        "status_strip": "barre d’état",
+        "custom_css": "CSS personnalisé",
+        "language": "langue",
+        "settings": "paramètres"
+      },
+      "conflicts": {
+        "changed": "{item} : modifié à nouveau depuis.",
+        "in_use": "{item} serait supprimé, mais d’autres tuiles l’utilisent maintenant.",
+        "board_not_empty": "{item} serait supprimé, mais des éléments y ont été ajoutés depuis. Déplacez-les ou supprimez-les d’abord.",
+        "slug_taken": "{item} ne peut pas revenir : un autre board a maintenant son adresse.",
+        "limit": "Il n’y a pas assez de place pour tout remettre. Supprimez d’abord des boards, intégrations ou widgets."
+      },
+      "confirm": {
+        "undoTitle": "Annuler et écraser les modifications plus récentes ?",
+        "redoTitle": "Rétablir et écraser les modifications plus récentes ?",
+        "message": "Si vous continuez, ces modifications plus récentes seront perdues.",
+        "overwrite": "Écraser"
+      }
     }
   },
   "auth": {

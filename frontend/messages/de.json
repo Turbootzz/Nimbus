@@ -148,6 +148,68 @@
     "page": {
       "title": "KI-Assistenten",
       "description": "Lass einen KI-Assistenten dein Dashboard ändern und mach seine Änderungen rückgängig"
+    },
+    "changes": {
+      "title": "Letzte Änderungen",
+      "description": "Was KI-Assistenten in den letzten 7 Tagen an deinem Dashboard geändert haben. Rückgängig machen stellt alles wieder her; Wiederholen geht auch.",
+      "empty": "Noch nichts. Was ein Assistent ändert, erscheint hier.",
+      "loadFailed": "Änderungen konnten nicht geladen werden",
+      "failed": "Das hat nicht geklappt. Versuche es noch einmal.",
+      "undo": "Rückgängig machen",
+      "redo": "Wiederholen",
+      "undone": "rückgängig gemacht",
+      "untitled": "{count, plural, one {# Änderung} other {# Änderungen}}",
+      "details": "{count, plural, one {# Element} other {# Elemente}}",
+      "more": "Und {count} weitere.",
+      "notRestored": "Rückgängig machen bringt gelöschte Dienste zurück, aber nicht ihren Verfügbarkeitsverlauf.",
+      "actions": {
+        "created": "Hinzugefügt",
+        "changed": "Geändert",
+        "deleted": "Gelöscht"
+      },
+      "kinds": {
+        "board": "Board",
+        "group": "Gruppe",
+        "integration": "Integration",
+        "service": "Dienst",
+        "widget": "Widget",
+        "preferences": "Deine Einstellungen"
+      },
+      "fields": {
+        "name": "Name",
+        "address": "Adresse",
+        "icon": "Symbol",
+        "description": "Beschreibung",
+        "position": "Position",
+        "size": "Größe",
+        "group": "Gruppe",
+        "board": "Board",
+        "integration": "Integration",
+        "credentials": "Zugangsdaten",
+        "monitoring": "Überwachung",
+        "style": "Stil",
+        "theme": "Design",
+        "wallpaper": "Hintergrundbild",
+        "tiles": "Kacheln",
+        "layout": "Layout",
+        "status_strip": "Statusleiste",
+        "custom_css": "eigenes CSS",
+        "language": "Sprache",
+        "settings": "Einstellungen"
+      },
+      "conflicts": {
+        "changed": "{item} wurde danach noch bearbeitet.",
+        "in_use": "{item} würde gelöscht, wird jetzt aber von anderen Kacheln verwendet.",
+        "board_not_empty": "{item} würde gelöscht, enthält aber inzwischen neue Elemente. Verschiebe oder lösche sie zuerst.",
+        "slug_taken": "{item} kann nicht zurückkommen: Ein anderes Board hat jetzt diese Adresse.",
+        "limit": "Es ist kein Platz, um alles wiederherzustellen. Lösche zuerst einige Boards, Integrationen oder Widgets."
+      },
+      "confirm": {
+        "undoTitle": "Rückgängig machen und neuere Änderungen überschreiben?",
+        "redoTitle": "Wiederholen und neuere Änderungen überschreiben?",
+        "message": "Wenn du fortfährst, gehen diese neueren Änderungen verloren.",
+        "overwrite": "Überschreiben"
+      }
     }
   },
   "auth": {

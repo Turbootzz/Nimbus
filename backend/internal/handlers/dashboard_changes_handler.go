@@ -34,9 +34,8 @@ func (h *DashboardChangesHandler) List(c *fiber.Ctx) error {
 }
 
 // Undo puts back what a change did, Redo does it again. When that would
-// overwrite newer edits they answer 409 with the conflicts in details and do
-// nothing;
-// {"force": true} overwrites them.
+// overwrite newer edits they do nothing and answer 409 with the conflicts in
+// details; {"force": true} overwrites them.
 func (h *DashboardChangesHandler) Undo(c *fiber.Ctx) error { return h.revert(c, false) }
 
 func (h *DashboardChangesHandler) Redo(c *fiber.Ctx) error { return h.revert(c, true) }

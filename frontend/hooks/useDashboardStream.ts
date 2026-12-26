@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
 import { BOARD_NOT_FOUND } from '@/lib/boards'
+import { announceDashboardChange } from '@/lib/user-events'
 import { getApiUrl } from '@/lib/utils/api-url'
 import type { ServiceStatusEvent, Snapshot } from '@/types'
 
@@ -138,6 +139,12 @@ export function useDashboardStream({ boardId, onServiceStatus, onResync }: Dashb
 
       source.addEventListener('service_status', (event) => {
         handlers.current.onServiceStatus(JSON.parse((event as MessageEvent).data))
+      })
+
+      // An AI assistant changed something; new widgets have data to load too
+      source.addEventListener('dashboard_changed', () => {
+        announceDashboardChange()
+        loadData()
       })
 
       source.onerror = () => {

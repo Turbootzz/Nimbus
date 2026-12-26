@@ -1,4 +1,5 @@
 import type {
+  AssistantChange,
   LoginRequest,
   RegisterRequest,
   AuthResponse,
@@ -617,6 +618,27 @@ class ApiClient {
       method: 'POST',
       body: config,
       headers: { 'Content-Type': 'text/plain' },
+    })
+  }
+
+  // ============================================
+  // What AI assistants changed
+  // ============================================
+
+  async getAssistantChanges(): Promise<ApiResponse<AssistantChange[]>> {
+    return this.request<AssistantChange[]>('/dashboard/changes')
+  }
+
+  // Undoes a change, or does it again. When that would overwrite newer edits
+  // nothing happens and error.details holds the conflicts; force overwrites.
+  async revertAssistantChange(
+    id: string,
+    action: 'undo' | 'redo',
+    force = false
+  ): Promise<ApiResponse<AssistantChange>> {
+    return this.request<AssistantChange>(`/dashboard/changes/${id}/${action}`, {
+      method: 'POST',
+      body: JSON.stringify({ force }),
     })
   }
 

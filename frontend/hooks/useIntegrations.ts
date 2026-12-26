@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
+import { onDashboardChange } from '@/lib/user-events'
 import type { Integration, IntegrationKindMeta } from '@/types'
 
 /**
@@ -32,6 +33,7 @@ export function useIntegrations() {
 
   useEffect(() => {
     reload()
+    return onDashboardChange(reload)
   }, [reload])
 
   return { integrations, setIntegrations, kinds, isLoading, error, reload }

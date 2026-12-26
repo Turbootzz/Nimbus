@@ -11,6 +11,7 @@ import NewServicePage from '@/app/(dashboard)/services/new/page'
 import { getBoardsSnapshot, refreshBoards, resetBoards } from '@/hooks/useBoards'
 import { setBoardOnScreen, useBoardReadOnly } from '@/lib/dashboard-store'
 import { api } from '@/lib/api'
+import { announceDashboardChange } from '@/lib/user-events'
 import type { Board, CardSize, Group, Service, Tile, Widget } from '@/types'
 
 const replace = vi.fn()
@@ -518,6 +519,24 @@ describe('DashboardView', () => {
     await drop('service:s1', 'service:s2')
     expect(shown()).toEqual(['s2', 's1'])
     await waitFor(() => expect(api.reorderTiles).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows what an assistant changed, after the moves still being saved', async () => {
+    const s2 = { ...service, id: 's2', position: 1 }
+    vi.mocked(api.getServices)
+      .mockResolvedValueOnce({ data: [service, s2] })
+      .mockResolvedValueOnce({ data: [{ ...service, id: 's3' }] })
+    let saved!: (response: { data: undefined }) => void
+    vi.mocked(api.reorderTiles).mockReturnValueOnce(new Promise((resolve) => (saved = resolve)))
+    render(<DashboardView />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }))
+    await drop('service:s1', 'service:s2')
+    await act(async () => announceDashboardChange())
+    expect(api.getServices).toHaveBeenCalledTimes(1)
+
+    await act(async () => saved({ data: undefined }))
+    await waitFor(() => expect(shown()).toEqual(['s3']))
+    expect(screen.queryByText('Loading dashboard...')).not.toBeInTheDocument()
   })
 
   it('undoes only the size of a resize that failed after an edit was saved', async () => {

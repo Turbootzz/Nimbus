@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDashboardStream } from '@/hooks/useDashboardStream'
 import { api } from '@/lib/api'
+import { onDashboardChange } from '@/lib/user-events'
 import type { Snapshot } from '@/types'
 
 vi.mock('@/lib/api', () => ({
@@ -219,5 +220,17 @@ describe('useDashboardStream', () => {
     })
     expect(api.getDashboardData).toHaveBeenCalledTimes(2)
     expect(result.current.snapshots['widget:w1'].payload).toEqual({ t: 1 })
+  })
+
+  it('tells the page and loads data when an assistant changed the dashboard', async () => {
+    const changed = vi.fn()
+    const stop = onDashboardChange(changed)
+    setup()
+    await waitFor(() => expect(api.getDashboardData).toHaveBeenCalledOnce())
+
+    FakeEventSource.latest().emit('dashboard_changed', {})
+    expect(changed).toHaveBeenCalledOnce()
+    await waitFor(() => expect(api.getDashboardData).toHaveBeenCalledTimes(2))
+    stop()
   })
 })

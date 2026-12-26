@@ -1,6 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
+import RecentChanges from '@/components/assistants/RecentChanges'
 
 export default function AssistantsPage() {
   const t = useTranslations('assistants.page')
@@ -11,6 +12,7 @@ export default function AssistantsPage() {
         <h1 className="text-text-primary mb-2 text-2xl font-bold sm:text-3xl">{t('title')}</h1>
         <p className="text-text-secondary text-sm sm:text-base">{t('description')}</p>
       </div>
+      <RecentChanges />
     </div>
   )
 }
