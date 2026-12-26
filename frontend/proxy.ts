@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server'
 import { jwtVerify } from 'jose'
 import { fetchPublicStatus } from '@/lib/status-page'
 import { PUBLIC_PAGE_HEADER } from '@/i18n/locale'
+import { loginUrl } from '@/lib/return-path'
 
 /**
  * Next.js Proxy for Server-Side Authentication
@@ -24,7 +25,14 @@ const publicPaths = ['/login', '/register']
 const SHOW_LANDING_PAGE = process.env.SHOW_LANDING_PAGE === 'true'
 
 // Define protected routes that require authentication
-const protectedPaths = ['/dashboard', '/board', '/services', '/settings', '/admin']
+const protectedPaths = [
+  '/dashboard',
+  '/board',
+  '/services',
+  '/settings',
+  '/admin',
+  '/oauth/authorize',
+]
 
 // fail-fast validation
 const JWT_SECRET = process.env.JWT_SECRET
@@ -100,18 +108,17 @@ export default async function proxy(request: NextRequest) {
 
   // If accessing a protected path, validate the token
   if (isProtectedPath) {
+    const login = new URL(loginUrl(pathname + request.nextUrl.search), request.url)
     if (!authToken) {
       // No token at all - redirect to login
-      const loginUrl = new URL('/login', request.url)
-      return NextResponse.redirect(loginUrl)
+      return NextResponse.redirect(login)
     }
 
     // Validate token locally (fast, no backend call)
     const isValid = await validateToken(authToken)
     if (!isValid) {
       // Token is invalid or expired - clear cookie and redirect to login
-      const loginUrl = new URL('/login', request.url)
-      const redirectResponse = NextResponse.redirect(loginUrl)
+      const redirectResponse = NextResponse.redirect(login)
       // Clear the invalid cookie
       redirectResponse.cookies.set('auth_token', '', {
         maxAge: 0,

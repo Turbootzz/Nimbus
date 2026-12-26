@@ -31,6 +31,8 @@ import type {
   ApiToken,
   ApiTokenCreateRequest,
   ApiTokenCreateResponse,
+  ConnectRequest,
+  ConnectedApp,
   SetupStatusResponse,
   RegistrationStatusResponse,
   SystemSetting,
@@ -64,6 +66,7 @@ import type {
 } from '@/types'
 import { getApiUrl as getClientApiUrl } from '@/lib/utils/api-url'
 import { bindApiCacheTo, clearApiCache } from '@/lib/pwa'
+import { loginUrl } from '@/lib/return-path'
 
 const getApiUrl = (): string | undefined => {
   const defaultPort = '8080'
@@ -175,7 +178,7 @@ class ApiClient {
             !window.location.pathname.startsWith('/login') &&
             !window.location.pathname.startsWith('/register')
           ) {
-            window.location.href = '/login'
+            window.location.href = loginUrl(window.location.pathname + window.location.search)
           }
         }
 
@@ -781,6 +784,35 @@ class ApiClient {
 
   async deleteApiToken(id: string): Promise<ApiResponse<void>> {
     return this.request<void>(`/tokens/${id}`, {
+      method: 'DELETE',
+    })
+  }
+
+  // ============================================
+  // AI apps that sign in to /mcp
+  // ============================================
+
+  // query is that of the consent page, "?" included: the app's own request
+  async getConnectRequest(query: string): Promise<ApiResponse<ConnectRequest>> {
+    return this.request<ConnectRequest>(`/oauth/authorize${query}`)
+  }
+
+  async answerConnectRequest(
+    query: string,
+    answer: { approve: boolean; write: boolean }
+  ): Promise<ApiResponse<{ redirect_to: string }>> {
+    return this.request<{ redirect_to: string }>(`/oauth/authorize${query}`, {
+      method: 'POST',
+      body: JSON.stringify(answer),
+    })
+  }
+
+  async getConnectedApps(): Promise<ApiResponse<ConnectedApp[]>> {
+    return this.request<ConnectedApp[]>('/oauth/connections')
+  }
+
+  async disconnectApp(id: string): Promise<ApiResponse<void>> {
+    return this.request<void>(`/oauth/connections/${id}`, {
       method: 'DELETE',
     })
   }

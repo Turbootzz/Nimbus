@@ -814,6 +814,26 @@ export interface ApiTokenCreateResponse {
   api_token: ApiToken
 }
 
+// An AI app that asks to connect to /mcp
+export interface ConnectRequest {
+  app_name: string
+  app_host: string // where the app proved to be from; "" when it proved nothing
+  return_host: string // where the browser goes next
+  local: boolean // that is an app on the user's own device
+  write: boolean // it asks to change the dashboard
+  email: string // who is signed in
+}
+
+export interface ConnectedApp {
+  id: string
+  name: string
+  host: string
+  verified: boolean // host is the app's own, not only where the browser went
+  write: boolean
+  created_at: string
+  last_used_at: string | null
+}
+
 // Password reset types
 export interface ForgotPasswordRequest {
   email: string

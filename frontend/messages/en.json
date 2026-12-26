@@ -212,6 +212,77 @@
         "message": "If you continue, those newer edits are lost.",
         "overwrite": "Overwrite"
       }
+    },
+    "connect": {
+      "title": "Connect an assistant",
+      "description": "Enter this address in your AI app. It opens Nimbus, where you sign in and choose what the app may do.",
+      "copy": "Copy",
+      "copied": "Copied!",
+      "needsHttps": "This address has no HTTPS. Many apps then refuse to sign in. Open Nimbus over HTTPS, or use an API token.",
+      "app": {
+        "title": "In the settings of an app",
+        "add": "Look for MCP servers, connectors or plugins and add one.",
+        "paste": "Paste the address. If the app asks for a type, choose HTTP.",
+        "signIn": "Sign in to Nimbus when the app opens it.",
+        "reachable": "An app that runs on the internet, such as ChatGPT or Claude on the web, can only connect when Nimbus is reachable from there over HTTPS."
+      },
+      "file": {
+        "title": "In a config file",
+        "description": "Many code editors and terminal apps read their MCP servers from a file, often mcp.json."
+      },
+      "docs": "The <link>documentation</link> has the steps for ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant and VS Code.",
+      "token": "For an app that can’t sign in, an <link>API token</link> with the MCP scope works too."
+    },
+    "apps": {
+      "title": "Connected apps",
+      "empty": "No apps connected yet.",
+      "read": "Read only",
+      "write": "Read and change",
+      "unverified": "{host} · name not verified",
+      "dates": "Connected {created} · Last used {lastUsed}",
+      "never": "Never",
+      "disconnect": "Disconnect",
+      "disconnectLabel": "Disconnect {name}",
+      "confirm": {
+        "title": "Disconnect {name}?",
+        "message": "The app stops working with Nimbus right away. You can connect it again later."
+      }
+    },
+    "consent": {
+      "loading": "Loading...",
+      "title": "Connect {app}?",
+      "subtitle": "This app wants to use your Nimbus dashboard",
+      "from": "App from",
+      "returnsTo": "Takes you back to",
+      "account": "Signed in as",
+      "unverified": "This app registered itself, so Nimbus can’t check its name. Only continue if you started connecting it just now.",
+      "local": "You go back to an app on your own device, and Nimbus can’t see which one that is. Only continue if you started connecting it just now.",
+      "access": "What may it do?",
+      "read": {
+        "label": "Read only",
+        "description": "See your services, their status and uptime, and what your widgets show"
+      },
+      "write": {
+        "label": "Read and change",
+        "description": "Also change boards, groups, services, widgets, integrations and the look. Every change can be undone for 7 days"
+      },
+      "cancel": "Cancel",
+      "connect": "Connect",
+      "manage": "You can disconnect the app at any time under Settings → AI assistants.",
+      "done": {
+        "title": "Done",
+        "message": "Go back to {app}. You can close this page."
+      },
+      "problem": {
+        "title": "This app can’t be connected",
+        "unknown_app": "Nimbus doesn’t know this app. Remove Nimbus from the app, add it again and retry.",
+        "app_unreadable": "Nimbus couldn’t read who this app is from its website. Check that Nimbus can reach the internet, and try again.",
+        "redirect_mismatch": "The app wants to send you to an address that isn’t registered as its own. Somebody may be trying to trick you, so Nimbus stops here.",
+        "invalid_request": "The app’s request is not one Nimbus can answer.",
+        "other": "Something went wrong. Please try again.",
+        "back": "Back to the app",
+        "dashboard": "Go to the dashboard"
+      }
     }
   },
   "auth": {

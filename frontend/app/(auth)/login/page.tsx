@@ -10,12 +10,14 @@ import { ThemedInput } from '@/components/ui/ThemedInput'
 import { useHoverStyle, hoverStyles } from '@/hooks/useHoverStyle'
 import { api } from '@/lib/api'
 import { clearApiCache } from '@/lib/pwa'
+import { returnPath } from '@/lib/return-path'
 import type { OAuthProvider } from '@/types'
 
 function LoginForm() {
   const t = useTranslations('auth.login')
   const router = useRouter()
   const searchParams = useSearchParams()
+  const next = returnPath(searchParams.get('next'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(false)
@@ -130,8 +132,7 @@ function LoginForm() {
       // A different user may have used this device before
       await clearApiCache()
 
-      // Redirect to dashboard
-      window.location.href = '/dashboard'
+      window.location.href = next
     } catch (err) {
       setError(t('errors.failed'))
       console.error('Login error:', err)
@@ -293,16 +294,16 @@ function LoginForm() {
 
           <div className="space-y-3">
             {oauthProviders.includes('google') && (
-              <OAuthButton provider="google" redirectTo="/dashboard" rememberMe={rememberMe} />
+              <OAuthButton provider="google" redirectTo={next} rememberMe={rememberMe} />
             )}
             {oauthProviders.includes('github') && (
-              <OAuthButton provider="github" redirectTo="/dashboard" rememberMe={rememberMe} />
+              <OAuthButton provider="github" redirectTo={next} rememberMe={rememberMe} />
             )}
             {oauthProviders.includes('discord') && (
-              <OAuthButton provider="discord" redirectTo="/dashboard" rememberMe={rememberMe} />
+              <OAuthButton provider="discord" redirectTo={next} rememberMe={rememberMe} />
             )}
             {oauthProviders.includes('oidc') && (
-              <OAuthButton provider="oidc" redirectTo="/dashboard" rememberMe={rememberMe} />
+              <OAuthButton provider="oidc" redirectTo={next} rememberMe={rememberMe} />
             )}
           </div>
         </>
