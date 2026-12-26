@@ -10,13 +10,14 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/nimbus/backend/internal/handlers"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/utils"
@@ -34,13 +35,15 @@ const (
 	// or an app that refreshes twice at once
 	refreshGrace = 30 * time.Second
 
-	// Apps that registered themselves and that no user connected yet
-	maxUnusedClients = 100
+	// Per connection, in 15 minutes. One an hour is normal; every one adds a
+	// row that stays for refreshTokenLifetime.
+	maxRefreshes = 30
 )
 
 // Prefixes of what is handed out. Not utils.APITokenPrefix: the REST API must
 // not take these for API tokens.
 const (
+	clientPrefix  = "nimoauth_app_"
 	codePrefix    = "nimoauth_code_"
 	accessPrefix  = "nimoauth_at_"
 	refreshPrefix = "nimoauth_rt_"
@@ -68,7 +71,7 @@ func New(repo *repository.OAuthGrantRepository) *Server {
 // client is an app that wants to sign in
 type client struct {
 	id   string
-	name string
+	name string // cleanName
 	// host is who the app says it is, proven by the document on it. Empty for
 	// an app that registered itself: then nothing backs the name.
 	host         string
@@ -82,14 +85,57 @@ func (s *Server) client(ctx context.Context, clientID string) (*client, error) {
 	if isDocumentID(clientID) {
 		return s.documents.get(ctx, clientID)
 	}
-	registered, err := s.repo.GetClient(ctx, clientID)
-	if errors.Is(err, repository.ErrOAuthClientNotFound) {
-		return nil, errUnknownClient
+	return registeredClient(clientID)
+}
+
+// registration is what an app that registers itself (RFC 7591) says about
+// itself. Its client ID is this in base64, so nothing is stored: nobody can
+// fill the database, and an app is never forgotten. The ID is not signed,
+// because anyone can register anything anyway.
+type registration struct {
+	Name         string   `json:"n"`
+	RedirectURIs []string `json:"r"`
+}
+
+// register returns the app that a registration makes
+func register(name string, redirectURIs []string) (*client, error) {
+	if len(redirectURIs) == 0 || len(redirectURIs) > 10 {
+		return nil, &tokenError{"invalid_redirect_uri", "Between 1 and 10 redirect_uris are needed"}
 	}
+	for _, uri := range redirectURIs {
+		if _, ok := parseRedirectURI(uri); !ok {
+			return nil, &tokenError{"invalid_redirect_uri",
+				fmt.Sprintf("%.200q is not allowed: use https, http to localhost, or an app scheme such as com.example.app:/", uri)}
+		}
+	}
+	if name = cleanName(name); name == "" {
+		name = destination(redirectURIs[0]).host
+	}
+	raw, err := json.Marshal(registration{name, redirectURIs})
 	if err != nil {
 		return nil, err
 	}
-	return &client{id: registered.ID, name: registered.Name, redirectURIs: registered.RedirectURIs}, nil
+	id := clientPrefix + base64.RawURLEncoding.EncodeToString(raw)
+	if len(id) > maxClientID {
+		return nil, &tokenError{"invalid_redirect_uri", "The client_name and redirect_uris are too long together"}
+	}
+	return &client{id: id, name: name, redirectURIs: redirectURIs}, nil
+}
+
+// registeredClient reads the app back from its ID, with the same checks:
+// anyone can make up an ID
+func registeredClient(id string) (*client, error) {
+	encoded, ok := strings.CutPrefix(id, clientPrefix)
+	raw, err := base64.RawURLEncoding.DecodeString(encoded)
+	var app registration
+	if !ok || err != nil || json.Unmarshal(raw, &app) != nil {
+		return nil, errUnknownClient
+	}
+	found, err := register(app.Name, app.RedirectURIs)
+	if err != nil || found.id != id {
+		return nil, errUnknownClient
+	}
+	return found, nil
 }
 
 // cleanName makes the name an app gives itself safe to show: no control or
@@ -137,7 +183,10 @@ type tokenError struct{ code, description string }
 
 func (e *tokenError) Error() string { return e.code + ": " + e.description }
 
-var errInvalidGrant = &tokenError{"invalid_grant", "The code or refresh token is unknown, expired or was used before"}
+var (
+	errInvalidGrant     = &tokenError{"invalid_grant", "The code or refresh token is unknown, expired or was used before"}
+	errTooManyRefreshes = &tokenError{"temporarily_unavailable", "Too many refreshes, try again later"}
+)
 
 // tokenRequest is what an app sends to the token endpoint
 type tokenRequest struct {
@@ -157,13 +206,11 @@ type tokenResponse struct {
 // exchange trades a code or refresh token for an access token and a new
 // refresh token
 func (s *Server) exchange(ctx context.Context, req tokenRequest) (*tokenResponse, error) {
-	// An app whose registration was cleaned up has to hear that: it then
-	// registers again instead of trying the old ID for ever
+	// With another client ID an app has to hear that: it then registers again
+	// instead of trying the same one for ever
 	if !isDocumentID(req.clientID) {
-		if _, err := s.repo.GetClient(ctx, req.clientID); errors.Is(err, repository.ErrOAuthClientNotFound) {
+		if _, err := registeredClient(req.clientID); err != nil {
 			return nil, &tokenError{"invalid_client", "Unknown client_id"}
-		} else if err != nil {
-			return nil, err
 		}
 	}
 
@@ -187,6 +234,9 @@ func (s *Server) exchange(ctx context.Context, req tokenRequest) (*tokenResponse
 		if token.Kind == models.OAuthCode && (grant.RedirectURI != req.redirectURI || !verifyPKCE(token.CodeChallenge, req.verifier)) {
 			return &tokenError{"invalid_grant", "redirect_uri or code_verifier does not match the authorization request"}
 		}
+		if token.Kind == models.OAuthRefreshToken && handlers.IsRateLimited("oauth-refresh:"+grant.ID, maxRefreshes) {
+			return errTooManyRefreshes
+		}
 		return nil
 	}
 
@@ -194,6 +244,8 @@ func (s *Server) exchange(ctx context.Context, req tokenRequest) (*tokenResponse
 	refreshToken, refresh := newToken(refreshPrefix, models.OAuthRefreshToken, now.Add(refreshTokenLifetime))
 	ex.Issue = []models.OAuthToken{access, refresh}
 
+	// A scope in a refresh is ignored; the answer says what the token can do
+	// (RFC 6749, section 3.3)
 	grant, err := s.repo.Exchange(ctx, ex)
 	if errors.Is(err, repository.ErrOAuthTokenInvalid) {
 		return nil, errInvalidGrant
@@ -242,27 +294,9 @@ func (s *Server) Authenticate(ctx context.Context, accessToken string) (*models.
 	return s.repo.GetByAccessToken(ctx, utils.HashAPIToken(accessToken), s.now())
 }
 
-// DeleteExpired removes expired codes and tokens, and apps nobody uses
+// DeleteExpired removes expired codes and tokens
 func (s *Server) DeleteExpired(ctx context.Context) (int64, error) {
 	return s.repo.DeleteExpired(ctx, s.now())
-}
-
-// register stores an app that registers itself (RFC 7591)
-func (s *Server) register(ctx context.Context, name string, redirectURIs []string) (*models.OAuthClient, error) {
-	if len(redirectURIs) == 0 || len(redirectURIs) > 10 {
-		return nil, &tokenError{"invalid_redirect_uri", "Between 1 and 10 redirect_uris are needed"}
-	}
-	for _, uri := range redirectURIs {
-		if _, ok := parseRedirectURI(uri); !ok {
-			return nil, &tokenError{"invalid_redirect_uri",
-				fmt.Sprintf("%.200q is not allowed: use https, http to localhost, or an app scheme such as com.example.app:/", uri)}
-		}
-	}
-	registered := &models.OAuthClient{Name: cleanName(name), RedirectURIs: slices.Clone(redirectURIs)}
-	if registered.Name == "" {
-		registered.Name = destination(redirectURIs[0]).host
-	}
-	return registered, s.repo.CreateClient(ctx, registered, maxUnusedClients)
 }
 
 // target is where a redirect URI leads, for the user to read

@@ -289,9 +289,10 @@ func (s *OAuthService) GetRememberMeFromState(stateToken string) bool {
 	return rememberMe
 }
 
-// GetRedirectFromState returns where the user wanted to go after signing in
+// GetRedirectFromState returns where the user wanted to go after signing in.
+// Also for an expired state, like GetLinkUserFromState.
 func (s *OAuthService) GetRedirectFromState(stateToken string) string {
-	claims, err := s.stateClaims(stateToken)
+	claims, err := s.stateClaims(stateToken, jwt.WithoutClaimsValidation())
 	if err != nil {
 		return ""
 	}

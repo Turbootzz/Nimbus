@@ -399,6 +399,7 @@ func TestAuthorize_DescribesTheRequest(t *testing.T) {
 	_, got = describe(n.request(registered["client_id"].(string), appRedirect))
 	assert.Equal(t, "Some app", got["app_name"])
 	assert.Equal(t, "", got["app_host"], "nothing backs the name")
+	assert.Equal(t, false, got["write"], "so changing is not preselected")
 }
 
 func TestAuthorize_RefusesBadRequests(t *testing.T) {
@@ -682,6 +683,41 @@ func TestToken_RefreshRotates(t *testing.T) {
 	assert.Empty(t, n.connections(t, alice))
 }
 
+// Somebody who used a stolen token within the grace has tokens too. That does
+// not last: only one of the two can go on.
+func TestToken_RefreshHasNoSecondLife(t *testing.T) {
+	n := newNimbus(t)
+	first := n.signIn(t, alice, true)
+	_, app := n.token(t, refreshForm(first.Refresh))
+	_, thief := n.token(t, refreshForm(first.Refresh))
+	require.NotEmpty(t, thief.Refresh)
+
+	n.wait(time.Hour)
+	status, thief := n.token(t, refreshForm(thief.Refresh))
+	require.Equal(t, http.StatusOK, status)
+	require.Len(t, n.connections(t, alice), 1)
+	_, got := n.token(t, refreshForm(app.Refresh))
+	assert.Equal(t, "invalid_grant", got.Error)
+	assert.False(t, n.works(t, thief.Access))
+	assert.Empty(t, n.connections(t, alice))
+}
+
+func TestToken_RefreshIsLimited(t *testing.T) {
+	n := newNimbus(t)
+	current, other := n.signIn(t, alice, true), n.signIn(t, alice, true)
+	status := http.StatusOK
+	for range 30 {
+		status, current = n.token(t, refreshForm(current.Refresh))
+		require.Equal(t, http.StatusOK, status)
+	}
+	status, got := n.token(t, refreshForm(current.Refresh))
+	assert.Equal(t, http.StatusTooManyRequests, status)
+	assert.Equal(t, "temporarily_unavailable", got.Error)
+	assert.True(t, n.works(t, current.Access), "it ends nothing")
+	status, _ = n.token(t, refreshForm(other.Refresh))
+	assert.Equal(t, http.StatusOK, status, "per connection")
+}
+
 func TestToken_RefreshIsBoundToTheApp(t *testing.T) {
 	n := newNimbus(t)
 	first := n.signIn(t, alice, true)
@@ -816,6 +852,7 @@ func TestRegister(t *testing.T) {
 
 	for _, uris := range [][]string{
 		nil, {"javascript:alert(1)"}, {"https://claude.example/callback", "http://evil.example/"}, make([]string, 11),
+		{"https://claude.example/" + strings.Repeat("a", 1000)},
 	} {
 		status, got := n.register(t, uris...)
 		assert.Equal(t, http.StatusBadRequest, status, uris)
@@ -823,32 +860,30 @@ func TestRegister(t *testing.T) {
 	}
 	resp, _ := n.send(t, "POST", "/api/v1/oauth/register", "not json")
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-
-	// 6 so far; 20 in 15 minutes is the limit for one visitor
-	for range 14 {
-		status, _ = n.register(t, "https://claude.example/callback")
-		assert.Equal(t, http.StatusCreated, status)
-	}
-	status, _ = n.register(t, "https://claude.example/callback")
-	assert.Equal(t, http.StatusTooManyRequests, status)
 }
 
-// Anyone can register apps, but that never pushes out one a user connected
-func TestRegister_IsCapped(t *testing.T) {
+// The ID of an app that registered itself holds what it said, and anyone can
+// make one up: it gets the checks of a registration
+func TestRegister_IDIsNotTrusted(t *testing.T) {
 	n := newNimbus(t)
-	_, kept := n.register(t, appRedirect)
-	req := n.request(kept["client_id"].(string), appRedirect)
-	n.approved(t, alice, req.Encode(), false)
-	_, err := n.db.Exec(`INSERT INTO oauth_clients (name, redirect_uris, created_at)
-		SELECT 'Flood', '{https://x.example/}', CURRENT_TIMESTAMP - i * INTERVAL '1 second' FROM generate_series(1, 150) i`)
-	require.NoError(t, err)
+	id := func(raw string) string { return "nimoauth_app_" + base64.RawURLEncoding.EncodeToString([]byte(raw)) }
+	_, registered := n.register(t, appRedirect)
+	require.Equal(t, id(`{"n":"Some app","r":["`+appRedirect+`"]}`), registered["client_id"])
 
-	status, _ := n.register(t, appRedirect)
-	require.Equal(t, http.StatusCreated, status)
-	var unused, used int
-	require.NoError(t, n.db.QueryRow(`SELECT COUNT(*) FILTER (WHERE last_used_at IS NULL), COUNT(*) FILTER (WHERE last_used_at IS NOT NULL) FROM oauth_clients`).Scan(&unused, &used))
-	assert.Equal(t, 100, unused)
-	assert.Equal(t, 1, used)
+	for _, made := range []string{
+		"", "nimoauth_app_", "nimoauth_app_!", id("null"), id("not json"), id(`{"n":"App","r":[]}`), testutil.ID("app"),
+		id(`{"n":"App","r":["` + appRedirect + `","javascript:alert(1)"]}`),
+		id(`{"n":"Cla\u202eude","r":["` + appRedirect + `"]}`),
+		id(`{"n":"App","r":["` + appRedirect + `"],"x":1}`),
+		id(`{"n":"App","r":["` + appRedirect + strings.Repeat("a", 1000) + `"]}`),
+	} {
+		resp, body := n.answer(t, alice, n.request(made, appRedirect).Encode(), `{"approve":true}`)
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode, made)
+		assert.Contains(t, body, "unknown_app", made)
+		status, got := n.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"x"}, "client_id": {made}})
+		assert.Equal(t, http.StatusUnauthorized, status, "the app hears that it has to register again")
+		assert.Equal(t, "invalid_client", got.Error)
+	}
 }
 
 func TestDeleteExpired(t *testing.T) {
@@ -861,15 +896,12 @@ func TestDeleteExpired(t *testing.T) {
 		_, err := n.server.DeleteExpired(t.Context())
 		require.NoError(t, err)
 	}
-	_, unused := n.register(t, appRedirect)
-	_, registered := n.register(t, appRedirect)
-	req := n.request(registered["client_id"].(string), appRedirect)
+	req := n.request(documentApp, appRedirect)
 	form := codeForm(req, n.approved(t, alice, req.Encode(), true).Get("code"))
 	abandoned := n.request(documentApp, appRedirect)
 	n.approved(t, alice, abandoned.Encode(), true)
 
 	clean()
-	assert.Equal(t, 2, count("oauth_clients"))
 	assert.Equal(t, 2, count("oauth_grants"), "waiting for the app to trade its code")
 	status, got := n.token(t, form)
 	require.Equal(t, http.StatusOK, status)
@@ -879,17 +911,12 @@ func TestDeleteExpired(t *testing.T) {
 	clean()
 	assert.Equal(t, 1, count("oauth_grants"))
 	assert.Equal(t, 1, count("oauth_tokens"), "only the refresh token")
-	assert.Equal(t, 1, count("oauth_clients"))
-	status, _ = n.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"x"}, "client_id": {unused["client_id"].(string)}})
-	assert.Equal(t, http.StatusUnauthorized, status, "the app hears that it has to register again")
-	refresh := refreshForm(got.Refresh)
-	refresh.Set("client_id", registered["client_id"].(string))
-	status, _ = n.token(t, refresh)
+	status, _ = n.token(t, refreshForm(got.Refresh))
 	assert.Equal(t, http.StatusOK, status)
 
 	n.wait(91 * 24 * time.Hour)
 	clean()
-	for _, table := range []string{"oauth_grants", "oauth_tokens", "oauth_clients"} {
+	for _, table := range []string{"oauth_grants", "oauth_tokens"} {
 		assert.Zero(t, count(table), table)
 	}
 }

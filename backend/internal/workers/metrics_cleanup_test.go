@@ -313,9 +313,9 @@ func TestMetricsCleanupWorker_RunCleanup_Integration(t *testing.T) {
 func TestMetricsCleanupWorker_CleansOAuthServer(t *testing.T) {
 	db := setupCleanupTestDB(t)
 	defer db.Close()
-	if _, err := db.Exec(`INSERT INTO oauth_clients (name, redirect_uris, created_at)
-		VALUES ('Never connected', '{https://app.example/}', CURRENT_TIMESTAMP - INTERVAL '2 days')`); err != nil {
-		t.Fatalf("Failed to insert OAuth client: %v", err)
+	if _, err := db.Exec(`INSERT INTO oauth_grants (user_id, client_id, client_name, redirect_uri, resource, scopes)
+		SELECT id, 'x', 'Never finished', 'https://app.example/', 'x', 'mcp' FROM users LIMIT 1`); err != nil {
+		t.Fatalf("Failed to insert OAuth grant: %v", err)
 	}
 
 	worker := NewMetricsCleanupWorker(services.NewMetricsService(repository.NewStatusLogRepository(db), repository.NewServiceRepository(db)), nil, nil)
@@ -323,8 +323,8 @@ func TestMetricsCleanupWorker_CleansOAuthServer(t *testing.T) {
 	worker.runCleanup()
 
 	var left int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM oauth_clients`).Scan(&left); err != nil || left != 0 {
-		t.Errorf("Expected no OAuth clients after cleanup, got %d (%v)", left, err)
+	if err := db.QueryRow(`SELECT COUNT(*) FROM oauth_grants`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("Expected no OAuth grants after cleanup, got %d (%v)", left, err)
 	}
 }
 

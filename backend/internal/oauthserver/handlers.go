@@ -40,7 +40,7 @@ func (s *Server) Mount(app *fiber.App, session ...fiber.Handler) {
 	public := app.Group(apiPath, limitBody)
 	public.Post("/token", s.handleToken)
 	public.Post("/revoke", s.handleRevoke)
-	public.Post("/register", handlers.RateLimit("oauth-register", 20), s.handleRegister)
+	public.Post("/register", s.handleRegister)
 
 	// For the user in the browser. Checking a request can make Nimbus fetch
 	// the app's document, hence the limit.
@@ -239,8 +239,9 @@ func (s *Server) describe(c *fiber.Ctx) error {
 		"app_host":    req.client.host,
 		"return_host": back.host,
 		"local":       back.local,
-		"write":       req.write,
-		"email":       email,
+		// Changing is only preselected for an app that proved who it is
+		"write": req.write && req.client.host != "",
+		"email": email,
 	})
 }
 
@@ -300,8 +301,11 @@ func sendTokenError(c *fiber.Ctx, err error) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "server_error"})
 	}
 	status := fiber.StatusBadRequest
-	if problem.code == "invalid_client" {
+	switch problem.code {
+	case "invalid_client":
 		status = fiber.StatusUnauthorized
+	case errTooManyRefreshes.code:
+		status = fiber.StatusTooManyRequests
 	}
 	return c.Status(status).JSON(fiber.Map{"error": problem.code, "error_description": problem.description})
 }
@@ -371,15 +375,15 @@ func (s *Server) handleRegister(c *fiber.Ctx) error {
 	if err := json.Unmarshal(c.BodyRaw(), &metadata); err != nil {
 		return sendTokenError(c, &tokenError{"invalid_client_metadata", "The body must be a JSON object"})
 	}
-	registered, err := s.register(c.Context(), metadata.ClientName, metadata.RedirectURIs)
+	registered, err := register(metadata.ClientName, metadata.RedirectURIs)
 	if err != nil {
 		return sendTokenError(c, err)
 	}
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
-		"client_id":                  registered.ID,
-		"client_id_issued_at":        registered.CreatedAt.Unix(),
-		"client_name":                registered.Name,
-		"redirect_uris":              registered.RedirectURIs,
+		"client_id":                  registered.id,
+		"client_id_issued_at":        s.now().Unix(),
+		"client_name":                registered.name,
+		"redirect_uris":              registered.redirectURIs,
 		"token_endpoint_auth_method": "none",
 		"grant_types":                []string{"authorization_code", "refresh_token"},
 		"response_types":             []string{"code"},

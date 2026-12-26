@@ -556,7 +556,8 @@ func (h *OAuthHandler) loginUser(c *fiber.Ctx, user *models.User, rememberMe boo
 // and a sign-in must not end on an address somebody else chose.
 func (h *OAuthHandler) returnPath(c *fiber.Ctx) string {
 	path := h.oauthService.GetRedirectFromState(c.Query("state"))
-	if !strings.HasPrefix(path, "/oauth/authorize?") {
+	// It goes into a header, where a line break would start a new one
+	if !strings.HasPrefix(path, "/oauth/authorize?") || strings.ContainsFunc(path, func(r rune) bool { return r <= ' ' || r > '~' }) {
 		return ""
 	}
 	return path

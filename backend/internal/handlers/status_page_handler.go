@@ -61,7 +61,7 @@ func RateLimit(name string, max int) fiber.Handler {
 		if who == "" {
 			who = rateLimitNetwork(visitorIP(c))
 		}
-		if isRateLimited(name+":"+who, max) {
+		if IsRateLimited(name+":"+who, max) {
 			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{"error": "Too many requests"})
 		}
 		return c.Next()

@@ -908,6 +908,9 @@ func TestOAuthHandler_ReturnsToTheConsentPage(t *testing.T) {
 		".evil.example/oauth/authorize?x":               "",
 		"javascript:alert(1)//oauth/authorize?x":        "",
 		"/oauth/authorize?" + strings.Repeat("a", 3000): "",
+		"/oauth/authorize?a=b\r\nSet-Cookie: auth_token=x\r\n\r\n": "",
+		"/oauth/authorize?a=\x00":                                  "",
+		"/oauth/authorize?a=\u560d\u560a":                          "",
 	} {
 		start, err := app.Test(httptest.NewRequest("GET", "/oauth/google?redirect="+url.QueryEscape(redirect), nil))
 		assert.NoError(t, err)
@@ -931,8 +934,19 @@ func TestOAuthHandler_ReturnsToTheConsentPage(t *testing.T) {
 		assert.Equal(t, want, location.Query().Get("next"), redirect)
 	}
 
+	// Signing in took too long: the next try still goes there
+	state, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"redirect_to": consent, "exp": time.Now().Add(-time.Minute).Unix()}).
+		SignedString([]byte("test-state-secret-of-32-characters"))
+	assert.NoError(t, err)
+	late, err := app.Test(httptest.NewRequest("GET", "/oauth/google/callback?code=x&state="+url.QueryEscape(state), nil))
+	assert.NoError(t, err)
+	location, err := url.Parse(late.Header.Get("Location"))
+	assert.NoError(t, err)
+	assert.Equal(t, "/login", location.Path)
+	assert.Equal(t, consent, location.Query().Get("next"))
+
 	// A state Nimbus did not sign says nothing
-	state, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"redirect_to": consent}).SignedString([]byte("another-secret-of-at-least-32-characters"))
+	state, err = jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"redirect_to": consent}).SignedString([]byte("another-secret-of-at-least-32-characters"))
 	assert.NoError(t, err)
 	resp, err := app.Test(httptest.NewRequest("GET", "/signed-in?state="+url.QueryEscape(state), nil))
 	assert.NoError(t, err)

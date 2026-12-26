@@ -81,7 +81,7 @@ A reverse proxy that forwards everything to Nimbus needs no extra rule, as long 
 
 ## Connect with only the URL
 
-An app that supports sign-in for MCP (OAuth) only needs the URL. It opens Nimbus in your browser, where you sign in as usual, see which app is asking, and choose **Read only** or **Read and change**. The app never sees your password.
+An app that supports sign-in for MCP (OAuth) only needs the URL. It opens Nimbus in your browser, where you sign in as usual, see which app is asking, and choose **Read only** or **Read and change**. For an app that can't prove who it is, **Read only** is selected. The app never sees your password.
 
 What to know first:
 
@@ -124,7 +124,7 @@ The [Model Context Protocol integration](https://www.home-assistant.io/integrati
 3. When it asks for credentials, enter the `client_id` from step 1. Nimbus uses no client secret, so enter any text there.
 4. Sign in to Nimbus and choose what Home Assistant may do.
 
-Do this in one go: Nimbus forgets an app that nobody connected within a day. Home Assistant uses tools only, so the `nimbus://dashboard` resource is not available there.
+Home Assistant uses tools only, so the `nimbus://dashboard` resource is not available there.
 
 ### Other apps
 
@@ -132,7 +132,7 @@ Enter the URL and look for an option such as **OAuth** or **Sign in**. The app n
 
 ### See and disconnect apps
 
-**Settings → AI assistants** lists the connected apps, what they may do and when they were last used. **Disconnect** stops an app right away. An app that is not used for 90 days is disconnected by itself. To change what an app may do, disconnect it and connect it again.
+**Settings → AI assistants** lists the connected apps, what they may do and when they were last used. **Disconnect** stops an app right away. An app that is not used for 90 days is disconnected by itself. To change what an app may do, disconnect it and connect it again. Changing your password does not disconnect apps or stop API tokens: do that here and under **Settings → API Tokens**.
 
 ### Behind a reverse proxy
 

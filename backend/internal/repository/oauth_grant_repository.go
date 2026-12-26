@@ -9,15 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/lib/pq"
 	"github.com/nimbus/backend/internal/models"
 )
 
 // Sentinel errors for the OAuth server's repository
 var (
-	ErrOAuthClientNotFound = errors.New("oauth client not found")
-	ErrOAuthGrantNotFound  = errors.New("oauth grant not found")
+	ErrOAuthGrantNotFound = errors.New("oauth grant not found")
 	// ErrOAuthTokenInvalid: unknown, expired or used before
 	ErrOAuthTokenInvalid = errors.New("oauth token invalid")
 )
@@ -29,46 +26,6 @@ type OAuthGrantRepository struct {
 
 func NewOAuthGrantRepository(db *sql.DB) *OAuthGrantRepository {
 	return &OAuthGrantRepository{db: db}
-}
-
-// CreateClient stores an app that registers itself. Anyone can do that, so
-// only the newest maxUnused apps that no user ever connected are kept.
-func (r *OAuthGrantRepository) CreateClient(ctx context.Context, client *models.OAuthClient, maxUnused int) error {
-	err := r.db.QueryRowContext(ctx,
-		`INSERT INTO oauth_clients (name, redirect_uris) VALUES ($1, $2) RETURNING id, created_at`,
-		client.Name, pq.Array(client.RedirectURIs),
-	).Scan(&client.ID, &client.CreatedAt)
-	if err != nil {
-		return fmt.Errorf("failed to create oauth client: %w", err)
-	}
-
-	_, err = r.db.ExecContext(ctx, `
-		DELETE FROM oauth_clients WHERE id IN (
-			SELECT id FROM oauth_clients WHERE last_used_at IS NULL
-			ORDER BY created_at DESC, id OFFSET $1
-		)`, maxUnused)
-	if err != nil {
-		return fmt.Errorf("failed to drop unused oauth clients: %w", err)
-	}
-	return nil
-}
-
-// GetClient finds an app that registered itself
-func (r *OAuthGrantRepository) GetClient(ctx context.Context, id string) (*models.OAuthClient, error) {
-	if _, err := uuid.Parse(id); err != nil {
-		return nil, ErrOAuthClientNotFound
-	}
-	client := &models.OAuthClient{}
-	err := r.db.QueryRowContext(ctx,
-		`SELECT id, name, redirect_uris, created_at FROM oauth_clients WHERE id = $1`, id,
-	).Scan(&client.ID, &client.Name, pq.Array(&client.RedirectURIs), &client.CreatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrOAuthClientNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to get oauth client: %w", err)
-	}
-	return client, nil
 }
 
 // CreateGrant stores what a user allowed an app, with the code the app trades
@@ -89,13 +46,8 @@ func (r *OAuthGrantRepository) CreateGrant(ctx context.Context, grant *models.OA
 	if err != nil {
 		return fmt.Errorf("failed to create oauth grant: %w", err)
 	}
-	if err := insertOAuthToken(ctx, tx, grant.ID, code); err != nil {
+	if err := insertOAuthToken(ctx, tx, grant.ID, "", code); err != nil {
 		return err
-	}
-	// No row for an app with a metadata document
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE oauth_clients SET last_used_at = CURRENT_TIMESTAMP WHERE id::text = $1`, grant.ClientID); err != nil {
-		return fmt.Errorf("failed to update oauth client: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -104,10 +56,12 @@ func (r *OAuthGrantRepository) CreateGrant(ctx context.Context, grant *models.OA
 	return nil
 }
 
-func insertOAuthToken(ctx context.Context, tx *sql.Tx, grantID string, token models.OAuthToken) error {
+// insertOAuthToken stores a token; parent is the hash of the one it was traded
+// for
+func insertOAuthToken(ctx context.Context, tx *sql.Tx, grantID, parent string, token models.OAuthToken) error {
 	_, err := tx.ExecContext(ctx,
-		`INSERT INTO oauth_tokens (token_hash, grant_id, kind, code_challenge, expires_at) VALUES ($1, $2, $3, $4, $5)`,
-		token.Hash, grantID, token.Kind, token.CodeChallenge, token.ExpiresAt)
+		`INSERT INTO oauth_tokens (token_hash, grant_id, kind, parent_hash, code_challenge, expires_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+		token.Hash, grantID, token.Kind, parent, token.CodeChallenge, token.ExpiresAt)
 	if err != nil {
 		return fmt.Errorf("failed to store oauth %s: %w", token.Kind, err)
 	}
@@ -134,7 +88,8 @@ type OAuthExchange struct {
 	Hash, Kind string
 	Now        time.Time
 	// Grace is how long after its first use the token still works, for a
-	// response that got lost or two refreshes at once
+	// response that got lost or two refreshes at once. Of the refresh tokens
+	// it gives out that way only the first one used lives on.
 	Grace time.Duration
 	// Check refuses a request that does not belong to the grant or the code
 	Check func(*models.OAuthGrant, models.OAuthToken) error
@@ -179,7 +134,9 @@ func (r *OAuthGrantRepository) Exchange(ctx context.Context, ex OAuthExchange) (
 	if err := ex.Check(grant, token); err != nil {
 		return nil, err
 	}
-	if token.UsedAt != nil && ex.Now.Sub(*token.UsedAt) >= ex.Grace {
+	// Without a grace any use counts: the clock was read before the lock, so
+	// the second request can have the earlier time
+	if token.UsedAt != nil && (ex.Grace == 0 || ex.Now.Sub(*token.UsedAt) >= ex.Grace) {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM oauth_grants WHERE id = $1`, grant.ID); err != nil {
 			return nil, fmt.Errorf("failed to end oauth grant: %w", err)
 		}
@@ -196,8 +153,16 @@ func (r *OAuthGrantRepository) Exchange(ctx context.Context, ex OAuthExchange) (
 		`UPDATE oauth_tokens SET used_at = COALESCE(used_at, $2) WHERE token_hash = $1`, ex.Hash, ex.Now); err != nil {
 		return nil, fmt.Errorf("failed to use oauth token: %w", err)
 	}
+	// Used long ago, so using one ends the grant. Otherwise somebody who used
+	// a stolen token within the grace could go on next to the app for ever.
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE oauth_tokens SET used_at = 'epoch'
+		WHERE grant_id = $1 AND kind = 'refresh' AND used_at IS NULL AND token_hash <> $2
+			AND parent_hash = (SELECT parent_hash FROM oauth_tokens WHERE token_hash = $2)`, grant.ID, ex.Hash); err != nil {
+		return nil, fmt.Errorf("failed to retire oauth tokens: %w", err)
+	}
 	for _, issued := range ex.Issue {
-		if err := insertOAuthToken(ctx, tx, grant.ID, issued); err != nil {
+		if err := insertOAuthToken(ctx, tx, grant.ID, ex.Hash, issued); err != nil {
 			return nil, err
 		}
 	}
@@ -295,32 +260,17 @@ func (r *OAuthGrantRepository) RevokeToken(ctx context.Context, hash string) err
 	return nil
 }
 
-// Apps that registered themselves are forgotten after a day when no user
-// connected them, and after 90 days when nobody has them connected anymore:
-// an app that still knows its old ID can then connect again.
-const (
-	oauthUnusedClientAge = 24 * time.Hour
-	oauthOldClientAge    = 90 * 24 * time.Hour
-)
-
-// DeleteExpired removes expired codes and tokens, grants without a way to get
-// a token, and apps nobody uses. It returns how many rows are gone.
+// DeleteExpired removes expired codes and tokens, and grants without a way to
+// get a token. It returns how many rows are gone.
 func (r *OAuthGrantRepository) DeleteExpired(ctx context.Context, now time.Time) (int64, error) {
 	var total int64
-	for _, step := range []struct {
-		query string
-		args  []any
-	}{
+	for _, query := range []string{
 		// A code that can still be used keeps its grant
-		{`DELETE FROM oauth_grants g WHERE NOT ` + oauthGrantAlive + ` AND NOT EXISTS (
-			SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id AND t.kind = 'code' AND t.expires_at > $1)`, []any{now}},
-		{`DELETE FROM oauth_tokens WHERE expires_at <= $1`, []any{now}},
-		{`DELETE FROM oauth_clients c
-			WHERE COALESCE(c.last_used_at, c.created_at) < CASE WHEN c.last_used_at IS NULL THEN $1::timestamptz ELSE $2::timestamptz END
-			AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id::text)`,
-			[]any{now.Add(-oauthUnusedClientAge), now.Add(-oauthOldClientAge)}},
+		`DELETE FROM oauth_grants g WHERE NOT ` + oauthGrantAlive + ` AND NOT EXISTS (
+			SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id AND t.kind = 'code' AND t.expires_at > $1)`,
+		`DELETE FROM oauth_tokens WHERE expires_at <= $1`,
 	} {
-		result, err := r.db.ExecContext(ctx, step.query, step.args...)
+		result, err := r.db.ExecContext(ctx, query, now)
 		if err != nil {
 			return total, fmt.Errorf("failed to delete expired oauth rows: %w", err)
 		}

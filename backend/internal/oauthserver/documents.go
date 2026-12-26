@@ -22,6 +22,7 @@ const (
 	maxDocumentBytes = 16 << 10 // the draft recommends 5 KB
 	documentTimeout  = 5 * time.Second
 	maxDocuments     = 100
+	maxClientID      = 1024 // also of an app that registered itself
 
 	defaultDocumentAge = time.Hour
 	// The lower bound covers showing the request and answering it
@@ -74,7 +75,7 @@ func isDocumentID(clientID string) bool {
 // parseDocumentID checks a client ID against section 3 of the draft
 func parseDocumentID(clientID string) (*url.URL, error) {
 	// Plain ASCII only: the user has to recognise the host
-	if len(clientID) > 1024 || strings.ContainsFunc(clientID, func(r rune) bool {
+	if len(clientID) > maxClientID || strings.ContainsFunc(clientID, func(r rune) bool {
 		return r <= ' ' || r > '~' || r == '\\' || r == '#'
 	}) {
 		return nil, errBadClientID
