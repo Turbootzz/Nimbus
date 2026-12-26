@@ -212,6 +212,73 @@
         "message": "Wenn du fortfährst, gehen diese neueren Änderungen verloren.",
         "overwrite": "Überschreiben"
       }
+    },
+    "connect": {
+      "title": "Einen Assistenten verbinden",
+      "description": "Gib diese Adresse in Claude oder einer anderen KI-App ein. Sie öffnet Nimbus, wo du dich anmeldest und auswählst, was die App darf.",
+      "copy": "Kopieren",
+      "copied": "Kopiert!",
+      "needsHttps": "Diese Adresse hat kein HTTPS. Viele Apps, zum Beispiel Claude Code, verweigern dann die Anmeldung. Öffne Nimbus über HTTPS oder verwende ein API-Token.",
+      "claude": {
+        "title": "Claude im Web, auf dem Desktop und mobil",
+        "add": "Öffne in Claude Customize → Connectors, klicke auf Add und wähle Add custom connector.",
+        "paste": "Füge die Adresse ein, klicke auf Continue und dann auf Add.",
+        "signIn": "Klicke auf Connect und melde dich bei Nimbus an.",
+        "reachable": "Claude verbindet sich aus dem Internet, daher muss Nimbus dort über HTTPS erreichbar sein."
+      },
+      "claudeCode": "Führe diese Befehle in einem Terminal aus. Der zweite öffnet Nimbus zum Anmelden.",
+      "token": "Für eine App, die sich nicht anmelden kann, funktioniert auch ein <link>API-Token</link> mit der Berechtigung MCP."
+    },
+    "apps": {
+      "title": "Verbundene Apps",
+      "empty": "Noch keine Apps verbunden.",
+      "read": "Nur lesen",
+      "write": "Lesen und ändern",
+      "unverified": "{host} · Name nicht überprüft",
+      "dates": "Verbunden {created} · Zuletzt verwendet {lastUsed}",
+      "never": "Nie",
+      "disconnect": "Trennen",
+      "disconnectLabel": "{name} trennen",
+      "confirm": {
+        "title": "{name} trennen?",
+        "message": "Die App funktioniert dann sofort nicht mehr mit Nimbus. Du kannst sie später wieder verbinden."
+      }
+    },
+    "consent": {
+      "loading": "Wird geladen...",
+      "title": "{app} verbinden?",
+      "subtitle": "Diese App möchte dein Nimbus-Dashboard nutzen",
+      "from": "App von",
+      "returnsTo": "Bringt dich zurück zu",
+      "account": "Angemeldet als",
+      "unverified": "Diese App hat sich selbst registriert, daher kann Nimbus ihren Namen nicht prüfen. Mach nur weiter, wenn du gerade selbst mit dem Verbinden begonnen hast.",
+      "local": "Du kehrst zu einer App auf deinem eigenen Gerät zurück, und Nimbus kann nicht sehen, welche das ist. Mach nur weiter, wenn du gerade selbst mit dem Verbinden begonnen hast.",
+      "access": "Was darf die App?",
+      "read": {
+        "label": "Nur lesen",
+        "description": "Deine Dienste, ihren Status und ihre Verfügbarkeit sehen, und was deine Widgets zeigen"
+      },
+      "write": {
+        "label": "Lesen und ändern",
+        "description": "Auch Boards, Gruppen, Dienste, Widgets, Integrationen und das Aussehen ändern. Jede Änderung lässt sich 7 Tage lang rückgängig machen"
+      },
+      "cancel": "Abbrechen",
+      "connect": "Verbinden",
+      "manage": "Du kannst die App jederzeit unter Einstellungen → KI-Assistenten trennen.",
+      "done": {
+        "title": "Fertig",
+        "message": "Geh zurück zu {app}. Du kannst diese Seite schließen."
+      },
+      "problem": {
+        "title": "Diese App kann nicht verbunden werden",
+        "unknown_app": "Nimbus kennt diese App nicht. Entferne Nimbus aus der App, füge es neu hinzu und versuche es noch einmal.",
+        "app_unreadable": "Nimbus konnte auf der Website der App nicht lesen, wer sie ist. Prüfe, ob Nimbus das Internet erreicht, und versuche es erneut.",
+        "redirect_mismatch": "Die App möchte dich zu einer Adresse schicken, die nicht als ihre eigene registriert ist. Vielleicht versucht jemand, dich zu täuschen, deshalb hört Nimbus hier auf.",
+        "invalid_request": "Diese Anfrage der App kann Nimbus nicht beantworten.",
+        "other": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
+        "back": "Zurück zur App",
+        "dashboard": "Zum Dashboard"
+      }
     }
   },
   "auth": {

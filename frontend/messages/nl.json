@@ -212,6 +212,73 @@
         "message": "Als je doorgaat, gaan die nieuwere bewerkingen verloren.",
         "overwrite": "Overschrijven"
       }
+    },
+    "connect": {
+      "title": "Een assistent koppelen",
+      "description": "Vul dit adres in bij Claude of een andere AI-app. Die opent Nimbus, waar je inlogt en kiest wat de app mag.",
+      "copy": "Kopiëren",
+      "copied": "Gekopieerd!",
+      "needsHttps": "Dit adres heeft geen HTTPS. Veel apps, zoals Claude Code, weigeren dan in te loggen. Open Nimbus via HTTPS of gebruik een API-token.",
+      "claude": {
+        "title": "Claude op het web, je computer en je telefoon",
+        "add": "Open in Claude Customize → Connectors, klik op Add en kies Add custom connector.",
+        "paste": "Plak het adres, klik op Continue en daarna op Add.",
+        "signIn": "Klik op Connect en log in bij Nimbus.",
+        "reachable": "Claude maakt verbinding vanaf het internet, dus Nimbus moet daar via HTTPS bereikbaar zijn."
+      },
+      "claudeCode": "Voer deze uit in een terminal. De tweede opent Nimbus om in te loggen.",
+      "token": "Voor een app die niet kan inloggen, werkt een <link>API-token</link> met het recht MCP ook."
+    },
+    "apps": {
+      "title": "Gekoppelde apps",
+      "empty": "Nog geen apps gekoppeld.",
+      "read": "Alleen lezen",
+      "write": "Lezen en wijzigen",
+      "unverified": "{host} · naam niet gecontroleerd",
+      "dates": "Gekoppeld {created} · Laatst gebruikt {lastUsed}",
+      "never": "Nooit",
+      "disconnect": "Ontkoppelen",
+      "disconnectLabel": "{name} ontkoppelen",
+      "confirm": {
+        "title": "{name} ontkoppelen?",
+        "message": "De app werkt dan meteen niet meer met Nimbus. Je kunt hem later opnieuw koppelen."
+      }
+    },
+    "consent": {
+      "loading": "Laden...",
+      "title": "{app} koppelen?",
+      "subtitle": "Deze app wil je Nimbus-dashboard gebruiken",
+      "from": "App van",
+      "returnsTo": "Brengt je terug naar",
+      "account": "Ingelogd als",
+      "unverified": "Deze app heeft zichzelf aangemeld, dus Nimbus kan de naam niet controleren. Ga alleen verder als je net zelf bent begonnen met koppelen.",
+      "local": "Je gaat terug naar een app op je eigen apparaat en Nimbus kan niet zien welke dat is. Ga alleen verder als je net zelf bent begonnen met koppelen.",
+      "access": "Wat mag de app?",
+      "read": {
+        "label": "Alleen lezen",
+        "description": "Je services zien, hun status en uptime, en wat je widgets tonen"
+      },
+      "write": {
+        "label": "Lezen en wijzigen",
+        "description": "Ook boards, groepen, services, widgets, integraties en het uiterlijk wijzigen. Elke wijziging is 7 dagen lang terug te draaien"
+      },
+      "cancel": "Annuleren",
+      "connect": "Koppelen",
+      "manage": "Je kunt de app altijd ontkoppelen onder Instellingen → AI-assistenten.",
+      "done": {
+        "title": "Klaar",
+        "message": "Ga terug naar {app}. Je kunt deze pagina sluiten."
+      },
+      "problem": {
+        "title": "Deze app kan niet worden gekoppeld",
+        "unknown_app": "Nimbus kent deze app niet. Verwijder Nimbus uit de app, voeg het opnieuw toe en probeer het nog eens.",
+        "app_unreadable": "Nimbus kon op de website van de app niet lezen wie het is. Controleer of Nimbus het internet kan bereiken en probeer het opnieuw.",
+        "redirect_mismatch": "De app wil je naar een adres sturen dat niet als zijn eigen adres is aangemeld. Misschien probeert iemand je te misleiden, dus Nimbus stopt hier.",
+        "invalid_request": "Nimbus kan dit verzoek van de app niet beantwoorden.",
+        "other": "Er ging iets mis. Probeer het opnieuw.",
+        "back": "Terug naar de app",
+        "dashboard": "Naar het dashboard"
+      }
     }
   },
   "auth": {

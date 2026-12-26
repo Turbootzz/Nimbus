@@ -212,6 +212,73 @@
         "message": "Si continúas, esos cambios más recientes se perderán.",
         "overwrite": "Sobrescribir"
       }
+    },
+    "connect": {
+      "title": "Conectar un asistente",
+      "description": "Introduce esta dirección en Claude u otra app de IA. Se abre Nimbus, donde inicias sesión y eliges qué puede hacer la app.",
+      "copy": "Copiar",
+      "copied": "¡Copiado!",
+      "needsHttps": "Esta dirección no usa HTTPS. Muchas apps, como Claude Code, se niegan entonces a iniciar sesión. Abre Nimbus con HTTPS o usa un token de API.",
+      "claude": {
+        "title": "Claude en la web, el escritorio y el móvil",
+        "add": "En Claude, abre Customize → Connectors, pulsa Add y elige Add custom connector.",
+        "paste": "Pega la dirección, pulsa Continue y después Add.",
+        "signIn": "Pulsa Connect e inicia sesión en Nimbus.",
+        "reachable": "Claude se conecta desde internet, así que Nimbus tiene que estar accesible allí con HTTPS."
+      },
+      "claudeCode": "Ejecuta estos comandos en una terminal. El segundo abre Nimbus para iniciar sesión.",
+      "token": "Para una app que no puede iniciar sesión, también sirve un <link>token de API</link> con el permiso MCP."
+    },
+    "apps": {
+      "title": "Apps conectadas",
+      "empty": "Aún no hay apps conectadas.",
+      "read": "Solo lectura",
+      "write": "Leer y cambiar",
+      "unverified": "{host} · nombre sin verificar",
+      "dates": "Conectada: {created} · Último uso: {lastUsed}",
+      "never": "Nunca",
+      "disconnect": "Desconectar",
+      "disconnectLabel": "Desconectar {name}",
+      "confirm": {
+        "title": "¿Desconectar {name}?",
+        "message": "La app deja de funcionar con Nimbus de inmediato. Puedes volver a conectarla más adelante."
+      }
+    },
+    "consent": {
+      "loading": "Cargando...",
+      "title": "¿Conectar {app}?",
+      "subtitle": "Esta app quiere usar tu panel de Nimbus",
+      "from": "App de",
+      "returnsTo": "Te lleva de vuelta a",
+      "account": "Sesión iniciada como",
+      "unverified": "Esta app se registró por su cuenta, así que Nimbus no puede comprobar su nombre. Continúa solo si acabas de empezar a conectarla.",
+      "local": "Vuelves a una app de tu propio dispositivo y Nimbus no puede ver cuál es. Continúa solo si acabas de empezar a conectarla.",
+      "access": "¿Qué puede hacer?",
+      "read": {
+        "label": "Solo lectura",
+        "description": "Ver tus servicios, su estado y su disponibilidad, y lo que muestran tus widgets"
+      },
+      "write": {
+        "label": "Leer y cambiar",
+        "description": "También cambiar tableros, grupos, servicios, widgets, integraciones y el aspecto. Cada cambio se puede deshacer durante 7 días"
+      },
+      "cancel": "Cancelar",
+      "connect": "Conectar",
+      "manage": "Puedes desconectar la app cuando quieras en Ajustes → Asistentes de IA.",
+      "done": {
+        "title": "Listo",
+        "message": "Vuelve a {app}. Puedes cerrar esta página."
+      },
+      "problem": {
+        "title": "Esta app no se puede conectar",
+        "unknown_app": "Nimbus no conoce esta app. Quita Nimbus de la app, añádelo de nuevo y vuelve a intentarlo.",
+        "app_unreadable": "Nimbus no pudo leer en el sitio web de la app de quién es. Comprueba que Nimbus tiene acceso a internet e inténtalo de nuevo.",
+        "redirect_mismatch": "La app quiere enviarte a una dirección que no está registrada como suya. Puede que alguien intente engañarte, así que Nimbus se detiene aquí.",
+        "invalid_request": "Nimbus no puede responder a esta solicitud de la app.",
+        "other": "Algo ha salido mal. Inténtalo de nuevo.",
+        "back": "Volver a la app",
+        "dashboard": "Ir al panel"
+      }
     }
   },
   "auth": {
