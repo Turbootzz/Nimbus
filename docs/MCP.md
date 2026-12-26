@@ -88,7 +88,7 @@ What to know first:
 - **The URL needs HTTPS**, unless the app runs on the same computer as Nimbus and uses `localhost`. Many apps, Claude Code among them, refuse to sign in to a plain `http://` address on your network. Use HTTPS or [an API token](#connect-with-an-api-token) there.
 - **Claude on the web, desktop and mobile connects from Anthropic's servers**, not from your device. Nimbus must be reachable from the internet over HTTPS for it. An app that runs on your own computer, such as Claude Code, also works with a Nimbus that is only on your own network.
 
-Signing in has been tested with the official MCP client libraries for TypeScript and Go. Claude Code finds the sign-in and opens it, but its last step has not been run to the end, and neither has Claude's own connector. Those steps follow the Claude documentation as of December 2026. Please open an issue if a step is off.
+Signing in has been tested with Claude Code and with the official MCP client libraries for TypeScript and Go. The connector of Claude on the web, desktop and mobile is **untested**: its steps follow the Claude documentation as of December 2026. Please open an issue if a step is off.
 
 ### Claude (web, desktop and mobile)
 
@@ -181,7 +181,7 @@ curl -s http://localhost:3000/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_services","arguments":{}}}'
 ```
 
-Only this `curl` check has been run against a real Nimbus. The Claude Code and Claude Desktop (`mcp-remote`) snippets follow the documentation of those tools as of November 2026 but are **untested** end to end, and so is the Open WebUI setup. Please open an issue if a step is off.
+This `curl` check and the `claude mcp add` command for Claude Code have been run against a real Nimbus. The Claude Desktop (`mcp-remote`) snippet follows the documentation of that tool as of November 2026 but is **untested** end to end, and so is the Open WebUI setup. Please open an issue if a step is off.
 
 ### Claude Code with a token
 
