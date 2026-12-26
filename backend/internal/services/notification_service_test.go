@@ -3,71 +3,17 @@ package services
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
-
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupNotificationTestDB creates an in-memory SQLite database with webhook tables
-func setupNotificationTestDB(t *testing.T) *sql.DB {
-	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS webhooks (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			enabled INTEGER NOT NULL DEFAULT 1,
-			triggers TEXT NOT NULL DEFAULT '{"on_offline":true,"on_online":false}',
-			format TEXT NOT NULL DEFAULT 'generic',
-			options TEXT NOT NULL DEFAULT '{}',
-			credentials_enc BLOB,
-			verify_tls INTEGER NOT NULL DEFAULT 1,
-			retry_count INTEGER NOT NULL DEFAULT 0,
-			retry_delay_seconds INTEGER NOT NULL DEFAULT 30,
-			last_triggered_at TIMESTAMP,
-			last_success_at TIMESTAMP,
-			consecutive_failures INTEGER NOT NULL DEFAULT 0,
-			total_sent INTEGER NOT NULL DEFAULT 0,
-			total_failed INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-
-		CREATE TABLE IF NOT EXISTS webhook_logs (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			webhook_id TEXT NOT NULL,
-			service_id TEXT NOT NULL,
-			service_name TEXT NOT NULL,
-			old_status TEXT NOT NULL,
-			new_status TEXT NOT NULL,
-			success INTEGER NOT NULL,
-			status_code INTEGER,
-			error_message TEXT,
-			response_time_ms INTEGER,
-			created_at TIMESTAMP NOT NULL
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
-	}
-
-	return db
-}
-
 func TestNewNotificationService(t *testing.T) {
-	db := setupNotificationTestDB(t)
+	db := testutil.DB(t)
 
 	webhookRepo := repository.NewWebhookRepository(db)
 	service := NewNotificationService(webhookRepo, &MockServiceRepository{})
@@ -82,18 +28,18 @@ func TestNewNotificationService(t *testing.T) {
 }
 
 func TestNotificationService_NotifyStatusChange_NoWebhooks(t *testing.T) {
-	db := setupNotificationTestDB(t)
+	db := testutil.DB(t)
 
 	webhookRepo := repository.NewWebhookRepository(db)
 	service := NewNotificationService(webhookRepo, &MockServiceRepository{})
 
 	event := NotificationEvent{
-		ServiceID:   "service-1",
+		ServiceID:   testutil.ID("service-1"),
 		ServiceName: "Test Service",
 		ServiceURL:  "https://example.com",
 		OldStatus:   models.StatusOnline,
 		NewStatus:   models.StatusOffline,
-		UserID:      "user-1",
+		UserID:      testutil.ID("user-1"),
 		Timestamp:   time.Now(),
 	}
 
@@ -207,14 +153,14 @@ func TestNotificationEvent_OptionalErrorMsg(t *testing.T) {
 }
 
 func TestNotificationService_TestWebhook_NotFound(t *testing.T) {
-	db := setupNotificationTestDB(t)
+	db := testutil.DB(t)
 
 	webhookRepo := repository.NewWebhookRepository(db)
 	service := NewNotificationService(webhookRepo, &MockServiceRepository{})
 
 	// Try to test a non-existent webhook
-	_, err := service.TestWebhook(context.Background(), "non-existent", "user-1")
-	if err == nil {
-		t.Error("Expected error for non-existent webhook")
+	_, err := service.TestWebhook(context.Background(), testutil.ID("non-existent"), testutil.ID("user-1"))
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("Expected sql.ErrNoRows for non-existent webhook, got %v", err)
 	}
 }

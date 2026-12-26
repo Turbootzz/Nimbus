@@ -2,59 +2,24 @@ package handlers
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
-
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/nimbus/backend/internal/testutil"
 )
-
-// setupSetupTestDB creates an in-memory SQLite database for setup testing
-func setupSetupTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY,
-			email TEXT UNIQUE NOT NULL,
-			name TEXT NOT NULL,
-			password TEXT,
-			role TEXT NOT NULL DEFAULT 'user',
-			provider TEXT NOT NULL DEFAULT 'local',
-			provider_id TEXT,
-			avatar_url TEXT,
-			email_verified INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL,
-			last_activity_at TIMESTAMP,
-			UNIQUE(provider, provider_id)
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test table: %v", err)
-	}
-
-	return db
-}
 
 func TestSetupHandler_GetSetupStatus_NoUsers(t *testing.T) {
 	os.Setenv("JWT_SECRET", "test-secret-for-jwt-token-generation-minimum-32-chars")
 	defer os.Unsetenv("JWT_SECRET")
 
-	db := setupSetupTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -89,18 +54,11 @@ func TestSetupHandler_GetSetupStatus_UsersExist(t *testing.T) {
 	os.Setenv("JWT_SECRET", "test-secret-for-jwt-token-generation-minimum-32-chars")
 	defer os.Unsetenv("JWT_SECRET")
 
-	db := setupSetupTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	// Create a user
-	password := "hashedpassword"
-	_, err := db.Exec(`
-		INSERT INTO users (id, email, name, password, role, provider, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, "user-1", "admin@example.com", "Admin", password, "admin", "local", time.Now(), time.Now())
-	if err != nil {
-		t.Fatalf("Failed to create user: %v", err)
-	}
+	insertUser(t, db, &models.User{ID: testutil.ID("user-1"), Email: "admin@example.com", Name: "Admin", Role: "admin"})
 
 	userRepo := repository.NewUserRepository(db)
 	authService := services.NewAuthService()
@@ -137,7 +95,7 @@ func TestSetupHandler_CreateInitialAdmin_Success(t *testing.T) {
 	os.Setenv("COOKIE_SECURE", "false")
 	defer os.Unsetenv("COOKIE_SECURE")
 
-	db := setupSetupTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -182,7 +140,7 @@ func TestSetupHandler_CreateInitialAdmin_Success(t *testing.T) {
 
 	// Verify user was created with admin role
 	var role string
-	err = db.QueryRow("SELECT role FROM users WHERE email = ?", registerReq.Email).Scan(&role)
+	err = db.QueryRow("SELECT role FROM users WHERE email = $1", registerReq.Email).Scan(&role)
 	if err != nil {
 		t.Fatalf("Failed to query user: %v", err)
 	}
@@ -196,18 +154,11 @@ func TestSetupHandler_CreateInitialAdmin_FailsWhenUsersExist(t *testing.T) {
 	os.Setenv("JWT_SECRET", "test-secret-for-jwt-token-generation-minimum-32-chars")
 	defer os.Unsetenv("JWT_SECRET")
 
-	db := setupSetupTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	// Create an existing user
-	password := "hashedpassword"
-	_, err := db.Exec(`
-		INSERT INTO users (id, email, name, password, role, provider, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, "user-1", "existing@example.com", "Existing User", password, "user", "local", time.Now(), time.Now())
-	if err != nil {
-		t.Fatalf("Failed to create user: %v", err)
-	}
+	insertUser(t, db, &models.User{ID: testutil.ID("user-1"), Email: "existing@example.com", Name: "Existing User"})
 
 	userRepo := repository.NewUserRepository(db)
 	authService := services.NewAuthService()
@@ -240,7 +191,7 @@ func TestSetupHandler_CreateInitialAdmin_ValidationErrors(t *testing.T) {
 	os.Setenv("JWT_SECRET", "test-secret-for-jwt-token-generation-minimum-32-chars")
 	defer os.Unsetenv("JWT_SECRET")
 
-	db := setupSetupTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -324,7 +275,7 @@ func TestSetupHandler_CreateInitialAdmin_InvalidJSON(t *testing.T) {
 	os.Setenv("JWT_SECRET", "test-secret-for-jwt-token-generation-minimum-32-chars")
 	defer os.Unsetenv("JWT_SECRET")
 
-	db := setupSetupTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)

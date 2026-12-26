@@ -15,49 +15,10 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
 const testTokenUserID = "cccccccc-cccc-cccc-cccc-ccccccccccc1"
 const testTokenOtherUserID = "cccccccc-cccc-cccc-cccc-ccccccccccc2"
-
-// setupAPITokenTestDB creates an in-memory SQLite database with the api_tokens table
-func setupAPITokenTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY
-		);
-
-		CREATE TABLE IF NOT EXISTS api_tokens (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			token_hash TEXT NOT NULL UNIQUE,
-			token_prefix TEXT NOT NULL,
-			read_only INTEGER NOT NULL DEFAULT 1,
-			scopes TEXT NOT NULL DEFAULT '',
-			expires_at TIMESTAMP,
-			last_used_at TIMESTAMP,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-
-		INSERT INTO users (id) VALUES
-			('cccccccc-cccc-cccc-cccc-ccccccccccc1'),
-			('cccccccc-cccc-cccc-cccc-ccccccccccc2');
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
-	}
-
-	return db
-}
 
 // setupAPITokenTestApp builds a fiber app with token routes and a stub auth
 // middleware that sets the given user ID
@@ -87,7 +48,7 @@ func createTokenRequest(t *testing.T, app *fiber.App, body string) *http.Respons
 }
 
 func TestAPITokenHandler_CreateToken(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -116,7 +77,7 @@ func TestAPITokenHandler_CreateToken(t *testing.T) {
 }
 
 func TestAPITokenHandler_CreateToken_DefaultsReadOnly(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -135,7 +96,7 @@ func TestAPITokenHandler_CreateToken_DefaultsReadOnly(t *testing.T) {
 }
 
 func TestAPITokenHandler_CreateToken_Validation(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -160,7 +121,7 @@ func TestAPITokenHandler_CreateToken_Validation(t *testing.T) {
 }
 
 func TestAPITokenHandler_CreateToken_Limit(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -178,7 +139,7 @@ func TestAPITokenHandler_CreateToken_Limit(t *testing.T) {
 }
 
 func TestAPITokenHandler_ListTokens(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	// Own tokens
@@ -224,7 +185,7 @@ func TestAPITokenHandler_ListTokens(t *testing.T) {
 }
 
 func TestAPITokenHandler_DeleteToken(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -283,7 +244,7 @@ func decodeCreatedToken(t *testing.T, resp *http.Response) models.APIToken {
 }
 
 func TestAPITokenHandler_CreateToken_Scopes(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -311,7 +272,7 @@ func TestAPITokenHandler_CreateToken_Scopes(t *testing.T) {
 			// The stored row matches, with read_only kept in sync for older versions
 			var scopes string
 			var readOnly bool
-			if err := db.QueryRow(`SELECT scopes, read_only FROM api_tokens WHERE id = ?`, token.ID).Scan(&scopes, &readOnly); err != nil {
+			if err := db.QueryRow(`SELECT scopes, read_only FROM api_tokens WHERE id = $1`, token.ID).Scan(&scopes, &readOnly); err != nil {
 				t.Fatalf("Failed to read token: %v", err)
 			}
 			if scopes != tt.wantScopes || readOnly != tt.wantReadOnly {
@@ -331,7 +292,7 @@ func TestAPITokenHandler_CreateToken_Scopes(t *testing.T) {
 }
 
 func TestAPITokenHandler_CreateToken_Expiry(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	app := setupAPITokenTestApp(db, testTokenUserID)
 
@@ -373,20 +334,8 @@ func TestAPITokenHandler_CreateToken_Expiry(t *testing.T) {
 }
 
 func TestAPITokenHandler_ActivityLog(t *testing.T) {
-	db := setupAPITokenTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
-	if _, err := db.Exec(`
-		CREATE TABLE user_activity_logs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			user_id TEXT,
-			actor_id TEXT,
-			action TEXT NOT NULL,
-			details TEXT,
-			ip_address TEXT,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		)`); err != nil {
-		t.Fatalf("Failed to create activity log table: %v", err)
-	}
 
 	handler := NewAPITokenHandler(repository.NewAPITokenRepository(db))
 	handler.SetActivityLog(repository.NewActivityLogRepository(db))
@@ -408,7 +357,7 @@ func TestAPITokenHandler_ActivityLog(t *testing.T) {
 		t.Fatalf("Request failed: %v", err)
 	}
 
-	rows, err := db.Query(`SELECT user_id, actor_id, action, details FROM user_activity_logs ORDER BY id`)
+	rows, err := db.Query(`SELECT user_id, actor_id, action, details FROM user_activity_logs ORDER BY created_at`)
 	if err != nil {
 		t.Fatalf("Failed to read activity log: %v", err)
 	}

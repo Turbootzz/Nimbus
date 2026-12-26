@@ -8,71 +8,35 @@ import (
 	"time"
 
 	"github.com/nimbus/backend/internal/models"
-
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupWebhookTestDB creates an in-memory SQLite database with webhook tables
-func setupWebhookTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
+// createTestWebhook stores a webhook of user-1, for its logs
+func createTestWebhook(t *testing.T, repo *WebhookRepository) *models.Webhook {
+	t.Helper()
+	webhook := &models.Webhook{
+		UserID:   testutil.ID("user-1"),
+		Name:     "Test",
+		URL:      "https://example.com/webhook",
+		Enabled:  true,
+		Triggers: models.WebhookTriggers{OnOffline: true},
+		Format:   models.WebhookFormatGeneric,
 	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS webhooks (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			enabled INTEGER NOT NULL DEFAULT 1,
-			triggers TEXT NOT NULL DEFAULT '{"on_offline":true,"on_online":false}',
-			format TEXT NOT NULL DEFAULT 'generic',
-			options TEXT NOT NULL DEFAULT '{}',
-			credentials_enc BLOB,
-			verify_tls INTEGER NOT NULL DEFAULT 1,
-			retry_count INTEGER NOT NULL DEFAULT 0,
-			retry_delay_seconds INTEGER NOT NULL DEFAULT 30,
-			last_triggered_at TIMESTAMP,
-			last_success_at TIMESTAMP,
-			consecutive_failures INTEGER NOT NULL DEFAULT 0,
-			total_sent INTEGER NOT NULL DEFAULT 0,
-			total_failed INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-
-		CREATE TABLE IF NOT EXISTS webhook_logs (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			webhook_id TEXT NOT NULL,
-			service_id TEXT NOT NULL,
-			service_name TEXT NOT NULL,
-			old_status TEXT NOT NULL,
-			new_status TEXT NOT NULL,
-			success INTEGER NOT NULL,
-			status_code INTEGER,
-			error_message TEXT,
-			response_time_ms INTEGER,
-			created_at TIMESTAMP NOT NULL
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test tables: %v", err)
+	if err := repo.Create(context.Background(), webhook); err != nil {
+		t.Fatalf("Failed to create webhook: %v", err)
 	}
-
-	return db
+	return webhook
 }
 
 func TestWebhookRepository_Create(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
 	ctx := context.Background()
 
 	webhook := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "Test Webhook",
 		URL:      "https://example.com/webhook",
 		Enabled:  true,
@@ -99,7 +63,7 @@ func TestWebhookRepository_Create(t *testing.T) {
 }
 
 func TestWebhookRepository_GetByID(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -107,7 +71,7 @@ func TestWebhookRepository_GetByID(t *testing.T) {
 
 	// Create a webhook
 	webhook := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "Test Webhook",
 		URL:      "https://example.com/webhook",
 		Enabled:  true,
@@ -120,7 +84,7 @@ func TestWebhookRepository_GetByID(t *testing.T) {
 	}
 
 	// Retrieve it
-	retrieved, err := repo.GetByID(ctx, webhook.ID, "user-1")
+	retrieved, err := repo.GetByID(ctx, webhook.ID, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("Failed to get webhook: %v", err)
 	}
@@ -139,20 +103,20 @@ func TestWebhookRepository_GetByID(t *testing.T) {
 }
 
 func TestWebhookRepository_GetByID_NotFound(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
 	ctx := context.Background()
 
-	_, err := repo.GetByID(ctx, "non-existent", "user-1")
+	_, err := repo.GetByID(ctx, testutil.ID("non-existent"), testutil.ID("user-1"))
 	if err != sql.ErrNoRows {
 		t.Errorf("Expected sql.ErrNoRows, got %v", err)
 	}
 }
 
 func TestWebhookRepository_GetByID_WrongUser(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -160,7 +124,7 @@ func TestWebhookRepository_GetByID_WrongUser(t *testing.T) {
 
 	// Create webhook for user-1
 	webhook := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "Test Webhook",
 		URL:      "https://example.com/webhook",
 		Enabled:  true,
@@ -173,14 +137,14 @@ func TestWebhookRepository_GetByID_WrongUser(t *testing.T) {
 	}
 
 	// Try to retrieve as user-2
-	_, err = repo.GetByID(ctx, webhook.ID, "user-2")
+	_, err = repo.GetByID(ctx, webhook.ID, testutil.ID("user-2"))
 	if err != sql.ErrNoRows {
 		t.Errorf("Expected sql.ErrNoRows when getting another user's webhook, got %v", err)
 	}
 }
 
 func TestWebhookRepository_GetAllByUserID(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -189,7 +153,7 @@ func TestWebhookRepository_GetAllByUserID(t *testing.T) {
 	// Create webhooks for user-1
 	for i := 0; i < 3; i++ {
 		webhook := &models.Webhook{
-			UserID:   "user-1",
+			UserID:   testutil.ID("user-1"),
 			Name:     "Webhook",
 			URL:      "https://example.com/webhook",
 			Enabled:  true,
@@ -203,7 +167,7 @@ func TestWebhookRepository_GetAllByUserID(t *testing.T) {
 
 	// Create webhook for user-2
 	webhook := &models.Webhook{
-		UserID:   "user-2",
+		UserID:   testutil.ID("user-2"),
 		Name:     "Other Webhook",
 		URL:      "https://example.com/webhook",
 		Enabled:  true,
@@ -215,7 +179,7 @@ func TestWebhookRepository_GetAllByUserID(t *testing.T) {
 	}
 
 	// Get user-1's webhooks
-	webhooks, err := repo.GetAllByUserID(ctx, "user-1")
+	webhooks, err := repo.GetAllByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("Failed to get webhooks: %v", err)
 	}
@@ -226,7 +190,7 @@ func TestWebhookRepository_GetAllByUserID(t *testing.T) {
 }
 
 func TestWebhookRepository_GetEnabledByUserID(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -234,7 +198,7 @@ func TestWebhookRepository_GetEnabledByUserID(t *testing.T) {
 
 	// Create enabled webhook
 	enabled := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "Enabled Webhook",
 		URL:      "https://example.com/webhook1",
 		Enabled:  true,
@@ -247,7 +211,7 @@ func TestWebhookRepository_GetEnabledByUserID(t *testing.T) {
 
 	// Create disabled webhook
 	disabled := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "Disabled Webhook",
 		URL:      "https://example.com/webhook2",
 		Enabled:  false,
@@ -259,7 +223,7 @@ func TestWebhookRepository_GetEnabledByUserID(t *testing.T) {
 	}
 
 	// Get enabled webhooks only
-	webhooks, err := repo.GetEnabledByUserID(ctx, "user-1")
+	webhooks, err := repo.GetEnabledByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("Failed to get enabled webhooks: %v", err)
 	}
@@ -274,14 +238,14 @@ func TestWebhookRepository_GetEnabledByUserID(t *testing.T) {
 }
 
 func TestWebhookRepository_CountByUserID(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
 	ctx := context.Background()
 
 	// Initially should be 0
-	count, err := repo.CountByUserID(ctx, "user-1")
+	count, err := repo.CountByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("Failed to count webhooks: %v", err)
 	}
@@ -292,7 +256,7 @@ func TestWebhookRepository_CountByUserID(t *testing.T) {
 	// Create 5 webhooks
 	for i := 0; i < 5; i++ {
 		webhook := &models.Webhook{
-			UserID:   "user-1",
+			UserID:   testutil.ID("user-1"),
 			Name:     "Webhook",
 			URL:      "https://example.com/webhook",
 			Enabled:  true,
@@ -304,7 +268,7 @@ func TestWebhookRepository_CountByUserID(t *testing.T) {
 		}
 	}
 
-	count, err = repo.CountByUserID(ctx, "user-1")
+	count, err = repo.CountByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("Failed to count webhooks: %v", err)
 	}
@@ -314,7 +278,7 @@ func TestWebhookRepository_CountByUserID(t *testing.T) {
 }
 
 func TestWebhookRepository_Update(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -322,7 +286,7 @@ func TestWebhookRepository_Update(t *testing.T) {
 
 	// Create a webhook
 	webhook := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "Original Name",
 		URL:      "https://example.com/webhook",
 		Enabled:  true,
@@ -343,7 +307,7 @@ func TestWebhookRepository_Update(t *testing.T) {
 	}
 
 	// Retrieve and verify
-	retrieved, err := repo.GetByID(ctx, webhook.ID, "user-1")
+	retrieved, err := repo.GetByID(ctx, webhook.ID, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("Failed to get webhook: %v", err)
 	}
@@ -364,14 +328,14 @@ func TestWebhookRepository_Update(t *testing.T) {
 // An update that leaves the target and credentials alone must not put back
 // the ones it read, when another request replaced them in the meantime
 func TestWebhookRepository_Update_KeepsConcurrentTargetChange(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
 	ctx := context.Background()
 
 	webhook := &models.Webhook{
-		UserID: "user-1", Name: "Gotify", URL: "https://old.example.com", Enabled: true,
+		UserID: testutil.ID("user-1"), Name: "Gotify", URL: "https://old.example.com", Enabled: true,
 		Triggers: models.WebhookTriggers{OnOffline: true}, Format: models.WebhookFormatGotify,
 		CredentialsEnc: []byte("blob-a"), VerifyTLS: true,
 	}
@@ -391,7 +355,7 @@ func TestWebhookRepository_Update_KeepsConcurrentTargetChange(t *testing.T) {
 		t.Fatalf("Failed to update enabled: %v", err)
 	}
 
-	stored, err := repo.GetByID(ctx, webhook.ID, "user-1")
+	stored, err := repo.GetByID(ctx, webhook.ID, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("Failed to get webhook: %v", err)
 	}
@@ -407,7 +371,7 @@ func TestWebhookRepository_Update_KeepsConcurrentTargetChange(t *testing.T) {
 	if err := repo.Update(ctx, stored, true, false); err != nil {
 		t.Fatalf("Failed to update verify_tls: %v", err)
 	}
-	stored, err = repo.GetByID(ctx, webhook.ID, "user-1")
+	stored, err = repo.GetByID(ctx, webhook.ID, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("Failed to get webhook: %v", err)
 	}
@@ -417,15 +381,15 @@ func TestWebhookRepository_Update_KeepsConcurrentTargetChange(t *testing.T) {
 }
 
 func TestWebhookRepository_Update_NotFound(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
 	ctx := context.Background()
 
 	webhook := &models.Webhook{
-		ID:       "non-existent",
-		UserID:   "user-1",
+		ID:       testutil.ID("non-existent"),
+		UserID:   testutil.ID("user-1"),
 		Name:     "Test",
 		URL:      "https://example.com",
 		Enabled:  true,
@@ -440,7 +404,7 @@ func TestWebhookRepository_Update_NotFound(t *testing.T) {
 }
 
 func TestWebhookRepository_Delete(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -448,7 +412,7 @@ func TestWebhookRepository_Delete(t *testing.T) {
 
 	// Create a webhook
 	webhook := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "To Delete",
 		URL:      "https://example.com/webhook",
 		Enabled:  true,
@@ -460,19 +424,19 @@ func TestWebhookRepository_Delete(t *testing.T) {
 	}
 
 	// Delete it
-	if err := repo.Delete(ctx, webhook.ID, "user-1"); err != nil {
+	if err := repo.Delete(ctx, webhook.ID, testutil.ID("user-1")); err != nil {
 		t.Fatalf("Failed to delete webhook: %v", err)
 	}
 
 	// Verify it's gone
-	_, err := repo.GetByID(ctx, webhook.ID, "user-1")
+	_, err := repo.GetByID(ctx, webhook.ID, testutil.ID("user-1"))
 	if err != sql.ErrNoRows {
 		t.Errorf("Expected webhook to be deleted, got error: %v", err)
 	}
 }
 
 func TestWebhookRepository_Delete_WrongUser(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -480,7 +444,7 @@ func TestWebhookRepository_Delete_WrongUser(t *testing.T) {
 
 	// Create a webhook for user-1
 	webhook := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "Test",
 		URL:      "https://example.com/webhook",
 		Enabled:  true,
@@ -492,20 +456,20 @@ func TestWebhookRepository_Delete_WrongUser(t *testing.T) {
 	}
 
 	// Try to delete as user-2
-	err := repo.Delete(ctx, webhook.ID, "user-2")
+	err := repo.Delete(ctx, webhook.ID, testutil.ID("user-2"))
 	if err != sql.ErrNoRows {
 		t.Errorf("Expected sql.ErrNoRows when deleting another user's webhook, got %v", err)
 	}
 
 	// Verify it still exists
-	_, err = repo.GetByID(ctx, webhook.ID, "user-1")
+	_, err = repo.GetByID(ctx, webhook.ID, testutil.ID("user-1"))
 	if err != nil {
 		t.Error("Webhook should still exist")
 	}
 }
 
 func TestWebhookRepository_RecordDeliverySuccess(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -513,7 +477,7 @@ func TestWebhookRepository_RecordDeliverySuccess(t *testing.T) {
 
 	// Create a webhook
 	webhook := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "Test",
 		URL:      "https://example.com/webhook",
 		Enabled:  true,
@@ -525,7 +489,7 @@ func TestWebhookRepository_RecordDeliverySuccess(t *testing.T) {
 	}
 
 	// Manually set initial stats to simulate existing webhook with failures
-	_, err := db.Exec(`UPDATE webhooks SET consecutive_failures = 3, total_sent = 5, total_failed = 3 WHERE id = ?`, webhook.ID)
+	_, err := db.Exec(`UPDATE webhooks SET consecutive_failures = 3, total_sent = 5, total_failed = 3 WHERE id = $1`, webhook.ID)
 	if err != nil {
 		t.Fatalf("Failed to set initial stats: %v", err)
 	}
@@ -536,7 +500,7 @@ func TestWebhookRepository_RecordDeliverySuccess(t *testing.T) {
 	}
 
 	// Verify stats
-	retrieved, err := repo.GetByID(ctx, webhook.ID, "user-1")
+	retrieved, err := repo.GetByID(ctx, webhook.ID, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("Failed to get webhook: %v", err)
 	}
@@ -559,14 +523,14 @@ func TestWebhookRepository_RecordDeliverySuccess(t *testing.T) {
 }
 
 func TestWebhookRepository_RecordDeliveryFailure(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
 	ctx := context.Background()
 
 	webhook := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "Test",
 		URL:      "https://example.com/webhook",
 		Enabled:  true,
@@ -578,7 +542,7 @@ func TestWebhookRepository_RecordDeliveryFailure(t *testing.T) {
 	}
 
 	// Manually set initial stats to simulate existing webhook
-	_, err := db.Exec(`UPDATE webhooks SET consecutive_failures = 2, total_sent = 5, total_failed = 2 WHERE id = ?`, webhook.ID)
+	_, err := db.Exec(`UPDATE webhooks SET consecutive_failures = 2, total_sent = 5, total_failed = 2 WHERE id = $1`, webhook.ID)
 	if err != nil {
 		t.Fatalf("Failed to set initial stats: %v", err)
 	}
@@ -589,7 +553,7 @@ func TestWebhookRepository_RecordDeliveryFailure(t *testing.T) {
 	}
 
 	// Verify stats
-	retrieved, err := repo.GetByID(ctx, webhook.ID, "user-1")
+	retrieved, err := repo.GetByID(ctx, webhook.ID, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("Failed to get webhook: %v", err)
 	}
@@ -608,7 +572,7 @@ func TestWebhookRepository_RecordDeliveryFailure(t *testing.T) {
 }
 
 func TestWebhookRepository_CreateLog(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -617,8 +581,8 @@ func TestWebhookRepository_CreateLog(t *testing.T) {
 	statusCode := 200
 	responseTime := 150
 	log := &models.WebhookLog{
-		WebhookID:      "webhook-1",
-		ServiceID:      "service-1",
+		WebhookID:      createTestWebhook(t, repo).ID,
+		ServiceID:      testutil.ID("service-1"),
 		ServiceName:    "Test Service",
 		OldStatus:      "online",
 		NewStatus:      "offline",
@@ -637,7 +601,7 @@ func TestWebhookRepository_CreateLog(t *testing.T) {
 }
 
 func TestWebhookRepository_GetLogsByWebhookID(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -645,7 +609,7 @@ func TestWebhookRepository_GetLogsByWebhookID(t *testing.T) {
 
 	// Create webhook first
 	webhook := &models.Webhook{
-		UserID:   "user-1",
+		UserID:   testutil.ID("user-1"),
 		Name:     "Test",
 		URL:      "https://example.com/webhook",
 		Enabled:  true,
@@ -661,7 +625,7 @@ func TestWebhookRepository_GetLogsByWebhookID(t *testing.T) {
 		statusCode := 200
 		log := &models.WebhookLog{
 			WebhookID:   webhook.ID,
-			ServiceID:   "service-1",
+			ServiceID:   testutil.ID("service-1"),
 			ServiceName: "Test Service",
 			OldStatus:   "online",
 			NewStatus:   "offline",
@@ -685,19 +649,19 @@ func TestWebhookRepository_GetLogsByWebhookID(t *testing.T) {
 }
 
 func TestWebhookRepository_GetLogsByWebhookID_WithLimit(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
 	ctx := context.Background()
 
-	webhookID := "webhook-1"
+	webhookID := createTestWebhook(t, repo).ID
 
 	// Create 10 logs
 	for i := 0; i < 10; i++ {
 		log := &models.WebhookLog{
 			WebhookID:   webhookID,
-			ServiceID:   "service-1",
+			ServiceID:   testutil.ID("service-1"),
 			ServiceName: "Test Service",
 			OldStatus:   "online",
 			NewStatus:   "offline",
@@ -720,20 +684,20 @@ func TestWebhookRepository_GetLogsByWebhookID_WithLimit(t *testing.T) {
 }
 
 func TestWebhookRepository_DeleteLogsOlderThan(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
 	ctx := context.Background()
 
-	webhookID := "webhook-1"
+	webhookID := createTestWebhook(t, repo).ID
 
 	// Create a log with old timestamp
 	oldTime := time.Now().Add(-48 * time.Hour)
 	_, err := db.Exec(`
 		INSERT INTO webhook_logs (id, webhook_id, service_id, service_name, old_status, new_status, success, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, "old-log", webhookID, "service-1", "Test", "online", "offline", 1, oldTime)
+		VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7)
+	`, testutil.ID("old-log"), webhookID, testutil.ID("service-1"), "Test", "online", "offline", oldTime)
 	if err != nil {
 		t.Fatalf("Failed to create old log: %v", err)
 	}
@@ -741,7 +705,7 @@ func TestWebhookRepository_DeleteLogsOlderThan(t *testing.T) {
 	// Create a recent log
 	log := &models.WebhookLog{
 		WebhookID:   webhookID,
-		ServiceID:   "service-1",
+		ServiceID:   testutil.ID("service-1"),
 		ServiceName: "Test Service",
 		OldStatus:   "online",
 		NewStatus:   "offline",
@@ -774,7 +738,7 @@ func TestWebhookRepository_DeleteLogsOlderThan(t *testing.T) {
 }
 
 func TestWebhookRepository_TriggersJSONMarshaling(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 
 	repo := NewWebhookRepository(db)
@@ -790,7 +754,7 @@ func TestWebhookRepository_TriggersJSONMarshaling(t *testing.T) {
 
 	for _, triggers := range tests {
 		webhook := &models.Webhook{
-			UserID:   "user-1",
+			UserID:   testutil.ID("user-1"),
 			Name:     "Test",
 			URL:      "https://example.com/webhook",
 			Enabled:  true,
@@ -801,7 +765,7 @@ func TestWebhookRepository_TriggersJSONMarshaling(t *testing.T) {
 			t.Fatalf("Failed to create webhook: %v", err)
 		}
 
-		retrieved, err := repo.GetByID(ctx, webhook.ID, "user-1")
+		retrieved, err := repo.GetByID(ctx, webhook.ID, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("Failed to get webhook: %v", err)
 		}

@@ -10,6 +10,7 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -68,12 +69,12 @@ func TestConfigReadOnly(t *testing.T) {
 // goes by user, whatever the request authenticated with
 func TestConfigReadOnly_LocksTokenWrites(t *testing.T) {
 	setupTestEnv()
-	db := setupMiddlewareTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 	owner := createTestUser(t, db, "admin")
 	// A second user; createTestUser always uses the same email address
 	other := &models.User{ID: "22222222-2222-2222-2222-222222222222"}
-	_, err := db.Exec(`INSERT INTO users (id, email, name, role, created_at, updated_at) VALUES (?, 'other@example.com', 'Other', 'user', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, other.ID)
+	_, err := db.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'other@example.com', 'Other', 'hash', 'user')`, other.ID)
 	require.NoError(t, err)
 
 	app := fiber.New()

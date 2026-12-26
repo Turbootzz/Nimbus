@@ -24,54 +24,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// transferTestSchema mirrors the tables of a dashboard for SQLite
-const transferTestSchema = `
-	CREATE TABLE users (id TEXT PRIMARY KEY);
-	CREATE TABLE groups (
-		id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, color TEXT, position INTEGER DEFAULT 0,
-		is_default INTEGER DEFAULT 0, monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-		tile_style TEXT NOT NULL DEFAULT 'cards' CHECK (tile_style IN ('cards', 'chips')),
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	CREATE UNIQUE INDEX idx_groups_default_per_user ON groups(user_id) WHERE is_default = TRUE;
-	CREATE TABLE integrations (
-		id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, base_url TEXT NOT NULL,
-		auth_type TEXT NOT NULL DEFAULT 'none', credentials_enc BLOB, verify_tls INTEGER NOT NULL DEFAULT 1,
-		options TEXT NOT NULL DEFAULT '{}', refresh_seconds INTEGER NOT NULL DEFAULT 60,
-		last_test_at TIMESTAMP, last_test_ok INTEGER, last_error TEXT,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	CREATE TABLE services (
-		id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, icon TEXT,
-		icon_type TEXT DEFAULT 'emoji', icon_image_path TEXT DEFAULT '', description TEXT, status TEXT NOT NULL,
-		response_time INTEGER, position INTEGER DEFAULT 0, card_size TEXT DEFAULT '2x1', group_id TEXT,
-		integration_id TEXT, monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-		created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NOT NULL
-	);
-	CREATE TABLE widgets (
-		id TEXT PRIMARY KEY, user_id TEXT NOT NULL, type TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
-		group_id TEXT, integration_id TEXT, config TEXT NOT NULL DEFAULT '{}', card_size TEXT NOT NULL DEFAULT '2x1',
-		position INTEGER NOT NULL DEFAULT 0, refresh_seconds INTEGER NOT NULL DEFAULT 300, enabled INTEGER NOT NULL DEFAULT 1,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	CREATE TABLE user_preferences (
-		id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), user_id TEXT NOT NULL UNIQUE,
-		theme_mode TEXT NOT NULL DEFAULT 'auto', theme_background TEXT, theme_accent_color TEXT,
-		open_in_new_tab BOOLEAN NOT NULL DEFAULT 1, enable_card_resizing BOOLEAN NOT NULL DEFAULT 1,
-		enable_service_grouping BOOLEAN NOT NULL DEFAULT 1, card_scale TEXT NOT NULL DEFAULT 'medium',
-		view_mode TEXT NOT NULL DEFAULT 'grid', wallpaper_blur INTEGER NOT NULL DEFAULT 0,
-		wallpaper_dim INTEGER NOT NULL DEFAULT 0, card_opacity INTEGER NOT NULL DEFAULT 100,
-		card_blur INTEGER NOT NULL DEFAULT 0, layout_mode TEXT NOT NULL DEFAULT 'canvas',
-		group_display TEXT CHECK (group_display IN ('tabs', 'sections')),
-		status_strip TEXT NOT NULL DEFAULT '{"enabled": false, "chips": []}',
-		theme_preset TEXT NOT NULL DEFAULT 'default', theme_font TEXT NOT NULL DEFAULT 'default',
-		kpi_mono BOOLEAN NOT NULL DEFAULT 0, icon_source TEXT NOT NULL DEFAULT 'dashboard-icons-svg',
-		custom_css TEXT NOT NULL DEFAULT '', language TEXT,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	INSERT INTO users (id) VALUES ('dddddddd-dddd-dddd-dddd-ddddddddddd1'), ('dddddddd-dddd-dddd-dddd-ddddddddddd2');
-`
-
 // transferTestUsers resolves roles like the user repository would
 type transferTestUsers map[string]string
 
@@ -87,13 +39,9 @@ func (u transferTestUsers) GetByID(id string) (*models.User, error) {
 // stub auth middleware; the owner is an admin, the other user is not
 func setupTransferTestApp(t *testing.T, userID string) (*fiber.App, *sql.DB) {
 	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	require.NoError(t, err)
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
-	_, err = db.Exec(transferTestSchema)
-	require.NoError(t, err)
-	testutil.AddBoards(t, db)
+	db := testutil.DB(t)
+	addUser(t, db, integrationOwnerID)
+	addUser(t, db, integrationOtherID)
 
 	cleanUploadDir(t)
 	oldDir := WallpaperUploadDir
@@ -244,10 +192,8 @@ func TestTransfer_LargeExportStaysImportable(t *testing.T) {
 		if icon != "" {
 			iconType = models.IconTypeImageUpload
 		}
-		_, err := db.Exec(`INSERT INTO services (id, user_id, name, url, icon, icon_type, icon_image_path, description, status, created_at, updated_at)
-			VALUES (?, ?, ?, 'http://a.lan', '🔗', ?, ?, ?, 'unknown', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-			id, integrationOwnerID, "Service "+id, iconType, icon, description)
-		require.NoError(t, err)
+		insertService(t, db, &models.Service{ID: testutil.ID(id), UserID: integrationOwnerID, Name: "Service " + id, URL: "http://a.lan",
+			Icon: "🔗", IconType: iconType, IconImagePath: icon, Description: description, Status: models.StatusUnknown, MonitoringEnabled: true})
 	}
 	// 4 MiB of text and 6 MiB of icons: 12 MiB with every icon as base64
 	addService("text", strings.Repeat("a", 4*1024*1024), "")
@@ -274,10 +220,8 @@ func TestTransfer_LargeExportStaysImportable(t *testing.T) {
 // Text alone over the limit gives no file an import would refuse
 func TestTransfer_ExportTooLargeWithoutImages(t *testing.T) {
 	app, db := setupTransferTestApp(t, integrationOwnerID)
-	_, err := db.Exec(`INSERT INTO services (id, user_id, name, url, icon, description, status, created_at, updated_at)
-		VALUES ('big', ?, 'Big', 'http://a.lan', '🔗', ?, 'unknown', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-		integrationOwnerID, strings.Repeat("a", MaxImportSize))
-	require.NoError(t, err)
+	insertService(t, db, &models.Service{ID: testutil.ID("big"), UserID: integrationOwnerID, Name: "Big", URL: "http://a.lan",
+		Icon: "🔗", Description: strings.Repeat("a", MaxImportSize), Status: models.StatusUnknown, MonitoringEnabled: true})
 
 	status, header, body := transferRequest(t, app, http.MethodGet, "/export", "")
 

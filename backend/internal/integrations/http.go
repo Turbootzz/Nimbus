@@ -9,6 +9,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,26 @@ const maxBodyBytes = 64 << 20
 
 // errRejected means the app refused the credentials or session (401, 403)
 var errRejected = errors.New("the credentials were rejected")
+
+// statusError is an answer outside 2xx. A 401 or 403 is errRejected.
+type statusError struct {
+	path string
+	code int
+	// body is the start of the answer, for a kind that needs the reason in
+	// it. Error leaves it out: it is another system's text.
+	body []byte
+}
+
+func (e *statusError) Error() string {
+	if e.Is(errRejected) {
+		return errRejected.Error()
+	}
+	return fmt.Sprintf("%s returned status %d", e.path, e.code)
+}
+
+func (e *statusError) Is(target error) bool {
+	return target == errRejected && (e.code == http.StatusUnauthorized || e.code == http.StatusForbidden)
+}
 
 // authFunc adds a kind's credentials to a request
 type authFunc func(*http.Request)
@@ -42,11 +63,14 @@ func doRequest(ctx context.Context, conn *Conn, method, path string, body io.Rea
 	}
 	defer resp.Body.Close()
 
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return errRejected
-	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		return fmt.Errorf("%s returned status %d", pathOnly(path), resp.StatusCode)
+	// A 301 or 302 turns a POST into a GET without the form, so the app would
+	// refuse a key or password that is right
+	if resp.Request.Method != method {
+		return fmt.Errorf("%s redirects: enter the address it redirects to as the URL", pathOnly(path))
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		reason, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
+		return &statusError{path: pathOnly(path), code: resp.StatusCode, body: reason}
 	}
 	if read == nil {
 		return nil
@@ -81,6 +105,14 @@ func getJSON(ctx context.Context, conn *Conn, path string, auth authFunc, v any)
 	return doRequest(ctx, conn, http.MethodGet, path, nil, auth, func(resp *http.Response) error {
 		return json.NewDecoder(resp.Body).Decode(v)
 	})
+}
+
+// postForm POSTs form to path and decodes the JSON body into v, for apps
+// that take their key as a parameter: in the body it stays out of the URL
+func postForm(ctx context.Context, conn *Conn, path string, form url.Values, v any) error {
+	return doRequest(ctx, conn, http.MethodPost, path, strings.NewReader(form.Encode()),
+		func(r *http.Request) { r.Header.Set("Content-Type", "application/x-www-form-urlencoded") },
+		func(resp *http.Response) error { return json.NewDecoder(resp.Body).Decode(v) })
 }
 
 // eachJSON GETs a JSON array and decodes it item by item into a new T, so
@@ -151,11 +183,16 @@ func percent(part, total float64) int {
 	return int(part/total*100 + 0.5)
 }
 
-// formatRate turns bytes per second into a short text like "1.5 MB/s".
-// The unit is picked after rounding, so 999,950 B/s is "1.0 MB/s".
+// formatRate turns bytes per second into a short text like "1.5 MB/s"
 func formatRate(bytesPerSecond int64) string {
-	units := []string{"B/s", "KB/s", "MB/s", "GB/s"}
-	value := float64(bytesPerSecond)
+	return formatBytes(bytesPerSecond) + "/s"
+}
+
+// formatBytes turns a size into a short text like "1.5 MB". The unit is
+// picked after rounding, so 999,950 bytes is "1.0 MB".
+func formatBytes(bytes int64) string {
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	value := float64(bytes)
 	for unit := 0; ; unit++ {
 		decimals := 1
 		if unit == 0 || value >= 100 {

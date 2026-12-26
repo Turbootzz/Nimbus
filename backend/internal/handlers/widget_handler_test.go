@@ -1,10 +1,10 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
-	"github.com/nimbus/backend/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -55,61 +55,22 @@ func init() {
 	widgets.Register(handlerQueueWidget{})
 }
 
-// setupWidgetTestDB extends the integration schema with the tables widgets
-// touch; widgets mirrors migration 000027 for SQLite
+// setupWidgetTestDB adds a group and a service for each of the two users,
+// and integrations a widget can use or not
 func setupWidgetTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := setupIntegrationTestDB(t)
-	schema := `
-		CREATE TABLE groups (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			color TEXT DEFAULT '#0ea5e9',
-			position INTEGER DEFAULT 0,
-			is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1,
-			tile_style TEXT NOT NULL DEFAULT 'cards',
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-		CREATE TABLE services (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			position INTEGER DEFAULT 0,
-			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP
-		);
-		CREATE TABLE widgets (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-			type TEXT NOT NULL,
-			title TEXT NOT NULL DEFAULT '',
-			group_id TEXT REFERENCES groups(id) ON DELETE SET NULL,
-			integration_id TEXT REFERENCES integrations(id) ON DELETE SET NULL,
-			config TEXT NOT NULL DEFAULT '{}',
-			card_size TEXT NOT NULL DEFAULT '2x1',
-			position INTEGER NOT NULL DEFAULT 0,
-			refresh_seconds INTEGER NOT NULL DEFAULT 300 CHECK (refresh_seconds >= 10),
-			enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);
-
-		INSERT INTO groups (id, user_id, name) VALUES
-			('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1', 'dddddddd-dddd-dddd-dddd-ddddddddddd1', 'Media'),
-			('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee2', 'dddddddd-dddd-dddd-dddd-ddddddddddd2', 'Other');
-		INSERT INTO services (id, user_id, position) VALUES
-			('ffffffff-ffff-ffff-ffff-fffffffffff1', 'dddddddd-dddd-dddd-dddd-ddddddddddd1', 3),
-			('ffffffff-ffff-ffff-ffff-fffffffffff2', 'dddddddd-dddd-dddd-dddd-ddddddddddd2', 0);
+	insertGroup(t, db, &models.Group{ID: ownerGroupID, UserID: widgetOwnerID, Name: "Media", Color: "#0ea5e9", MonitoringEnabled: true})
+	insertGroup(t, db, &models.Group{ID: otherGroupID, UserID: widgetOtherID, Name: "Other", Color: "#0ea5e9", MonitoringEnabled: true})
+	insertService(t, db, &models.Service{ID: ownerServiceID, UserID: widgetOwnerID, Name: "NAS", URL: "http://nas.lan", Status: models.StatusUnknown, Position: 3})
+	insertService(t, db, &models.Service{ID: otherServiceID, UserID: widgetOtherID, Name: "NAS", URL: "http://nas.lan", Status: models.StatusUnknown})
+	_, err := db.Exec(`
 		INSERT INTO integrations (id, user_id, kind, name, base_url) VALUES
 			('abababab-abab-abab-abab-ababababab01', 'dddddddd-dddd-dddd-dddd-ddddddddddd1', 'handler-fake', 'Sonarr', 'http://sonarr.lan'),
 			('abababab-abab-abab-abab-ababababab02', 'dddddddd-dddd-dddd-dddd-ddddddddddd2', 'handler-fake', 'Sonarr', 'http://sonarr.lan'),
 			('abababab-abab-abab-abab-ababababab03', 'dddddddd-dddd-dddd-dddd-ddddddddddd1', 'other-kind', 'Proxmox', 'http://pve.lan');
-	`
-	_, err := db.Exec(schema)
+	`)
 	require.NoError(t, err)
-	testutil.AddBoards(t, db)
 	return db
 }
 
@@ -290,7 +251,7 @@ func TestWidgetHandler_IntegrationWidget(t *testing.T) {
 
 	// Deleting the integration leaves the widget without one; it can still
 	// be resized, but not saved with a missing integration explicitly
-	_, err := db.Exec(`DELETE FROM integrations WHERE id = ?`, ownerIntegration)
+	_, err := db.Exec(`DELETE FROM integrations WHERE id = $1`, ownerIntegration)
 	require.NoError(t, err)
 	status, body := doWidgetRequest(t, app, http.MethodPut, "/widgets/"+created.ID, `{"title":"Downloads"}`)
 	assert.Equal(t, fiber.StatusOK, status, body)
@@ -326,7 +287,7 @@ func TestWidgetHandler_ReorderTiles(t *testing.T) {
 	require.Equal(t, fiber.StatusOK, status, body)
 
 	var servicePos int
-	require.NoError(t, db.QueryRow(`SELECT position FROM services WHERE id = ?`, ownerServiceID).Scan(&servicePos))
+	require.NoError(t, db.QueryRow(`SELECT position FROM services WHERE id = $1`, ownerServiceID).Scan(&servicePos))
 	assert.Equal(t, 1, servicePos)
 	status, body = doWidgetRequest(t, app, http.MethodGet, "/widgets/"+widget.ID, "")
 	require.Equal(t, fiber.StatusOK, status)
@@ -411,9 +372,12 @@ func TestWidgetHandler_SecretsAreMasked(t *testing.T) {
 	db := setupWidgetTestDB(t)
 	app := setupWidgetTestAppAs(db, widgetOwnerID, "admin")
 	storedConfig := func(id string) string {
-		var config string
-		require.NoError(t, db.QueryRow(`SELECT config FROM widgets WHERE id = ?`, id).Scan(&config))
-		return config
+		var config []byte
+		require.NoError(t, db.QueryRow(`SELECT config FROM widgets WHERE id = $1`, id).Scan(&config))
+		// jsonb gives it back with spaces
+		var compact bytes.Buffer
+		require.NoError(t, json.Compact(&compact, config))
+		return compact.String()
 	}
 
 	created := createWidget(t, app, `{"type":"custom_api","config":{"url":"http://10.0.0.2/api","headers":[{"name":"X-Api-Key","value":"k1"}],"fields":[{"label":"A","path":"a"}]}}`)
@@ -438,7 +402,7 @@ func TestWidgetHandler_SecretsAreMasked(t *testing.T) {
 func TestWidgetHandler_CalendarIntegrations(t *testing.T) {
 	db := setupWidgetTestDB(t)
 	_, err := db.Exec(`INSERT INTO integrations (id, user_id, kind, name, base_url) VALUES
-		('abababab-abab-abab-abab-ababababab04', ?, 'sonarr', 'Sonarr', 'http://sonarr.lan')`, widgetOwnerID)
+		('abababab-abab-abab-abab-ababababab04', $1, 'sonarr', 'Sonarr', 'http://sonarr.lan')`, widgetOwnerID)
 	require.NoError(t, err)
 	app := setupWidgetTestApp(db, widgetOwnerID)
 	create := func(id string) (int, string) {
@@ -461,7 +425,7 @@ func TestWidgetHandler_CalendarIntegrations(t *testing.T) {
 func TestWidgetHandler_CalendarKeepsWorkingAfterIntegrationDeleted(t *testing.T) {
 	db := setupWidgetTestDB(t)
 	_, err := db.Exec(`INSERT INTO integrations (id, user_id, kind, name, base_url) VALUES
-		('abababab-abab-abab-abab-ababababab05', ?, 'radarr', 'Radarr', 'http://radarr.lan')`, widgetOwnerID)
+		('abababab-abab-abab-abab-ababababab05', $1, 'radarr', 'Radarr', 'http://radarr.lan')`, widgetOwnerID)
 	require.NoError(t, err)
 	app := setupWidgetTestApp(db, widgetOwnerID)
 	config := `{"integrations":["abababab-abab-abab-abab-ababababab05"],"ical_urls":["http://10.0.0.2/cal.ics"]}`
@@ -476,6 +440,6 @@ func TestWidgetHandler_CalendarKeepsWorkingAfterIntegrationDeleted(t *testing.T)
 	assert.Contains(t, body, `"integrations":[]`)
 	assert.Contains(t, body, `"ical_urls":["http://10.0.0.2/********"]`, "secret feed addresses are masked")
 	var stored string
-	require.NoError(t, db.QueryRow(`SELECT config FROM widgets WHERE id = ?`, created.ID).Scan(&stored))
+	require.NoError(t, db.QueryRow(`SELECT config FROM widgets WHERE id = $1`, created.ID).Scan(&stored))
 	assert.Contains(t, stored, "http://10.0.0.2/cal.ics")
 }

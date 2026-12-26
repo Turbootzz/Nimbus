@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -104,7 +105,7 @@ func TestPreferences_ThemeImportIsAllOrNothing(t *testing.T) {
 func TestPreferences_CustomCSSIsPerUser(t *testing.T) {
 	app, db := setupPreferencesApp(t)
 	_, err := db.Exec(`INSERT INTO user_preferences (user_id, custom_css, created_at, updated_at)
-		VALUES ('user-2', 'body { color: red }', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
+		VALUES ($1, 'body { color: red }', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, testutil.ID("user-2"))
 	require.NoError(t, err)
 
 	_, prefs, _ := send(t, app, httptest.NewRequest("GET", "/preferences", nil))
@@ -113,7 +114,7 @@ func TestPreferences_CustomCSSIsPerUser(t *testing.T) {
 	status, _, _ := putJSON(t, app, "/preferences", `{"custom_css":"body { color: blue }"}`)
 	require.Equal(t, fiber.StatusOK, status)
 	var theirs string
-	require.NoError(t, db.QueryRow(`SELECT custom_css FROM user_preferences WHERE user_id = 'user-2'`).Scan(&theirs))
+	require.NoError(t, db.QueryRow(`SELECT custom_css FROM user_preferences WHERE user_id = $1`, testutil.ID("user-2")).Scan(&theirs))
 	assert.Equal(t, "body { color: red }", theirs)
 }
 

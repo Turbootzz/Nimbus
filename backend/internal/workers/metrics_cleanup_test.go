@@ -3,70 +3,36 @@ package workers
 import (
 	"context"
 	"database/sql"
-	"github.com/nimbus/backend/internal/testutil"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupCleanupTestDB creates an in-memory SQLite database for testing
+// testServiceID is the service the logs of these tests belong to
+var testServiceID = testutil.ID("test-service-1")
+
+// setupCleanupTestDB returns a migrated database with one user and its
+// service testServiceID
 func setupCleanupTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to create test database: %v", err)
+	t.Helper()
+	db := testutil.DB(t)
+	user := testutil.ID("user-1")
+	if _, err := db.Exec(`INSERT INTO users (id, email, name, password, role) VALUES ($1, 'user-1@example.com', 'User', 'hash', 'user')`, user); err != nil {
+		t.Fatalf("Failed to insert test user: %v", err)
 	}
-
-	// Create services table
-	_, err = db.Exec(`
-		CREATE TABLE services (
-			id TEXT PRIMARY KEY,
-			integration_id TEXT,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT DEFAULT '🔗',
-			icon_type TEXT DEFAULT 'emoji',
-			icon_image_path TEXT DEFAULT '',
-			description TEXT,
-			status TEXT DEFAULT 'unknown',
-			response_time INTEGER,
-			position INTEGER,
-			card_size TEXT DEFAULT '2x1',
-			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-		)
-	`)
+	board, err := repository.NewBoardRepository(db).EnsureDefault(context.Background(), user)
 	if err != nil {
-		t.Fatalf("Failed to create services table: %v", err)
+		t.Fatalf("Failed to create the default board: %v", err)
 	}
-	testutil.AddBoards(t, db)
-
-	// Create service_status_logs table (matching production schema with UUID PRIMARY KEY)
 	_, err = db.Exec(`
-		CREATE TABLE service_status_logs (
-			id TEXT PRIMARY KEY,
-			service_id TEXT NOT NULL,
-			status TEXT NOT NULL CHECK(status IN ('online', 'offline', 'unknown')),
-			response_time INTEGER,
-			error_message TEXT,
-			checked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY(service_id) REFERENCES services(id) ON DELETE CASCADE
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create service_status_logs table: %v", err)
-	}
-
-	// Insert test service
-	_, err = db.Exec(`
-		INSERT INTO services (id, user_id, name, url, status)
-		VALUES ('test-service-1', 'user-1', 'Test Service', 'http://example.com', 'online')
-	`)
+		INSERT INTO services (id, user_id, board_id, name, url, status)
+		VALUES ($1, $2, $3, 'Test Service', 'http://example.com', 'online')
+	`, testServiceID, user, board.ID)
 	if err != nil {
 		t.Fatalf("Failed to insert test service: %v", err)
 	}
@@ -138,7 +104,7 @@ func TestMetricsCleanupWorker_RunNow(t *testing.T) {
 
 		log := &models.StatusLog{
 			ID:           uuid.New().String(),
-			ServiceID:    "test-service-1",
+			ServiceID:    testServiceID,
 			Status:       models.StatusOnline,
 			ResponseTime: &responseTime,
 			CheckedAt:    now.Add(time.Duration(-daysAgo) * 24 * time.Hour),
@@ -149,7 +115,7 @@ func TestMetricsCleanupWorker_RunNow(t *testing.T) {
 	}
 
 	// Verify initial count
-	initialCount, err := statusLogRepo.CountByServiceID(ctx, "test-service-1")
+	initialCount, err := statusLogRepo.CountByServiceID(ctx, testServiceID)
 	if err != nil {
 		t.Fatalf("Failed to count logs: %v", err)
 	}
@@ -166,7 +132,7 @@ func TestMetricsCleanupWorker_RunNow(t *testing.T) {
 	}
 
 	// Verify logs were deleted
-	remainingCount, err := statusLogRepo.CountByServiceID(ctx, "test-service-1")
+	remainingCount, err := statusLogRepo.CountByServiceID(ctx, testServiceID)
 	if err != nil {
 		t.Fatalf("Failed to count logs after cleanup: %v", err)
 	}
@@ -197,7 +163,7 @@ func TestMetricsCleanupWorker_RunNow_NoOldLogs(t *testing.T) {
 		responseTime := 100
 		log := &models.StatusLog{
 			ID:           uuid.New().String(),
-			ServiceID:    "test-service-1",
+			ServiceID:    testServiceID,
 			Status:       models.StatusOnline,
 			ResponseTime: &responseTime,
 			CheckedAt:    now.Add(time.Duration(-i) * time.Hour),
@@ -215,7 +181,7 @@ func TestMetricsCleanupWorker_RunNow_NoOldLogs(t *testing.T) {
 	}
 
 	// Verify no logs were deleted
-	remainingCount, err := statusLogRepo.CountByServiceID(ctx, "test-service-1")
+	remainingCount, err := statusLogRepo.CountByServiceID(ctx, testServiceID)
 	if err != nil {
 		t.Fatalf("Failed to count logs after cleanup: %v", err)
 	}
@@ -304,7 +270,7 @@ func TestMetricsCleanupWorker_RunCleanup_Integration(t *testing.T) {
 			responseTime := 100
 			log := &models.StatusLog{
 				ID:           uuid.New().String(),
-				ServiceID:    "test-service-1",
+				ServiceID:    testServiceID,
 				Status:       models.StatusOnline,
 				ResponseTime: &responseTime,
 				CheckedAt:    now.Add(time.Duration(-tc.daysAgo) * 24 * time.Hour),
@@ -317,7 +283,7 @@ func TestMetricsCleanupWorker_RunCleanup_Integration(t *testing.T) {
 	}
 
 	// Verify initial count
-	initialCount, err := statusLogRepo.CountByServiceID(ctx, "test-service-1")
+	initialCount, err := statusLogRepo.CountByServiceID(ctx, testServiceID)
 	if err != nil {
 		t.Fatalf("Failed to count logs: %v", err)
 	}
@@ -331,7 +297,7 @@ func TestMetricsCleanupWorker_RunCleanup_Integration(t *testing.T) {
 	worker.runCleanup()
 
 	// Verify cleanup results
-	remainingCount, err := statusLogRepo.CountByServiceID(ctx, "test-service-1")
+	remainingCount, err := statusLogRepo.CountByServiceID(ctx, testServiceID)
 	if err != nil {
 		t.Fatalf("Failed to count logs after cleanup: %v", err)
 	}

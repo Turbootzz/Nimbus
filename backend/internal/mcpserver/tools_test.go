@@ -11,14 +11,16 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/widgets"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-const (
-	alice = "user-alice"
-	bob   = "user-bob"
+// Uuids, as the users table has them: the token tests log in as these users
+var (
+	alice = testutil.ID("user-alice")
+	bob   = testutil.ID("user-bob")
 )
 
 // fakeData stands in for every repository and service the tools read

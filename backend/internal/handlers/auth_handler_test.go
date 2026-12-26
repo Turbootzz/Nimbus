@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -17,73 +16,8 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
-
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/nimbus/backend/internal/testutil"
 )
-
-// setupAuthTestDB creates an in-memory SQLite database for auth testing
-func setupAuthTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY,
-			email TEXT UNIQUE NOT NULL,
-			name TEXT NOT NULL,
-			password TEXT,
-			role TEXT NOT NULL DEFAULT 'user',
-			provider TEXT NOT NULL DEFAULT 'local',
-			provider_id TEXT,
-			avatar_url TEXT,
-			email_verified INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL,
-			last_activity_at TIMESTAMP,
-			UNIQUE(provider, provider_id)
-		);
-
-		CREATE TABLE IF NOT EXISTS system_settings (
-			key TEXT PRIMARY KEY,
-			value TEXT NOT NULL,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_by TEXT
-		);
-
-		INSERT INTO system_settings (key, value, updated_at)
-		VALUES ('public_registration_enabled', 'true', CURRENT_TIMESTAMP);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test table: %v", err)
-	}
-
-	return db
-}
-
-// createUserDirectly inserts a user for testing
-func createUserDirectly(t *testing.T, db *sql.DB, user *models.User) {
-	query := `
-		INSERT INTO users (id, email, name, password, role, created_at, updated_at, last_activity_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`
-	_, err := db.Exec(
-		query,
-		user.ID,
-		user.Email,
-		user.Name,
-		user.Password,
-		user.Role,
-		user.CreatedAt,
-		user.UpdatedAt,
-		user.LastActivityAt,
-	)
-	if err != nil {
-		t.Fatalf("Failed to create user directly: %v", err)
-	}
-}
 
 // extractTokenFromCookie extracts the JWT token from the Set-Cookie header
 func extractTokenFromCookie(resp *http.Response) string {
@@ -126,7 +60,7 @@ func TestAuthHandler_Login_RememberMe(t *testing.T) {
 	os.Setenv("COOKIE_SECURE", "false")
 	defer os.Unsetenv("COOKIE_SECURE")
 
-	db := setupAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -142,7 +76,7 @@ func TestAuthHandler_Login_RememberMe(t *testing.T) {
 	}
 
 	testUser := &models.User{
-		ID:        "user-123",
+		ID:        testutil.ID("user-123"),
 		Email:     "test@example.com",
 		Name:      "Test User",
 		Password:  &hashedPassword,
@@ -150,7 +84,7 @@ func TestAuthHandler_Login_RememberMe(t *testing.T) {
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	createUserDirectly(t, db, testUser)
+	insertUser(t, db, testUser)
 
 	tests := []struct {
 		name                 string
@@ -268,7 +202,7 @@ func TestAuthHandler_Login_InvalidCredentials(t *testing.T) {
 	os.Setenv("JWT_SECRET", "test-secret-for-jwt-token-generation-minimum-32-chars")
 	defer os.Unsetenv("JWT_SECRET")
 
-	db := setupAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -280,7 +214,7 @@ func TestAuthHandler_Login_InvalidCredentials(t *testing.T) {
 	password := "CorrectPassword123!"
 	hashedPassword, _ := authService.HashPassword(password)
 	testUser := &models.User{
-		ID:        "user-456",
+		ID:        testutil.ID("user-456"),
 		Email:     "user@example.com",
 		Name:      "Test User",
 		Password:  &hashedPassword,
@@ -288,7 +222,7 @@ func TestAuthHandler_Login_InvalidCredentials(t *testing.T) {
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	createUserDirectly(t, db, testUser)
+	insertUser(t, db, testUser)
 
 	tests := []struct {
 		name     string
@@ -364,7 +298,7 @@ func TestAuthHandler_Register(t *testing.T) {
 	os.Setenv("COOKIE_SECURE", "false")
 	defer os.Unsetenv("COOKIE_SECURE")
 
-	db := setupAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -476,7 +410,7 @@ func TestAuthHandler_Logout(t *testing.T) {
 	os.Setenv("COOKIE_SECURE", "false")
 	defer os.Unsetenv("COOKIE_SECURE")
 
-	db := setupAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -530,7 +464,7 @@ func TestAuthHandler_TokenExpiration_30Days(t *testing.T) {
 	os.Setenv("COOKIE_SECURE", "false")
 	defer os.Unsetenv("COOKIE_SECURE")
 
-	db := setupAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -542,7 +476,7 @@ func TestAuthHandler_TokenExpiration_30Days(t *testing.T) {
 	password := "TestPassword123!"
 	hashedPassword, _ := authService.HashPassword(password)
 	testUser := &models.User{
-		ID:        "user-789",
+		ID:        testutil.ID("user-789"),
 		Email:     "longterm@example.com",
 		Name:      "Long Term User",
 		Password:  &hashedPassword,
@@ -550,7 +484,7 @@ func TestAuthHandler_TokenExpiration_30Days(t *testing.T) {
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	createUserDirectly(t, db, testUser)
+	insertUser(t, db, testUser)
 
 	app := fiber.New()
 	app.Post("/login", handler.Login)
@@ -595,7 +529,7 @@ func TestAuthHandler_InvalidJSON(t *testing.T) {
 	os.Setenv("JWT_SECRET", "test-secret-for-jwt-token-generation-minimum-32-chars")
 	defer os.Unsetenv("JWT_SECRET")
 
-	db := setupAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -644,7 +578,7 @@ func TestAuthHandler_Register_DisabledPublicRegistration(t *testing.T) {
 	os.Setenv("JWT_SECRET", "test-secret-for-jwt-token-generation-minimum-32-chars")
 	defer os.Unsetenv("JWT_SECRET")
 
-	db := setupAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	// Update setting to disable public registration
@@ -697,7 +631,7 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 	os.Setenv("COOKIE_SECURE", "false")
 	defer os.Unsetenv("COOKIE_SECURE")
 
-	db := setupAuthTestDB(t)
+	db := testutil.DB(t)
 	defer db.Close()
 
 	userRepo := repository.NewUserRepository(db)
@@ -708,7 +642,7 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 	password := "TestPassword123!"
 	hashedPassword, _ := authService.HashPassword(password)
 	testUser := &models.User{
-		ID:        "user-delete-self",
+		ID:        testutil.ID("user-delete-self"),
 		Email:     "self-delete@example.com",
 		Name:      "Self Delete",
 		Password:  &hashedPassword,
@@ -716,7 +650,7 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	createUserDirectly(t, db, testUser)
+	insertUser(t, db, testUser)
 
 	t.Run("Successfully deletes own account and clears cookie", func(t *testing.T) {
 		app := fiber.New()
@@ -761,7 +695,7 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 
 	t.Run("Refuses to delete the only remaining admin", func(t *testing.T) {
 		soloAdmin := &models.User{
-			ID:        "solo-admin",
+			ID:        testutil.ID("solo-admin"),
 			Email:     "solo-admin@example.com",
 			Name:      "Solo Admin",
 			Password:  &hashedPassword,
@@ -769,7 +703,7 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		createUserDirectly(t, db, soloAdmin)
+		insertUser(t, db, soloAdmin)
 
 		app := fiber.New()
 		app.Delete("/auth/me", func(c *fiber.Ctx) error {
@@ -795,7 +729,7 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 
 	t.Run("Allows admin deletion when another admin exists", func(t *testing.T) {
 		adminA := &models.User{
-			ID:        "admin-a",
+			ID:        testutil.ID("admin-a"),
 			Email:     "admin-a@example.com",
 			Name:      "Admin A",
 			Password:  &hashedPassword,
@@ -804,7 +738,7 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 			UpdatedAt: time.Now(),
 		}
 		adminB := &models.User{
-			ID:        "admin-b",
+			ID:        testutil.ID("admin-b"),
 			Email:     "admin-b@example.com",
 			Name:      "Admin B",
 			Password:  &hashedPassword,
@@ -812,8 +746,8 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		createUserDirectly(t, db, adminA)
-		createUserDirectly(t, db, adminB)
+		insertUser(t, db, adminA)
+		insertUser(t, db, adminB)
 
 		app := fiber.New()
 		app.Delete("/auth/me", func(c *fiber.Ctx) error {
@@ -838,7 +772,7 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 	t.Run("Returns 404 when user no longer exists", func(t *testing.T) {
 		app := fiber.New()
 		app.Delete("/auth/me", func(c *fiber.Ctx) error {
-			c.Locals("user_id", "non-existent-user")
+			c.Locals("user_id", testutil.ID("non-existent-user"))
 			return handler.DeleteAccount(c)
 		})
 
@@ -865,7 +799,7 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 		}
 
 		userWithAvatar := &models.User{
-			ID:        "user-with-local-avatar",
+			ID:        testutil.ID("user-with-local-avatar"),
 			Email:     "local-avatar@example.com",
 			Name:      "Local Avatar",
 			Password:  &hashedPassword,
@@ -873,7 +807,7 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		createUserDirectly(t, db, userWithAvatar)
+		insertUser(t, db, userWithAvatar)
 		avatarURL := "/uploads/avatars/avatar.jpg"
 		if err := userRepo.UpdateAvatar(userWithAvatar.ID, &avatarURL); err != nil {
 			t.Fatalf("Failed to set avatar URL: %v", err)

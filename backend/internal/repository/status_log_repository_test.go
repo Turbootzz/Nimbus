@@ -3,68 +3,17 @@ package repository
 import (
 	"context"
 	"database/sql"
-	"github.com/nimbus/backend/internal/testutil"
 	"testing"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/testutil"
 )
 
-// setupStatusLogTestDB creates an in-memory SQLite database for testing
+// setupStatusLogTestDB has one service, test-service-1
 func setupStatusLogTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to create test database: %v", err)
-	}
-
-	// Create services table
-	_, err = db.Exec(`
-		CREATE TABLE services (
-			id TEXT PRIMARY KEY,
-			integration_id TEXT,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT DEFAULT '🔗',
-			description TEXT,
-			status TEXT DEFAULT 'unknown',
-			response_time INTEGER,
-			position INTEGER,
-			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create services table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
-	// Create service_status_logs table (use INTEGER for autoincrement in SQLite)
-	_, err = db.Exec(`
-		CREATE TABLE service_status_logs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			service_id TEXT NOT NULL,
-			status TEXT NOT NULL CHECK(status IN ('online', 'offline', 'unknown')),
-			response_time INTEGER,
-			error_message TEXT,
-			checked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY(service_id) REFERENCES services(id) ON DELETE CASCADE
-		)
-	`)
-	if err != nil {
-		t.Fatalf("Failed to create service_status_logs table: %v", err)
-	}
-
-	// Insert test service
-	_, err = db.Exec(`
-		INSERT INTO services (id, user_id, name, url, status)
-		VALUES ('test-service-1', 'test-user-1', 'Test Service', 'http://example.com', 'online')
-	`)
-	if err != nil {
-		t.Fatalf("Failed to insert test service: %v", err)
-	}
-
+	db := testutil.DB(t)
+	addService(t, db, "test-service-1", seedUser(t, db, "test-user-1"), 0)
 	return db
 }
 
@@ -77,7 +26,7 @@ func TestStatusLogRepository_Create(t *testing.T) {
 
 	responseTime := 150
 	log := &models.StatusLog{
-		ServiceID:    "test-service-1",
+		ServiceID:    testutil.ID("test-service-1"),
 		Status:       models.StatusOnline,
 		ResponseTime: &responseTime,
 		CheckedAt:    time.Now(),
@@ -104,7 +53,7 @@ func TestStatusLogRepository_GetLatestByServiceID(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		responseTime := 100 + i*10
 		log := &models.StatusLog{
-			ServiceID:    "test-service-1",
+			ServiceID:    testutil.ID("test-service-1"),
 			Status:       models.StatusOnline,
 			ResponseTime: &responseTime,
 			CheckedAt:    time.Now().Add(time.Duration(i) * time.Minute),
@@ -115,7 +64,7 @@ func TestStatusLogRepository_GetLatestByServiceID(t *testing.T) {
 	}
 
 	// Get latest 3 logs
-	logs, err := repo.GetLatestByServiceID(ctx, "test-service-1", 3)
+	logs, err := repo.GetLatestByServiceID(ctx, testutil.ID("test-service-1"), 3)
 	if err != nil {
 		t.Fatalf("Failed to get latest logs: %v", err)
 	}
@@ -153,7 +102,7 @@ func TestStatusLogRepository_GetUptimeStats(t *testing.T) {
 		}
 
 		log := &models.StatusLog{
-			ServiceID:    "test-service-1",
+			ServiceID:    testutil.ID("test-service-1"),
 			Status:       status,
 			ResponseTime: &responseTime,
 			CheckedAt:    startTime.Add(time.Duration(i) * time.Minute),
@@ -164,7 +113,7 @@ func TestStatusLogRepository_GetUptimeStats(t *testing.T) {
 	}
 
 	// Get uptime stats
-	stats, err := repo.GetUptimeStats(ctx, "test-service-1", startTime, now)
+	stats, err := repo.GetUptimeStats(ctx, testutil.ID("test-service-1"), startTime, now)
 	if err != nil {
 		t.Fatalf("Failed to get uptime stats: %v", err)
 	}
@@ -207,7 +156,7 @@ func TestStatusLogRepository_DeleteOlderThan(t *testing.T) {
 		checkedAt := now.Add(time.Duration(-i) * 24 * time.Hour)
 
 		log := &models.StatusLog{
-			ServiceID:    "test-service-1",
+			ServiceID:    testutil.ID("test-service-1"),
 			Status:       models.StatusOnline,
 			ResponseTime: &responseTime,
 			CheckedAt:    checkedAt,
@@ -229,7 +178,7 @@ func TestStatusLogRepository_DeleteOlderThan(t *testing.T) {
 	}
 
 	// Verify remaining logs
-	count, err := repo.CountByServiceID(ctx, "test-service-1")
+	count, err := repo.CountByServiceID(ctx, testutil.ID("test-service-1"))
 	if err != nil {
 		t.Fatalf("Failed to count logs: %v", err)
 	}

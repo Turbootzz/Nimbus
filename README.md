@@ -86,8 +86,8 @@ Integrations show live numbers from your apps on a service tile. Add one under *
 
 | App | Status |
 |---|---|
-| AdGuard Home, Docker, Home Assistant, Jellyfin, Pi-hole v6, Proxmox VE, qBittorrent, Radarr, SiteWatcher, Sonarr, Uptime Kuma | native |
-| Portainer, Prowlarr, SABnzbd, Immich, Tautulli, Jellyseerr / Overseerr, TrueNAS SCALE, Nextcloud, Speedtest Tracker, Beszel, Nginx Proxy Manager, Kavita, Mealie, Gotify, Gluetun, Traefik, Paperless-ngx, Navidrome, Grafana | planned, [up for grabs](https://github.com/Turbootzz/Nimbus/issues/196) |
+| AdGuard Home, Docker (also through Portainer), Home Assistant, Immich, Jellyfin, Paperless-ngx, Pi-hole v6, Prowlarr, Proxmox VE, qBittorrent, Radarr, SABnzbd, Seerr / Overseerr / Jellyseerr, SiteWatcher, Sonarr, Speedtest Tracker, Tautulli, Traefik, Uptime Kuma | native |
+| TrueNAS SCALE, Nextcloud, Beszel, Nginx Proxy Manager, Kavita, Mealie, Gotify, Gluetun, Navidrome, Grafana | planned, [up for grabs](https://github.com/Turbootzz/Nimbus/issues/196) |
 
 With a Docker integration, admins get a **Discovered** tray on the Services page that turns containers into services in one click, using `nimbus.*` (or Homepage's `homepage.*`) labels where present. See [Docker discovery](docs/INTEGRATIONS.md#docker-discovery).
 

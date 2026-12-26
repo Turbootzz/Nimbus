@@ -27,7 +27,7 @@ const (
 // targetTestApp wires the webhook routes to a handler that can encrypt credentials
 func targetTestApp(t *testing.T) (*fiber.App, *repository.WebhookRepository) {
 	t.Helper()
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	t.Cleanup(func() { db.Close() })
 
 	cipher, err := utils.NewCipher(bytes.Repeat([]byte{9}, 32))
@@ -218,7 +218,7 @@ func TestWebhookHandler_CreateTargets_FieldErrors(t *testing.T) {
 
 // Without ENCRYPTION_KEY wiring a secret must be refused, not stored in plaintext
 func TestWebhookHandler_CreateTarget_NoCipher(t *testing.T) {
-	db := setupWebhookTestDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	handler := NewWebhookHandler(repository.NewWebhookRepository(db), nil)
 

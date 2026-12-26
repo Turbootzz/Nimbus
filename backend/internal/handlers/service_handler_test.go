@@ -3,9 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
-	"github.com/nimbus/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,101 +16,7 @@ import (
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
-
-	_ "github.com/mattn/go-sqlite3"
 )
-
-// setupTestDB creates an in-memory SQLite database for testing
-func setupTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	schema := `
-		CREATE TABLE IF NOT EXISTS groups (
-			id TEXT PRIMARY KEY,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			color TEXT DEFAULT '#3B82F6',
-			position INTEGER DEFAULT 0,
-			is_default INTEGER DEFAULT 0,
-			monitoring_enabled INTEGER DEFAULT 1,
-			tile_style TEXT NOT NULL DEFAULT 'cards',
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-		CREATE TABLE IF NOT EXISTS services (
-			id TEXT PRIMARY KEY,
-			integration_id TEXT,
-			user_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			url TEXT NOT NULL,
-			icon TEXT,
-			icon_type TEXT DEFAULT 'emoji',
-			icon_image_path TEXT DEFAULT '',
-			description TEXT,
-			status TEXT NOT NULL,
-			response_time INTEGER,
-			position INTEGER DEFAULT 0,
-			card_size TEXT DEFAULT '2x1',
-			group_id TEXT,
-			monitoring_enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-	`
-
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatalf("Failed to create test table: %v", err)
-	}
-	testutil.AddBoards(t, db)
-
-	return db
-}
-
-// createServiceDirectly inserts a service for testing
-func createServiceDirectly(t *testing.T, db *sql.DB, service *models.Service) {
-	query := `
-		INSERT INTO services (id, user_id, name, url, icon, icon_type, icon_image_path, description, status, response_time, position, card_size, group_id, monitoring_enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`
-	iconType := service.IconType
-	if iconType == "" {
-		iconType = models.IconTypeEmoji
-	}
-	cardSize := service.CardSize
-	if cardSize == "" {
-		cardSize = models.DefaultCardSize
-	}
-	// Default monitoring_enabled to true
-	monitoringEnabled := 1
-	if !service.MonitoringEnabled {
-		monitoringEnabled = 0
-	}
-	_, err := db.Exec(
-		query,
-		service.ID,
-		service.UserID,
-		service.Name,
-		service.URL,
-		service.Icon,
-		iconType,
-		service.IconImagePath,
-		service.Description,
-		service.Status,
-		service.ResponseTime,
-		service.Position,
-		cardSize,
-		service.GroupID,
-		monitoringEnabled,
-		service.CreatedAt,
-		service.UpdatedAt,
-	)
-	if err != nil {
-		t.Fatalf("Failed to create service directly: %v", err)
-	}
-}
 
 func TestServiceHandler_ReorderServices(t *testing.T) {
 	db := setupTestDB(t)
@@ -159,7 +63,7 @@ func TestServiceHandler_ReorderServices(t *testing.T) {
 	}
 
 	for _, s := range services {
-		createServiceDirectly(t, db, s)
+		insertService(t, db, s)
 	}
 
 	tests := []struct {
@@ -480,7 +384,7 @@ func TestServiceHandler_GetServices(t *testing.T) {
 	handler := NewServiceHandler(serviceRepo, nil, nil, nil)
 
 	// Create test services for user-1
-	createServiceDirectly(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:        "11111111-1111-1111-1111-111111111111",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Service 1",
@@ -491,7 +395,7 @@ func TestServiceHandler_GetServices(t *testing.T) {
 		UpdatedAt: time.Now(),
 	})
 
-	createServiceDirectly(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:        "22222222-2222-2222-2222-222222222222",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Service 2",
@@ -526,7 +430,7 @@ func TestServiceHandler_DeleteService(t *testing.T) {
 	serviceRepo := repository.NewServiceRepository(db)
 	handler := NewServiceHandler(serviceRepo, nil, nil, nil)
 
-	createServiceDirectly(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:        "11111111-1111-1111-1111-111111111111",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Service 1",
@@ -600,7 +504,7 @@ func TestServiceHandler_RemovesIconFileOnlyWhenUnused(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(UploadDir, file), validPNG, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		createServiceDirectly(t, db, &models.Service{
+		insertService(t, db, &models.Service{
 			ID: id, UserID: userID, Name: "Service", URL: "https://example.com", Icon: "🔗",
 			IconType: models.IconTypeImageUpload, IconImagePath: file, Status: models.StatusUnknown,
 			CreatedAt: time.Now(), UpdatedAt: time.Now(),
@@ -674,7 +578,7 @@ func TestServiceHandler_UpdateService(t *testing.T) {
 	handler := NewServiceHandler(serviceRepo, nil, nil, nil)
 
 	// Create test service
-	createServiceDirectly(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:        "11111111-1111-1111-1111-111111111111",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Service 1",
@@ -687,7 +591,7 @@ func TestServiceHandler_UpdateService(t *testing.T) {
 	})
 
 	// Create service owned by different user
-	createServiceDirectly(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:        "22222222-2222-2222-2222-222222222222",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:      "Service 2",
@@ -844,7 +748,7 @@ func TestServiceHandler_UpdateService_PreservesGroupID(t *testing.T) {
 	groupID := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"
 	serviceID := "11111111-1111-1111-1111-111111111111"
 
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:                groupID,
 		UserID:            userID,
 		Name:              "My Group",
@@ -855,7 +759,7 @@ func TestServiceHandler_UpdateService_PreservesGroupID(t *testing.T) {
 		UpdatedAt:         time.Now(),
 	})
 
-	createServiceDirectly(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:        serviceID,
 		UserID:    userID,
 		Name:      "Service",
@@ -961,11 +865,11 @@ func TestServiceHandler_UpdateService_PartialBody(t *testing.T) {
 	groupID := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"
 	serviceID := "11111111-1111-1111-1111-111111111111"
 
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID: groupID, UserID: userID, Name: "My Group", Color: "#3B82F6",
 		MonitoringEnabled: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	})
-	createServiceDirectly(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID: serviceID, UserID: userID, Name: "Service", URL: "https://example.com",
 		Icon: "🔗", Description: "Media", Status: models.StatusUnknown,
 		CardSize: models.CardSize2x1, GroupID: &groupID,
@@ -1052,10 +956,19 @@ func TestServiceHandler_UpdateService_PartialBody(t *testing.T) {
 
 	// Writing back what was read would undo an edit saved meanwhile
 	t.Run("a resize or a group move writes only its own column", func(t *testing.T) {
-		if _, err := db.Exec(`CREATE TRIGGER keep_edits BEFORE UPDATE OF name, url, icon, icon_type, icon_image_path, description, integration_id, monitoring_enabled ON services
-			BEGIN SELECT RAISE(ABORT, 'an edit was overwritten'); END`); err != nil {
+		if _, err := db.Exec(`
+			CREATE FUNCTION keep_edits() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN RAISE EXCEPTION 'an edit was overwritten'; END $$;
+			CREATE TRIGGER keep_edits BEFORE UPDATE OF name, url, icon, icon_type, icon_image_path, description, integration_id, monitoring_enabled
+			ON services FOR EACH ROW EXECUTE FUNCTION keep_edits()`); err != nil {
 			t.Fatalf("Failed to create trigger: %v", err)
 		}
+		// Only tidiness: resetting the database for the next test drops it too
+		t.Cleanup(func() {
+			if _, err := db.Exec(`DROP TRIGGER keep_edits ON services; DROP FUNCTION keep_edits()`); err != nil {
+				t.Errorf("Failed to drop trigger: %v", err)
+			}
+		})
 		for _, body := range []string{`{"card_size":"1x1"}`, `{"group_id":"` + groupID + `"}`} {
 			if status := put(t, body); status != http.StatusOK {
 				t.Errorf("%s: expected 200, got %d", body, status)
@@ -1078,7 +991,7 @@ func TestServiceHandler_UpdateService_IconPairStaysValid(t *testing.T) {
 
 	userID := "cccccccc-cccc-cccc-cccc-ccccccccccc1"
 	serviceID := "11111111-1111-1111-1111-111111111111"
-	createServiceDirectly(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID: serviceID, UserID: userID, Name: "Service", URL: "https://example.com",
 		Icon: "🔗", IconType: models.IconTypeImageUpload, IconImagePath: "a.png",
 		Status: models.StatusUnknown, CreatedAt: time.Now(), UpdatedAt: time.Now(),
@@ -1157,7 +1070,7 @@ func TestServiceHandler_CreateService_GroupValidation(t *testing.T) {
 	handler := NewServiceHandler(serviceRepo, groupRepo, nil, nil)
 
 	// Create a group for user-1
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:              "User 1 Group",
@@ -1169,7 +1082,7 @@ func TestServiceHandler_CreateService_GroupValidation(t *testing.T) {
 	})
 
 	// Create a group for user-2
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:              "User 2 Group",
@@ -1180,15 +1093,18 @@ func TestServiceHandler_CreateService_GroupValidation(t *testing.T) {
 		UpdatedAt:         time.Now(),
 	})
 
-	// Note: "Create service with valid group_id" test case is not included because
-	// the ServiceRepository uses PostgreSQL-specific SQL that doesn't work with SQLite.
-	// The UpdateService tests cover the valid group case.
 	tests := []struct {
 		name           string
 		userID         string
 		groupID        string
 		expectedStatus int
 	}{
+		{
+			name:           "Create service with valid group_id",
+			userID:         "cccccccc-cccc-cccc-cccc-ccccccccccc1",
+			groupID:        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
+			expectedStatus: http.StatusCreated,
+		},
 		{
 			name:           "Create service with non-existent group_id",
 			userID:         "cccccccc-cccc-cccc-cccc-ccccccccccc1",
@@ -1242,7 +1158,7 @@ func TestServiceHandler_UpdateService_GroupValidation(t *testing.T) {
 	handler := NewServiceHandler(serviceRepo, groupRepo, nil, nil)
 
 	// Create groups
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:              "User 1 Group",
@@ -1253,7 +1169,7 @@ func TestServiceHandler_UpdateService_GroupValidation(t *testing.T) {
 		UpdatedAt:         time.Now(),
 	})
 
-	createGroupDirectly(t, db, &models.Group{
+	insertGroup(t, db, &models.Group{
 		ID:                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2",
 		UserID:            "cccccccc-cccc-cccc-cccc-ccccccccccc2",
 		Name:              "User 2 Group",
@@ -1265,7 +1181,7 @@ func TestServiceHandler_UpdateService_GroupValidation(t *testing.T) {
 	})
 
 	// Create test service
-	createServiceDirectly(t, db, &models.Service{
+	insertService(t, db, &models.Service{
 		ID:        "11111111-1111-1111-1111-111111111111",
 		UserID:    "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 		Name:      "Test Service",

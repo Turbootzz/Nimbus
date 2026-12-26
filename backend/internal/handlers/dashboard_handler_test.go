@@ -31,12 +31,6 @@ type dashboardFixture struct {
 func newDashboardFixture(t *testing.T) *dashboardFixture {
 	t.Helper()
 	db := setupWidgetTestDB(t)
-	_, err := db.Exec(`CREATE TABLE widget_snapshots (
-		source_kind TEXT NOT NULL, source_id TEXT NOT NULL, user_id TEXT NOT NULL,
-		payload TEXT, error TEXT, fetched_at TIMESTAMP NOT NULL,
-		PRIMARY KEY (source_kind, source_id))`)
-	require.NoError(t, err)
-
 	cipher, err := utils.NewCipher(bytes.Repeat([]byte{5}, 32))
 	require.NoError(t, err)
 	integrationRepo := repository.NewIntegrationRepository(db)

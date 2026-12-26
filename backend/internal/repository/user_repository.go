@@ -336,8 +336,7 @@ func (r *UserRepository) Delete(userID string) error {
 
 // GetStats returns user statistics (admin operation)
 func (r *UserRepository) GetStats() (map[string]int, error) {
-	// Use CASE WHEN for SQLite compatibility (FILTER is PostgreSQL-specific)
-	// Use COALESCE to handle NULL when table is empty
+	// COALESCE handles NULL when the table is empty
 	query := `
 		SELECT
 			COUNT(*) as total,

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/nimbus/backend/internal/db"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/testutil"
@@ -21,17 +23,11 @@ const boardsMigration = "000041_add_boards"
 
 // TestBoardsMigrationOnPostgres runs migration 000041 on a real PostgreSQL
 // that already holds users, groups, services and widgets, and then the board
-// queries the SQLite tests can't check (ON CONFLICT targets, foreign keys,
-// uuid columns).
-//
-// It only runs when NIMBUS_TEST_POSTGRES_DSN points at an EMPTY, throwaway
-// database, which it migrates and writes to:
-//
-//	docker run -d --name nimbus-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:18
-//	NIMBUS_TEST_POSTGRES_DSN='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable' \
-//	  go test ./internal/repository/ -run TestBoardsMigrationOnPostgres -v
+// queries that need the real schema (ON CONFLICT targets, foreign keys, uuid
+// columns). It starts from an empty database and runs the migrations itself,
+// in two parts.
 func TestBoardsMigrationOnPostgres(t *testing.T) {
-	database := testutil.Postgres(t)
+	database := testutil.EmptyDB(t)
 	ctx := context.Background()
 	exec := func(query string, args ...any) {
 		t.Helper()
@@ -101,7 +97,8 @@ func TestBoardsMigrationOnPostgres(t *testing.T) {
 		assert.Zero(t, count(`SELECT COUNT(*) FROM `+table+` t JOIN boards b ON b.id = t.board_id WHERE b.user_id <> t.user_id OR NOT b.is_default`), table)
 		assert.Zero(t, count(`SELECT COUNT(*) FROM `+table+` WHERE board_id IS NULL`), table)
 		_, err := database.Exec(`UPDATE ` + table + ` SET board_id = NULL`)
-		assert.Error(t, err, "%s.board_id is required", table)
+		var pqErr *pq.Error
+		assert.True(t, errors.As(err, &pqErr) && pqErr.Code.Name() == "not_null_violation", "%s.board_id is required: %v", table, err)
 	}
 	assert.Equal(t, 3, count(`SELECT COUNT(*) FROM groups`))
 	assert.Equal(t, 3, count(`SELECT COUNT(*) FROM services`))

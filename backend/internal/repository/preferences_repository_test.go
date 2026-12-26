@@ -3,11 +3,12 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -45,76 +46,10 @@ func nullableStringOmitted() models.NullableString {
 	}
 }
 
-// setupPreferencesTestDB creates an in-memory SQLite database with users and preferences tables
+// setupPreferencesTestDB has one user, user-1, without preferences
 func setupPreferencesTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open test database: %v", err)
-	}
-
-	// Create users table (needed for foreign key)
-	usersSchema := `
-		CREATE TABLE IF NOT EXISTS users (
-			id TEXT PRIMARY KEY,
-			email TEXT NOT NULL UNIQUE,
-			name TEXT NOT NULL,
-			password TEXT NOT NULL,
-			role TEXT NOT NULL,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL
-		);
-	`
-
-	if _, err := db.Exec(usersSchema); err != nil {
-		t.Fatalf("Failed to create users table: %v", err)
-	}
-
-	// Create preferences table
-	// Note: SQLite doesn't have UUID type, so we generate IDs manually or use user_id as implicit key
-	preferencesSchema := `
-		CREATE TABLE IF NOT EXISTS user_preferences (
-			id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-			user_id TEXT NOT NULL UNIQUE,
-			theme_mode TEXT NOT NULL DEFAULT 'light' CHECK (theme_mode IN ('light', 'dark')),
-			theme_background TEXT,
-			theme_accent_color TEXT,
-			open_in_new_tab BOOLEAN NOT NULL DEFAULT 1,
-			enable_card_resizing BOOLEAN NOT NULL DEFAULT 1,
-			enable_service_grouping BOOLEAN NOT NULL DEFAULT 1,
-			card_scale TEXT NOT NULL DEFAULT 'medium',
-			view_mode TEXT NOT NULL DEFAULT 'grid',
-			wallpaper_blur INTEGER NOT NULL DEFAULT 0,
-			wallpaper_dim INTEGER NOT NULL DEFAULT 0,
-			card_opacity INTEGER NOT NULL DEFAULT 100,
-			card_blur INTEGER NOT NULL DEFAULT 0,
-			layout_mode TEXT NOT NULL DEFAULT 'canvas',
-			group_display TEXT,
-			status_strip TEXT NOT NULL DEFAULT '{"enabled": false, "chips": []}',
-			theme_preset TEXT NOT NULL DEFAULT 'default',
-			theme_font TEXT NOT NULL DEFAULT 'default',
-			kpi_mono BOOLEAN NOT NULL DEFAULT 0,
-			icon_source TEXT NOT NULL DEFAULT 'dashboard-icons-svg',
-			custom_css TEXT NOT NULL DEFAULT '',
-			language TEXT,
-			created_at TIMESTAMP NOT NULL,
-			updated_at TIMESTAMP NOT NULL,
-			FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-		);
-	`
-
-	if _, err := db.Exec(preferencesSchema); err != nil {
-		t.Fatalf("Failed to create preferences table: %v", err)
-	}
-
-	// Create test user
-	_, err = db.Exec(`
-		INSERT INTO users (id, email, name, password, role, created_at, updated_at)
-		VALUES ('user-1', 'test@example.com', 'Test User', 'hashed', 'user', ?, ?)
-	`, time.Now(), time.Now())
-	if err != nil {
-		t.Fatalf("Failed to create test user: %v", err)
-	}
-
+	db := testutil.DB(t)
+	seedUser(t, db, "user-1")
 	return db
 }
 
@@ -125,18 +60,19 @@ func TestPreferencesRepository_Create(t *testing.T) {
 	lightMode := "light"
 	accentColor := "#3B82F6"
 
-	// Insert preferences directly (bypassing Create method due to SQLite RETURNING limitation)
-	_, err := db.Exec(`
-		INSERT INTO user_preferences (id, user_id, theme_mode, theme_background, theme_accent_color, created_at, updated_at)
-		VALUES ('pref-1', 'user-1', ?, NULL, ?, ?, ?)
-	`, lightMode, accentColor, time.Now(), time.Now())
-	if err != nil {
-		t.Fatalf("Failed to insert preferences: %v", err)
+	now := time.Now()
+	preferences := &models.UserPreferences{
+		UserID: testutil.ID("user-1"), ThemeMode: lightMode, ThemeAccentColor: &accentColor,
+		OpenInNewTab: true, EnableCardResizing: true, EnableServiceGrouping: true, CardScale: "medium", ViewMode: "grid",
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := NewPreferencesRepository(db).Create(context.Background(), preferences); err != nil {
+		t.Fatalf("Create() failed: %v", err)
 	}
 
 	// Verify preferences were created by counting rows
 	var count int
-	err = db.QueryRow("SELECT COUNT(*) FROM user_preferences WHERE user_id = 'user-1'").Scan(&count)
+	err := db.QueryRow("SELECT COUNT(*) FROM user_preferences WHERE user_id = $1", testutil.ID("user-1")).Scan(&count)
 	if err != nil {
 		t.Fatalf("Failed to count preferences: %v", err)
 	}
@@ -146,7 +82,7 @@ func TestPreferencesRepository_Create(t *testing.T) {
 
 	// Verify values
 	var storedMode, storedColor string
-	err = db.QueryRow("SELECT theme_mode, theme_accent_color FROM user_preferences WHERE user_id = 'user-1'").Scan(&storedMode, &storedColor)
+	err = db.QueryRow("SELECT theme_mode, theme_accent_color FROM user_preferences WHERE user_id = $1", testutil.ID("user-1")).Scan(&storedMode, &storedColor)
 	if err != nil {
 		t.Fatalf("Failed to retrieve created preferences: %v", err)
 	}
@@ -170,8 +106,8 @@ func TestPreferencesRepository_GetByUserID(t *testing.T) {
 	background := "https://example.com/bg.jpg"
 	_, err := db.Exec(`
 		INSERT INTO user_preferences (id, user_id, theme_mode, theme_background, theme_accent_color, created_at, updated_at)
-		VALUES ('pref-1', 'user-1', 'dark', ?, ?, ?, ?)
-	`, background, accentColor, time.Now(), time.Now())
+		VALUES ($1, $2, 'dark', $3, $4, $5, $6)
+	`, testutil.ID("pref-1"), testutil.ID("user-1"), background, accentColor, time.Now(), time.Now())
 	if err != nil {
 		t.Fatalf("Failed to insert test preferences: %v", err)
 	}
@@ -184,13 +120,13 @@ func TestPreferencesRepository_GetByUserID(t *testing.T) {
 	}{
 		{
 			name:      "Get existing preferences",
-			userID:    "user-1",
+			userID:    testutil.ID("user-1"),
 			wantErr:   false,
 			expectNil: false,
 		},
 		{
 			name:      "Get non-existent preferences",
-			userID:    "user-999",
+			userID:    testutil.ID("user-999"),
 			wantErr:   true,
 			expectNil: true,
 		},
@@ -199,7 +135,7 @@ func TestPreferencesRepository_GetByUserID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			preferences, err := repo.GetByUserID(ctx, tt.userID)
-			if (err != nil) != tt.wantErr {
+			if tt.wantErr && !errors.Is(err, sql.ErrNoRows) || !tt.wantErr && err != nil {
 				t.Errorf("GetByUserID() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
@@ -235,19 +171,13 @@ func TestPreferencesRepository_Upsert(t *testing.T) {
 	ctx := context.Background()
 
 	// Create second test user
-	_, err := db.Exec(`
-		INSERT INTO users (id, email, name, password, role, created_at, updated_at)
-		VALUES ('user-2', 'test2@example.com', 'Test User 2', 'hashed', 'user', ?, ?)
-	`, time.Now(), time.Now())
-	if err != nil {
-		t.Fatalf("Failed to create test user 2: %v", err)
-	}
+	seedUser(t, db, "user-2")
 
 	// Insert initial preferences for user-1
-	_, err = db.Exec(`
+	_, err := db.Exec(`
 		INSERT INTO user_preferences (id, user_id, theme_mode, theme_background, theme_accent_color, created_at, updated_at)
-		VALUES ('pref-1', 'user-1', 'light', NULL, NULL, ?, ?)
-	`, time.Now(), time.Now())
+		VALUES ($1, $2, 'light', NULL, NULL, $3, $4)
+	`, testutil.ID("pref-1"), testutil.ID("user-1"), time.Now(), time.Now())
 	if err != nil {
 		t.Fatalf("Failed to insert test preferences: %v", err)
 	}
@@ -264,7 +194,7 @@ func TestPreferencesRepository_Upsert(t *testing.T) {
 	}{
 		{
 			name:   "Upsert for existing user (update)",
-			userID: "user-1",
+			userID: testutil.ID("user-1"),
 			req: &models.PreferencesUpdateRequest{
 				ThemeMode:        stringPtr("dark"),
 				ThemeAccentColor: nullableString(accentColor1),
@@ -274,7 +204,7 @@ func TestPreferencesRepository_Upsert(t *testing.T) {
 		},
 		{
 			name:   "Upsert for new user (insert)",
-			userID: "user-2",
+			userID: testutil.ID("user-2"),
 			req: &models.PreferencesUpdateRequest{
 				ThemeMode:        stringPtr("light"),
 				ThemeAccentColor: nullableString(accentColor2),
@@ -311,7 +241,7 @@ func TestPreferencesRepository_Upsert(t *testing.T) {
 
 	// Verify user-1 was updated (not duplicated)
 	var count int
-	err = db.QueryRow("SELECT COUNT(*) FROM user_preferences WHERE user_id = 'user-1'").Scan(&count)
+	err = db.QueryRow("SELECT COUNT(*) FROM user_preferences WHERE user_id = $1", testutil.ID("user-1")).Scan(&count)
 	if err != nil {
 		t.Fatalf("Failed to count preferences: %v", err)
 	}
@@ -336,7 +266,7 @@ func TestPreferencesRepository_Upsert_MultipleUpdates(t *testing.T) {
 		ThemeMode:        stringPtr("light"),
 		ThemeAccentColor: nullableString(accentColor1),
 	}
-	err := repo.Upsert(ctx, "user-1", req1)
+	err := repo.Upsert(ctx, testutil.ID("user-1"), req1)
 	if err != nil {
 		t.Fatalf("First Upsert() failed: %v", err)
 	}
@@ -346,7 +276,7 @@ func TestPreferencesRepository_Upsert_MultipleUpdates(t *testing.T) {
 		ThemeMode:        stringPtr("dark"),
 		ThemeAccentColor: nullableString(accentColor2),
 	}
-	err = repo.Upsert(ctx, "user-1", req2)
+	err = repo.Upsert(ctx, testutil.ID("user-1"), req2)
 	if err != nil {
 		t.Fatalf("Second Upsert() failed: %v", err)
 	}
@@ -356,14 +286,14 @@ func TestPreferencesRepository_Upsert_MultipleUpdates(t *testing.T) {
 		ThemeMode:        stringPtr("light"),
 		ThemeAccentColor: nullableString(accentColor3),
 	}
-	err = repo.Upsert(ctx, "user-1", req3)
+	err = repo.Upsert(ctx, testutil.ID("user-1"), req3)
 	if err != nil {
 		t.Fatalf("Third Upsert() failed: %v", err)
 	}
 
 	// Verify only one row exists
 	var count int
-	err = db.QueryRow("SELECT COUNT(*) FROM user_preferences WHERE user_id = 'user-1'").Scan(&count)
+	err = db.QueryRow("SELECT COUNT(*) FROM user_preferences WHERE user_id = $1", testutil.ID("user-1")).Scan(&count)
 	if err != nil {
 		t.Fatalf("Failed to count preferences: %v", err)
 	}
@@ -372,7 +302,7 @@ func TestPreferencesRepository_Upsert_MultipleUpdates(t *testing.T) {
 	}
 
 	// Verify final state
-	preferences, err := repo.GetByUserID(ctx, "user-1")
+	preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("GetByUserID() failed: %v", err)
 	}
@@ -398,13 +328,13 @@ func TestPreferencesRepository_NullFields(t *testing.T) {
 		ThemeAccentColor: nullableStringOmitted(),
 	}
 
-	err := repo.Upsert(ctx, "user-1", req)
+	err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 	if err != nil {
 		t.Fatalf("Upsert() failed: %v", err)
 	}
 
 	// Retrieve and verify nil fields
-	preferences, err := repo.GetByUserID(ctx, "user-1")
+	preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("GetByUserID() failed: %v", err)
 	}
@@ -435,13 +365,13 @@ func TestPreferencesRepository_ExplicitNullVsOmitted(t *testing.T) {
 		ThemeBackground:  nullableString(initialBg),
 		ThemeAccentColor: nullableString(initialAccent),
 	}
-	err := repo.Upsert(ctx, "user-1", req1)
+	err := repo.Upsert(ctx, testutil.ID("user-1"), req1)
 	if err != nil {
 		t.Fatalf("Initial Upsert() failed: %v", err)
 	}
 
 	// Verify initial values
-	prefs, err := repo.GetByUserID(ctx, "user-1")
+	prefs, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("GetByUserID() failed: %v", err)
 	}
@@ -458,13 +388,13 @@ func TestPreferencesRepository_ExplicitNullVsOmitted(t *testing.T) {
 		ThemeBackground:  nullableStringOmitted(), // Field omitted
 		ThemeAccentColor: nullableStringOmitted(), // Field omitted
 	}
-	err = repo.Upsert(ctx, "user-1", req2)
+	err = repo.Upsert(ctx, testutil.ID("user-1"), req2)
 	if err != nil {
 		t.Fatalf("Upsert with omitted fields failed: %v", err)
 	}
 
 	// Verify values are PRESERVED
-	prefs, err = repo.GetByUserID(ctx, "user-1")
+	prefs, err = repo.GetByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("GetByUserID() after omit failed: %v", err)
 	}
@@ -484,13 +414,13 @@ func TestPreferencesRepository_ExplicitNullVsOmitted(t *testing.T) {
 		ThemeBackground:  nullableStringNull(), // Explicit null
 		ThemeAccentColor: nullableStringNull(), // Explicit null
 	}
-	err = repo.Upsert(ctx, "user-1", req3)
+	err = repo.Upsert(ctx, testutil.ID("user-1"), req3)
 	if err != nil {
 		t.Fatalf("Upsert with explicit null failed: %v", err)
 	}
 
 	// Verify values are CLEARED
-	prefs, err = repo.GetByUserID(ctx, "user-1")
+	prefs, err = repo.GetByUserID(ctx, testutil.ID("user-1"))
 	if err != nil {
 		t.Fatalf("GetByUserID() after null failed: %v", err)
 	}
@@ -517,12 +447,12 @@ func TestPreferencesRepository_OpenInNewTab(t *testing.T) {
 		req := &models.PreferencesUpdateRequest{
 			ThemeMode: stringPtr("light"),
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -538,12 +468,12 @@ func TestPreferencesRepository_OpenInNewTab(t *testing.T) {
 			ThemeMode:    stringPtr("light"),
 			OpenInNewTab: &openInNewTabFalse,
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -559,12 +489,12 @@ func TestPreferencesRepository_OpenInNewTab(t *testing.T) {
 			ThemeMode:    stringPtr("dark"),
 			OpenInNewTab: &openInNewTabTrue,
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -581,13 +511,13 @@ func TestPreferencesRepository_OpenInNewTab(t *testing.T) {
 			ThemeMode:    stringPtr("light"),
 			OpenInNewTab: &openInNewTabFalse,
 		}
-		err := repo.Upsert(ctx, "user-1", req1)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req1)
 		if err != nil {
 			t.Fatalf("First Upsert() failed: %v", err)
 		}
 
 		// Verify it's false
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() after first upsert failed: %v", err)
 		}
@@ -600,12 +530,12 @@ func TestPreferencesRepository_OpenInNewTab(t *testing.T) {
 			ThemeMode: stringPtr("dark"),
 			// OpenInNewTab not set (nil), should preserve existing value (false)
 		}
-		err = repo.Upsert(ctx, "user-1", req2)
+		err = repo.Upsert(ctx, testutil.ID("user-1"), req2)
 		if err != nil {
 			t.Fatalf("Second Upsert() failed: %v", err)
 		}
 
-		preferences, err = repo.GetByUserID(ctx, "user-1")
+		preferences, err = repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() after second upsert failed: %v", err)
 		}
@@ -629,12 +559,12 @@ func TestPreferencesRepository_EnableCardResizing(t *testing.T) {
 		req := &models.PreferencesUpdateRequest{
 			ThemeMode: stringPtr("light"),
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -650,12 +580,12 @@ func TestPreferencesRepository_EnableCardResizing(t *testing.T) {
 			ThemeMode:          stringPtr("light"),
 			EnableCardResizing: &enableCardResizingFalse,
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -671,12 +601,12 @@ func TestPreferencesRepository_EnableCardResizing(t *testing.T) {
 			ThemeMode:          stringPtr("dark"),
 			EnableCardResizing: &enableCardResizingTrue,
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -693,13 +623,13 @@ func TestPreferencesRepository_EnableCardResizing(t *testing.T) {
 			ThemeMode:          stringPtr("light"),
 			EnableCardResizing: &enableCardResizingFalse,
 		}
-		err := repo.Upsert(ctx, "user-1", req1)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req1)
 		if err != nil {
 			t.Fatalf("First Upsert() failed: %v", err)
 		}
 
 		// Verify it's false
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() after first upsert failed: %v", err)
 		}
@@ -712,12 +642,12 @@ func TestPreferencesRepository_EnableCardResizing(t *testing.T) {
 			ThemeMode: stringPtr("dark"),
 			// EnableCardResizing not set (nil), should preserve existing value (false)
 		}
-		err = repo.Upsert(ctx, "user-1", req2)
+		err = repo.Upsert(ctx, testutil.ID("user-1"), req2)
 		if err != nil {
 			t.Fatalf("Second Upsert() failed: %v", err)
 		}
 
-		preferences, err = repo.GetByUserID(ctx, "user-1")
+		preferences, err = repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() after second upsert failed: %v", err)
 		}
@@ -741,12 +671,12 @@ func TestPreferencesRepository_CardScale(t *testing.T) {
 		req := &models.PreferencesUpdateRequest{
 			ThemeMode: stringPtr("light"),
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -762,12 +692,12 @@ func TestPreferencesRepository_CardScale(t *testing.T) {
 			ThemeMode: stringPtr("light"),
 			CardScale: &cardScaleSmall,
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -783,12 +713,12 @@ func TestPreferencesRepository_CardScale(t *testing.T) {
 			ThemeMode: stringPtr("dark"),
 			CardScale: &cardScaleMedium,
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -804,12 +734,12 @@ func TestPreferencesRepository_CardScale(t *testing.T) {
 			ThemeMode: stringPtr("dark"),
 			CardScale: &cardScaleLarge,
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -826,13 +756,13 @@ func TestPreferencesRepository_CardScale(t *testing.T) {
 			ThemeMode: stringPtr("light"),
 			CardScale: &cardScaleSmall,
 		}
-		err := repo.Upsert(ctx, "user-1", req1)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req1)
 		if err != nil {
 			t.Fatalf("First Upsert() failed: %v", err)
 		}
 
 		// Verify it's small
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() after first upsert failed: %v", err)
 		}
@@ -845,12 +775,12 @@ func TestPreferencesRepository_CardScale(t *testing.T) {
 			ThemeMode: stringPtr("dark"),
 			// CardScale not set (nil), should preserve existing value (small)
 		}
-		err = repo.Upsert(ctx, "user-1", req2)
+		err = repo.Upsert(ctx, testutil.ID("user-1"), req2)
 		if err != nil {
 			t.Fatalf("Second Upsert() failed: %v", err)
 		}
 
-		preferences, err = repo.GetByUserID(ctx, "user-1")
+		preferences, err = repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() after second upsert failed: %v", err)
 		}
@@ -875,13 +805,13 @@ func TestPreferencesRepository_CardScaleDefaultForNewUsers(t *testing.T) {
 			ThemeMode: stringPtr("light"),
 			// CardScale intentionally omitted
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
 		// Retrieve preferences
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -895,10 +825,11 @@ func TestPreferencesRepository_CardScaleDefaultForNewUsers(t *testing.T) {
 	t.Run("database default column constraint is medium", func(t *testing.T) {
 		// Insert user preferences directly using database defaults
 		now := time.Now()
+		userDirect := seedUser(t, db, "user-direct")
 		result, err := db.Exec(`
 			INSERT INTO user_preferences (user_id, theme_mode, created_at, updated_at)
-			VALUES ('user-direct', 'light', ?, ?)
-		`, now, now)
+			VALUES ($1, 'light', $2, $3)
+		`, userDirect, now, now)
 		if err != nil {
 			t.Fatalf("Direct insert failed: %v", err)
 		}
@@ -910,7 +841,7 @@ func TestPreferencesRepository_CardScaleDefaultForNewUsers(t *testing.T) {
 
 		// Verify the database default was applied
 		var cardScale string
-		err = db.QueryRow("SELECT card_scale FROM user_preferences WHERE user_id = 'user-direct'").Scan(&cardScale)
+		err = db.QueryRow("SELECT card_scale FROM user_preferences WHERE user_id = $1", userDirect).Scan(&cardScale)
 		if err != nil {
 			t.Fatalf("Failed to retrieve card_scale: %v", err)
 		}
@@ -933,12 +864,12 @@ func TestPreferencesRepository_ViewMode(t *testing.T) {
 		req := &models.PreferencesUpdateRequest{
 			ThemeMode: stringPtr("light"),
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -954,12 +885,12 @@ func TestPreferencesRepository_ViewMode(t *testing.T) {
 			ThemeMode: stringPtr("light"),
 			ViewMode:  &viewModeList,
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -975,12 +906,12 @@ func TestPreferencesRepository_ViewMode(t *testing.T) {
 			ThemeMode: stringPtr("dark"),
 			ViewMode:  &viewModeGrid,
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -997,13 +928,13 @@ func TestPreferencesRepository_ViewMode(t *testing.T) {
 			ThemeMode: stringPtr("light"),
 			ViewMode:  &viewModeList,
 		}
-		err := repo.Upsert(ctx, "user-1", req1)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req1)
 		if err != nil {
 			t.Fatalf("First Upsert() failed: %v", err)
 		}
 
 		// Verify it's list
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() after first upsert failed: %v", err)
 		}
@@ -1016,12 +947,12 @@ func TestPreferencesRepository_ViewMode(t *testing.T) {
 			ThemeMode: stringPtr("dark"),
 			// ViewMode not set (nil), should preserve existing value (list)
 		}
-		err = repo.Upsert(ctx, "user-1", req2)
+		err = repo.Upsert(ctx, testutil.ID("user-1"), req2)
 		if err != nil {
 			t.Fatalf("Second Upsert() failed: %v", err)
 		}
 
-		preferences, err = repo.GetByUserID(ctx, "user-1")
+		preferences, err = repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() after second upsert failed: %v", err)
 		}
@@ -1048,12 +979,12 @@ func TestPreferencesRepository_CardScaleAndViewMode_Combined(t *testing.T) {
 			CardScale: &cardScale,
 			ViewMode:  &viewMode,
 		}
-		err := repo.Upsert(ctx, "user-1", req)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req)
 		if err != nil {
 			t.Fatalf("Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -1075,7 +1006,7 @@ func TestPreferencesRepository_CardScaleAndViewMode_Combined(t *testing.T) {
 			CardScale: &cardScale,
 			ViewMode:  &viewMode,
 		}
-		err := repo.Upsert(ctx, "user-1", req1)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req1)
 		if err != nil {
 			t.Fatalf("First Upsert() failed: %v", err)
 		}
@@ -1087,12 +1018,12 @@ func TestPreferencesRepository_CardScaleAndViewMode_Combined(t *testing.T) {
 			ViewMode:  &viewModeList,
 			// CardScale not set (nil)
 		}
-		err = repo.Upsert(ctx, "user-1", req2)
+		err = repo.Upsert(ctx, testutil.ID("user-1"), req2)
 		if err != nil {
 			t.Fatalf("Second Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -1114,7 +1045,7 @@ func TestPreferencesRepository_CardScaleAndViewMode_Combined(t *testing.T) {
 			CardScale: &cardScale,
 			ViewMode:  &viewMode,
 		}
-		err := repo.Upsert(ctx, "user-1", req1)
+		err := repo.Upsert(ctx, testutil.ID("user-1"), req1)
 		if err != nil {
 			t.Fatalf("First Upsert() failed: %v", err)
 		}
@@ -1126,12 +1057,12 @@ func TestPreferencesRepository_CardScaleAndViewMode_Combined(t *testing.T) {
 			CardScale: &cardScaleSmall,
 			// ViewMode not set (nil)
 		}
-		err = repo.Upsert(ctx, "user-1", req2)
+		err = repo.Upsert(ctx, testutil.ID("user-1"), req2)
 		if err != nil {
 			t.Fatalf("Second Upsert() failed: %v", err)
 		}
 
-		preferences, err := repo.GetByUserID(ctx, "user-1")
+		preferences, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		if err != nil {
 			t.Fatalf("GetByUserID() failed: %v", err)
 		}
@@ -1152,19 +1083,20 @@ func TestPreferencesRepository_WallpaperAndGlass(t *testing.T) {
 	ctx := context.Background()
 	intPtr := func(v int) *int { return &v }
 
-	// A first save of one field gives the defaults for the rest
-	require.NoError(t, repo.Upsert(ctx, "user-1", &models.PreferencesUpdateRequest{WallpaperDim: intPtr(40)}))
-	prefs, err := repo.GetByUserID(ctx, "user-1")
+	// A first save of one field gives the defaults for the rest: glass cards
+	// since migration 000035
+	require.NoError(t, repo.Upsert(ctx, testutil.ID("user-1"), &models.PreferencesUpdateRequest{WallpaperDim: intPtr(40)}))
+	prefs, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 	require.NoError(t, err)
-	assert.Equal(t, []int{0, 40, 100, 0}, []int{prefs.WallpaperBlur, prefs.WallpaperDim, prefs.CardOpacity, prefs.CardBlur})
+	assert.Equal(t, []int{0, 40, 75, 12}, []int{prefs.WallpaperBlur, prefs.WallpaperDim, prefs.CardOpacity, prefs.CardBlur})
 	assert.Equal(t, "medium", prefs.CardScale)
 	assert.True(t, prefs.OpenInNewTab)
 
 	// Later saves only touch what they send, and 0 is a value, not "omitted"
-	require.NoError(t, repo.Upsert(ctx, "user-1", &models.PreferencesUpdateRequest{
+	require.NoError(t, repo.Upsert(ctx, testutil.ID("user-1"), &models.PreferencesUpdateRequest{
 		WallpaperBlur: intPtr(8), CardOpacity: intPtr(0), CardBlur: intPtr(12),
 	}))
-	prefs, err = repo.GetByUserID(ctx, "user-1")
+	prefs, err = repo.GetByUserID(ctx, testutil.ID("user-1"))
 	require.NoError(t, err)
 	assert.Equal(t, []int{8, 40, 0, 12}, []int{prefs.WallpaperBlur, prefs.WallpaperDim, prefs.CardOpacity, prefs.CardBlur})
 
@@ -1178,27 +1110,26 @@ func TestPreferencesRepository_StripIntegrations(t *testing.T) {
 	defer db.Close()
 	repo := NewPreferencesRepository(db)
 	ctx := context.Background()
-	_, err := db.Exec(`INSERT INTO users (id, email, name, password, role, created_at, updated_at) VALUES ('user-2', 'b@example.com', 'B', 'x', 'user', ?, ?)`, time.Now(), time.Now())
-	require.NoError(t, err)
+	seedUser(t, db, "user-2")
 
 	strip := func(enabled bool, chips ...models.StatusChip) *models.PreferencesUpdateRequest {
 		return &models.PreferencesUpdateRequest{StatusStrip: &models.StatusStrip{Enabled: enabled, Chips: chips}}
 	}
-	require.NoError(t, repo.Upsert(ctx, "user-1", strip(true,
+	require.NoError(t, repo.Upsert(ctx, testutil.ID("user-1"), strip(true,
 		models.StatusChip{Source: "integration", ID: "i-1", KPI: "queued"},
 		models.StatusChip{Source: "widget", ID: "w-1", KPI: "CPU"},
 	)))
-	require.NoError(t, repo.Upsert(ctx, "user-2", strip(false, models.StatusChip{Source: "integration", ID: "i-2", KPI: "x"})))
+	require.NoError(t, repo.Upsert(ctx, testutil.ID("user-2"), strip(false, models.StatusChip{Source: "integration", ID: "i-2", KPI: "x"})))
 
 	used, err := repo.StripIntegrations(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, map[string][]string{"i-1": {"user-1"}}, used, "only enabled strips, only integrations")
+	assert.Equal(t, map[string][]string{"i-1": {testutil.ID("user-1")}}, used, "only enabled strips, only integrations")
 
 	// Another strip showing i-1 keeps user-1 in the list
-	require.NoError(t, repo.Upsert(ctx, "user-2", strip(true, models.StatusChip{Source: "integration", ID: "i-1", KPI: "x"})))
+	require.NoError(t, repo.Upsert(ctx, testutil.ID("user-2"), strip(true, models.StatusChip{Source: "integration", ID: "i-1", KPI: "x"})))
 	used, err = repo.StripIntegrations(ctx)
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"user-1", "user-2"}, used["i-1"])
+	assert.ElementsMatch(t, []string{testutil.ID("user-1"), testutil.ID("user-2")}, used["i-1"])
 }
 
 func TestPreferencesRepository_Language(t *testing.T) {
@@ -1208,21 +1139,21 @@ func TestPreferencesRepository_Language(t *testing.T) {
 	ctx := context.Background()
 	language := func() *string {
 		t.Helper()
-		prefs, err := repo.GetByUserID(ctx, "user-1")
+		prefs, err := repo.GetByUserID(ctx, testutil.ID("user-1"))
 		require.NoError(t, err)
 		return prefs.Language
 	}
 
 	// A new row follows the browser
-	require.NoError(t, repo.Upsert(ctx, "user-1", &models.PreferencesUpdateRequest{ThemeMode: stringPtr("dark")}))
+	require.NoError(t, repo.Upsert(ctx, testutil.ID("user-1"), &models.PreferencesUpdateRequest{ThemeMode: stringPtr("dark")}))
 	assert.Nil(t, language())
 
-	require.NoError(t, repo.Upsert(ctx, "user-1", &models.PreferencesUpdateRequest{Language: nullableString("nl")}))
+	require.NoError(t, repo.Upsert(ctx, testutil.ID("user-1"), &models.PreferencesUpdateRequest{Language: nullableString("nl")}))
 	assert.Equal(t, stringPtr("nl"), language())
 
 	// Omitted keeps it, null clears it
-	require.NoError(t, repo.Upsert(ctx, "user-1", &models.PreferencesUpdateRequest{ThemeMode: stringPtr("light")}))
+	require.NoError(t, repo.Upsert(ctx, testutil.ID("user-1"), &models.PreferencesUpdateRequest{ThemeMode: stringPtr("light")}))
 	assert.Equal(t, stringPtr("nl"), language())
-	require.NoError(t, repo.Upsert(ctx, "user-1", &models.PreferencesUpdateRequest{Language: nullableStringNull()}))
+	require.NoError(t, repo.Upsert(ctx, testutil.ID("user-1"), &models.PreferencesUpdateRequest{Language: nullableStringNull()}))
 	assert.Nil(t, language())
 }
