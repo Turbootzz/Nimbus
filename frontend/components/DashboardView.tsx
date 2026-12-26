@@ -332,7 +332,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
     () =>
       onDashboardChange(() => {
         refetching.current = true
-        tileSaves.current = tileSaves.current.then(refetch)
+        queueSave(refetch)
       }),
     []
   )
@@ -459,7 +459,10 @@ export default function DashboardView({ board }: DashboardViewProps) {
   }, [groups, selectedGroupId])
 
   // silent: keep showing the board while it loads (kiosk refresh)
+  // An answer that a newer load overtook is dropped
+  const loads = useRef(0)
   const fetchData = async (silent = false) => {
+    const current = ++loads.current
     if (!silent) setIsLoading(true)
     try {
       const [servicesResponse, groupsResponse, widgetsResponse, widgetTypesResponse] =
@@ -469,6 +472,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
           api.getWidgets(boardId),
           api.getWidgetTypes(),
         ])
+      if (current !== loads.current) return
 
       if (servicesResponse.data) {
         setServices(servicesResponse.data)
@@ -490,7 +494,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
     } catch (error) {
       console.error('Failed to fetch data:', error)
     } finally {
-      setIsLoading(false)
+      if (current === loads.current) setIsLoading(false)
     }
   }
 
@@ -517,7 +521,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
     const oldIndex = groups.findIndex((g) => g.id === activeId)
     const newIndex = groups.findIndex((g) => g.id === overId)
 
-    if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return
+    if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex || refetching.current) return
 
     const reorderedGroups = arrayMove(groups, oldIndex, newIndex)
 
@@ -525,18 +529,20 @@ export default function DashboardView({ board }: DashboardViewProps) {
     const previousGroups = groups
     setGroups(reorderedGroups)
 
-    try {
-      const response = await api.reorderGroups({
-        groups: reorderedGroups.map((g, index) => ({
-          id: g.id,
-          position: index,
-        })),
-      })
-      if (response.error) throw new Error(response.error.message)
-    } catch (error) {
-      console.error('Failed to reorder groups:', error)
-      setGroups(previousGroups)
-    }
+    await queueSave(async () => {
+      try {
+        const response = await api.reorderGroups({
+          groups: reorderedGroups.map((g, index) => ({
+            id: g.id,
+            position: index,
+          })),
+        })
+        if (response.error) throw new Error(response.error.message)
+      } catch (error) {
+        console.error('Failed to reorder groups:', error)
+        setGroups(previousGroups)
+      }
+    })
   }
 
   const handleDragEnd = async (event: DragEndEvent) => {
@@ -580,9 +586,11 @@ export default function DashboardView({ board }: DashboardViewProps) {
     if (reordered) saveTileMove(activeId, reordered)
   }
 
-  // Tile moves save one at a time, so they reach the server in the order
-  // they were made. A save that fails undoes its move on the latest tiles.
-  const tileSaves = useRef(Promise.resolve())
+  // Moves, sizes and the order of groups save one at a time, so they reach the
+  // server in the order they were made, and what it has loads after them. A
+  // tile move that fails is undone on the latest tiles.
+  const saves = useRef(Promise.resolve())
+  const queueSave = (save: () => Promise<void>) => (saves.current = saves.current.then(save))
   const queuedSaves = useRef(0)
   const saveFailed = useRef(false)
   // Set while the server's order loads, after a failed save or a change by an
@@ -617,7 +625,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
     const reordered = order.some((tile, i) => tileKey(tile) !== tileKey(tiles[i]))
     showTiles(order)
     queuedSaves.current++
-    tileSaves.current = tileSaves.current.then(async () => {
+    queueSave(async () => {
       try {
         if (group && moved) {
           await saveTileGroup(moved, group.is_default ? '' : group.id)
@@ -675,7 +683,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
 
   const handleSizeChange = async (id: string, newSize: CardSize) => {
     // Prevent rapid clicks while already resizing
-    if (resizingId) return
+    if (resizingId || refetching.current) return
 
     // A failed resize undoes only the size: an edit saved meanwhile stays
     const previousSize = services.find((s) => s.id === id)?.card_size
@@ -687,15 +695,17 @@ export default function DashboardView({ board }: DashboardViewProps) {
     showSize(newSize)
 
     // Only the size: an edit saved meanwhile keeps its other fields
-    try {
-      const updated = await api.updateService(id, { card_size: newSize })
-      if (updated.error) throw new Error(updated.error.message)
-    } catch (error) {
-      console.error('Failed to update card size:', error)
-      if (previousSize) showSize(previousSize)
-    } finally {
-      setResizingId(null)
-    }
+    await queueSave(async () => {
+      try {
+        const updated = await api.updateService(id, { card_size: newSize })
+        if (updated.error) throw new Error(updated.error.message)
+      } catch (error) {
+        console.error('Failed to update card size:', error)
+        if (previousSize) showSize(previousSize)
+      } finally {
+        setResizingId(null)
+      }
+    })
   }
 
   // Group handlers
@@ -758,7 +768,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
   }
 
   const handleWidgetSizeChange = async (widget: Widget, size: CardSize) => {
-    if (resizingId) return
+    if (resizingId || refetching.current) return
     // As for services: a failed resize undoes only the size
     const showSize = (cardSize: CardSize) =>
       setWidgets((prev) =>
@@ -766,15 +776,17 @@ export default function DashboardView({ board }: DashboardViewProps) {
       )
     setResizingId(widget.id)
     showSize(size)
-    try {
-      const response = await api.updateWidget(widget.id, { card_size: size })
-      if (response.error) throw new Error(response.error.message)
-    } catch (error) {
-      console.error('Failed to update widget size:', error)
-      showSize(widget.card_size)
-    } finally {
-      setResizingId(null)
-    }
+    await queueSave(async () => {
+      try {
+        const response = await api.updateWidget(widget.id, { card_size: size })
+        if (response.error) throw new Error(response.error.message)
+      } catch (error) {
+        console.error('Failed to update widget size:', error)
+        showSize(widget.card_size)
+      } finally {
+        setResizingId(null)
+      }
+    })
   }
 
   const handleRefreshWidget = useCallback(async (widget: Widget) => {
@@ -930,11 +942,11 @@ export default function DashboardView({ board }: DashboardViewProps) {
         widgetTypes={widgetTypeMap}
         snapshots={snapshots}
         integrationKpis={integrationKpis}
+        onSizeChange={isEditMode ? handleSizeChange : undefined}
+        onWidgetSizeChange={isEditMode ? handleWidgetSizeChange : undefined}
         {...(isEditMode && {
           isEditMode,
-          onSizeChange: handleSizeChange,
           onEditService: setEditingService,
-          onWidgetSizeChange: handleWidgetSizeChange,
           onEditWidget: handleEditWidget,
           onDeleteWidget: setDeletingWidget,
           onRefreshWidget: handleRefreshWidget,

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { ArrowUturnLeftIcon, ArrowUturnRightIcon } from '@heroicons/react/24/outline'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
@@ -31,8 +31,12 @@ export default function RecentChanges() {
     conflicts: AssistantChangeConflict[]
   } | null>(null)
 
+  // An answer that a newer load overtook is dropped
+  const loads = useRef(0)
   const load = useCallback(async () => {
+    const current = ++loads.current
     const response = await api.getAssistantChanges()
+    if (current !== loads.current) return
     if (response.data) {
       setChanges(response.data)
       setError(null)
@@ -69,7 +73,9 @@ export default function RecentChanges() {
     setAsking(null)
     const response = await api.revertAssistantChange(change.id, revertAction(change), force)
     setBusy(false)
-    if (response.data) {
+    const reverted = response.data
+    if (reverted) {
+      setChanges((prev) => prev && prev.map((c) => (c.id === reverted.id ? reverted : c)))
       setDone(t(`${revertAction(change)}Done`, { title: titleOf(change) }))
       // Reloads this list too
       announceDashboardChange()

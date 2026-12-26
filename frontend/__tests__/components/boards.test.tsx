@@ -495,6 +495,35 @@ describe('DashboardView', () => {
     }
   })
 
+  it('drops a first load that an assistant overtook', async () => {
+    let first!: (response: { data: Service[] }) => void
+    vi.mocked(api.getServices)
+      .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+      .mockResolvedValue({ data: [{ ...service, id: 's2' }] })
+    render(<DashboardView />)
+    await act(async () => announceDashboardChange())
+    expect(await screen.findByText('s2')).toBeInTheDocument()
+    await act(async () => first({ data: [service] }))
+    expect(shown()).toEqual(['s2'])
+  })
+
+  it('loads what an assistant changed after a size that is still being saved', async () => {
+    let save!: (response: { data: Service }) => void
+    vi.mocked(api.updateService).mockReturnValueOnce(new Promise((resolve) => (save = resolve)))
+    render(<DashboardView />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Resize s1' }))
+    expect(await screen.findByText('Plex 1x1')).toBeInTheDocument()
+
+    await act(async () => announceDashboardChange())
+    expect(api.getServices).toHaveBeenCalledTimes(1)
+    const resized: Service = { ...service, card_size: '1x1' }
+    vi.mocked(api.getServices).mockResolvedValue({ data: [resized] })
+    await act(async () => save({ data: resized }))
+    await waitFor(() => expect(api.getServices).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('Plex 1x1')).toBeInTheDocument()
+  })
+
   it('takes no move while the order is reloaded after a failed save', async () => {
     const s2 = { ...service, id: 's2', position: 1 }
     let reload!: (response: { data: Service[] }) => void

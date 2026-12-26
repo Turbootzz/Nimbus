@@ -179,9 +179,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const changedRef = useRef(
     new Set<'layout' | 'statusStrip' | 'groupDisplay' | 'language' | ThemeSetting>()
   )
-  // Goes up with every change made here, so a refresh can tell that what it
+  // Goes up with every change made here or in another tab, so a refresh can tell that what it
   // loaded is outdated
   const editsRef = useRef(0)
+  const firstLoadRef = useRef<Promise<void>>(Promise.resolve())
   // Runs while a glass slider moves (setGlass)
   const glassSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -254,7 +255,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       } else if (e.key === 'glass' && e.newValue) {
         const parsed = parseGlass(e.newValue)
         if (parsed) setGlassState(parsed)
-      }
+      } else return
+      editsRef.current++
     }
 
     window.addEventListener('storage', handleStorageChange)
@@ -422,7 +424,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
       // Step 2: Try to load from API and sync
       try {
-        await syncPreferences(changedRef.current)
+        firstLoadRef.current = syncPreferences(changedRef.current)
+        await firstLoadRef.current
       } finally {
         clearTimeout(giveUp)
         settle()
@@ -447,6 +450,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         try {
           do {
             edits = editsRef.current
+            // The first load would put back what it read before the change
+            await firstLoadRef.current.catch(() => {})
             await settled()
             await syncPreferences(new Set(), outdated)
           } while (outdated())

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import RecentChanges from '@/components/assistants/RecentChanges'
 import { api } from '@/lib/api'
-import { onDashboardChange } from '@/lib/user-events'
+import { announceDashboardChange, onDashboardChange } from '@/lib/user-events'
 import type { AssistantChange } from '@/types'
 
 vi.mock('@/lib/api', () => ({
@@ -65,6 +65,23 @@ describe('RecentChanges', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /^Redo/ }))
     expect(api.revertAssistantChange).toHaveBeenLastCalledWith('c1', 'redo', false)
+  })
+
+  it('can redo at once, also when an older list comes in late or not at all', async () => {
+    const undone = { ...change, undone_at: new Date().toISOString() }
+    vi.mocked(api.revertAssistantChange).mockResolvedValue({ data: undone })
+    render(<RecentChanges />)
+    const undo = await screen.findByRole('button', { name: /^Undo/ })
+
+    let late!: (response: { data: AssistantChange[] }) => void
+    vi.mocked(api.getAssistantChanges)
+      .mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
+      .mockResolvedValue({ error: { message: 'offline' } })
+    act(() => announceDashboardChange()) // another change, whose list is slow
+    await userEvent.click(undo)
+    expect(await screen.findByRole('button', { name: /^Redo/ })).toBeEnabled()
+    await act(async () => late({ data: [change] }))
+    expect(screen.getByRole('button', { name: /^Redo/ })).toBeInTheDocument()
   })
 
   it('asks before overwriting newer edits', async () => {

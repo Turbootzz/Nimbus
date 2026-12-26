@@ -210,6 +210,39 @@ describe('ThemeContext when an assistant changes the dashboard', () => {
     expect(loads).toHaveLength(0)
   })
 
+  it('loads again when another tab changes something meanwhile', async () => {
+    const { result, loads, next } = await slowServer({ group_display: 'tabs' })
+    await act(async () => announceDashboardChange())
+    await waitFor(() => expect(loads).toHaveLength(1))
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'groupDisplay',
+          newValue: 'sections',
+          storageArea: localStorage,
+        })
+      )
+    })
+    await next(loads) // read before the other tab saved
+    expect(result.current.groupDisplay).toBe('sections')
+    await waitFor(() => expect(loads).toHaveLength(1))
+  })
+
+  it('lets the first load finish before it loads the change', async () => {
+    const answers: ((response: never) => void)[] = []
+    vi.mocked(api.getPreferences).mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve as never))
+    )
+    const { result } = renderHook(() => useTheme(), { wrapper })
+    await waitFor(() => expect(answers).toHaveLength(1))
+    await act(async () => announceDashboardChange())
+    expect(answers).toHaveLength(1)
+    await act(async () => answers[0]({ data: { card_scale: 'small' } } as never))
+    await waitFor(() => expect(answers).toHaveLength(2))
+    await act(async () => answers[1]({ data: { card_scale: 'large' } } as never))
+    expect(result.current.cardScale).toBe('large')
+  })
+
   it('loads once more after many changes at once', async () => {
     const { loads, next } = await slowServer({ card_scale: 'medium' })
     await act(async () => announceDashboardChange())
