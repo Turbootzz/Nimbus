@@ -77,7 +77,7 @@ func TestEditTools(t *testing.T) {
 	assert.Empty(t, result.NeedsCredentials)
 
 	// Shown without secrets, and sending all of it back changes nothing
-	view := call(t, session, "get_dashboard", nil, &dashboardView{})
+	view := call(t, session, "get_dashboard", nil, &svc.DashboardEdit{})
 	raw, err := json.Marshal(view.StructuredContent)
 	require.NoError(t, err)
 	for _, secret := range []string{"very-secret", "url-secret", "private-1"} {
@@ -85,13 +85,6 @@ func TestEditTools(t *testing.T) {
 	}
 	var back map[string]any
 	require.NoError(t, json.Unmarshal(raw, &back))
-	for list, fields := range map[string][]string{"boards": {"default", "shared"}, "groups": {"default"}, "integrations": {"has_credentials", "status"}} {
-		for _, item := range back[list].([]any) {
-			for _, field := range fields {
-				delete(item.(map[string]any), field)
-			}
-		}
-	}
 	var same svc.EditResult
 	call(t, session, "update_dashboard", back, &same)
 	assert.Empty(t, same.Changes)
@@ -158,7 +151,7 @@ func TestEditTools_StayWithTheUser(t *testing.T) {
 	assert.Contains(t, errorText(t, call(t, theirs, "test_integration", map[string]any{"id": result.Created["sonarr"]}, nil)), "no integration")
 	rename := map[string]any{"services": []any{map[string]any{"id": result.Created["tile"], "name": "Mine"}}}
 	assert.Contains(t, errorText(t, call(t, theirs, "update_dashboard", rename, nil)), "no service with this ID")
-	view := call(t, theirs, "get_dashboard", nil, &dashboardView{})
+	view := call(t, theirs, "get_dashboard", nil, &svc.DashboardEdit{})
 	raw, err := json.Marshal(view.StructuredContent)
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "Sonarr")

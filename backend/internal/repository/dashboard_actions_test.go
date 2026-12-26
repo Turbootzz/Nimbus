@@ -60,10 +60,18 @@ func (e *actionEnv) value(t *testing.T, table, column, id string) string {
 	return value.String
 }
 
+// write does an edit planned on the dashboard as it is now
+func (e *actionEnv) write(t *testing.T, action *models.DashboardAction, writes []RowWrite, dryRun bool) error {
+	t.Helper()
+	planned, err := e.repo.Rows(context.Background(), action.UserID)
+	require.NoError(t, err)
+	return e.repo.Edit(context.Background(), action, planned, writes, actionLimits, dryRun)
+}
+
 func (e *actionEnv) edit(t *testing.T, writes ...RowWrite) *models.DashboardAction {
 	t.Helper()
 	action := &models.DashboardAction{UserID: e.user, Client: "Claude", Note: "test"}
-	require.NoError(t, e.repo.Edit(context.Background(), action, writes, actionLimits, false))
+	require.NoError(t, e.write(t, action, writes, false))
 	return action
 }
 
@@ -117,7 +125,7 @@ func TestEditDryRunAndNoChange(t *testing.T) {
 	e := newActionEnv(t)
 	action := &models.DashboardAction{UserID: e.user}
 	rename := []RowWrite{{Kind: RowUpdate, Table: TableServices, ID: e.service, Columns: columns(t, map[string]any{"name": "TV"})}}
-	require.NoError(t, e.repo.Edit(context.Background(), action, rename, actionLimits, true))
+	require.NoError(t, e.write(t, action, rename, true))
 	assert.Len(t, action.Changes, 1)
 	assert.Empty(t, action.ID)
 	assert.Equal(t, "Sonarr", e.value(t, "services", "name", e.service))
@@ -234,7 +242,7 @@ func TestEditStaysWithTheUser(t *testing.T) {
 		{Kind: RowDelete, Table: TableServices, ID: theirs},
 		{Kind: RowInsert, Table: TableGroups, ID: uuid.NewString(), Columns: columns(t, map[string]any{"id": uuid.NewString(), "user_id": other, "board_id": board.ID, "name": "x"})},
 	} {
-		err := e.repo.Edit(context.Background(), &models.DashboardAction{UserID: e.user}, []RowWrite{write}, actionLimits, false)
+		err := e.write(t, &models.DashboardAction{UserID: e.user}, []RowWrite{write}, false)
 		assert.ErrorIs(t, err, ErrDashboardChanged)
 	}
 	assert.Equal(t, "Theirs", e.value(t, "services", "name", theirs))
@@ -254,7 +262,7 @@ func TestEditIsAllOrNothingWithinTheLimits(t *testing.T) {
 		writes = append(writes, RowWrite{Kind: RowInsert, Table: TableWidgets, ID: id, Columns: columns(t, map[string]any{
 			"id": id, "user_id": e.user, "board_id": e.board, "type": "clock", "card_size": "2x1"})})
 	}
-	err := e.repo.Edit(context.Background(), &models.DashboardAction{UserID: e.user}, writes, actionLimits, false)
+	err := e.write(t, &models.DashboardAction{UserID: e.user}, writes, false)
 	require.ErrorIs(t, err, ErrWidgetLimitReached)
 	var count int
 	require.NoError(t, e.db.QueryRow(`SELECT COUNT(*) FROM widgets`).Scan(&count))
@@ -292,4 +300,66 @@ func TestActionsKeepTheirFilesUntilPruned(t *testing.T) {
 	used, err = preferences.WallpapersInUse(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, used)
+}
+
+// An edit planned on other rows than the ones it finds could undo what
+// happened since, or pair a key with an address it was not entered for
+func TestEditRefusesAnOutdatedPlan(t *testing.T) {
+	e := newActionEnv(t)
+	ctx := context.Background()
+	planned, err := e.repo.Rows(ctx, e.user)
+	require.NoError(t, err)
+	try := func() error {
+		return e.repo.Edit(ctx, &models.DashboardAction{UserID: e.user}, planned, []RowWrite{
+			{Kind: RowUpdate, Table: TableServices, ID: e.service, Columns: columns(t, map[string]any{"name": "TV"})}}, actionLimits, false)
+	}
+
+	e.exec(t, `UPDATE integrations SET base_url = 'http://b.lan' WHERE id = $1`, e.conn)
+	assert.ErrorIs(t, try(), ErrDashboardChanged)
+	assert.Equal(t, "Sonarr", e.value(t, "services", "name", e.service))
+	e.exec(t, `UPDATE integrations SET base_url = 'http://a.lan' WHERE id = $1`, e.conn)
+
+	// What health checks and tests write all day is not in the way
+	e.exec(t, `UPDATE services SET status = 'online', response_time = 12 WHERE id = $1`, e.service)
+	e.exec(t, `UPDATE integrations SET last_test_ok = TRUE, last_test_at = CURRENT_TIMESTAMP WHERE id = $1`, e.conn)
+	require.NoError(t, try())
+	assert.Equal(t, "TV", e.value(t, "services", "name", e.service))
+}
+
+// Widgets and chips name integrations inside their JSON
+func TestUndoCreateUsedInsideJSON(t *testing.T) {
+	e := newActionEnv(t)
+	for name, use := range map[string]string{
+		"config": `INSERT INTO widgets (user_id, board_id, type, config, card_size) VALUES ($1, '` + e.board + `', 'calendar', jsonb_build_object('integrations', jsonb_build_array($2::text)), '2x1')`,
+		"chip":   `INSERT INTO user_preferences (user_id, status_strip) VALUES ($1, jsonb_build_object('enabled', true, 'chips', jsonb_build_array(jsonb_build_object('source', 'integration', 'id', $2::text, 'kpi', 'queued'))))`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			id := uuid.NewString()
+			action := e.edit(t, RowWrite{Kind: RowInsert, Table: TableIntegrations, ID: id, Columns: columns(t, map[string]any{
+				"id": id, "user_id": e.user, "kind": "radarr", "name": "Radarr", "base_url": "http://r.lan", "auth_type": "none"})})
+			e.exec(t, use, e.user, id)
+			conflicts := e.revert(t, action.ID, false, false)
+			require.Len(t, conflicts, 1)
+			assert.Equal(t, models.ConflictInUse, conflicts[0].Reason)
+			assert.False(t, conflicts[0].Blocking)
+		})
+	}
+}
+
+// A group and its tile come back together after their board is gone: the tile
+// keeps the group. Repeated, as the order used to depend on a map.
+func TestUndoKeepsTheGroupOfATile(t *testing.T) {
+	e := newActionEnv(t)
+	for range 10 {
+		board, group := uuid.NewString(), uuid.NewString()
+		e.exec(t, `INSERT INTO boards (id, user_id, name, slug) VALUES ($1, $2, 'Media', 'media')`, board, e.user)
+		e.exec(t, `INSERT INTO groups (id, user_id, board_id, name, color) VALUES ($1, $2, $3, 'Video', '#112233')`, group, e.user, board)
+		e.exec(t, `UPDATE services SET board_id = $1, group_id = $2 WHERE id = $3`, board, group, e.service)
+		action := e.edit(t, RowWrite{Kind: RowDelete, Table: TableServices, ID: e.service}, RowWrite{Kind: RowDelete, Table: TableGroups, ID: group})
+		e.exec(t, `DELETE FROM boards WHERE id = $1`, board)
+
+		require.Empty(t, e.revert(t, action.ID, false, false))
+		require.Equal(t, e.board, e.value(t, "groups", "board_id", group))
+		require.Equal(t, group, e.value(t, "services", "group_id", e.service))
+	}
 }

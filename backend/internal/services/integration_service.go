@@ -218,7 +218,7 @@ func (s *IntegrationService) Update(ctx context.Context, id, userID string, isAd
 
 	var blob []byte
 	if in.creds == nil {
-		blob, err = s.repo.GetCredentials(ctx, id, userID)
+		blob, err = s.repo.GetCredentials(ctx, current)
 	} else {
 		blob, err = s.encryptCredentials(in.creds, current.ID)
 	}
@@ -253,7 +253,7 @@ func (s *IntegrationService) Update(ctx context.Context, id, userID string, isAd
 // Conn connects to a stored integration for polling. It keeps the
 // integration's session state between calls.
 func (s *IntegrationService) Conn(ctx context.Context, integration *models.Integration) (*integrations.Conn, error) {
-	blob, err := s.repo.GetCredentials(ctx, integration.ID, integration.UserID)
+	blob, err := s.repo.GetCredentials(ctx, integration)
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +304,7 @@ func (s *IntegrationService) TestSaved(ctx context.Context, id, userID string) (
 	if err != nil {
 		return nil, err
 	}
-	blob, err := s.repo.GetCredentials(ctx, id, userID)
+	blob, err := s.repo.GetCredentials(ctx, current)
 	if err != nil {
 		return nil, err
 	}

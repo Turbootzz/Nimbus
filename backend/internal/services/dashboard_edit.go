@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,6 +23,7 @@ const (
 	maxActionNoteRunes   = 500
 	maxActionClientRunes = 200
 	maxListedActions     = 100
+	editAttempts         = 5
 )
 
 // ErrConfigLocked: the config file manages this dashboard, so nothing else
@@ -66,6 +66,9 @@ type BoardEdit struct {
 	Name     *string `json:"name,omitempty"`
 	Slug     *string `json:"slug,omitempty" jsonschema:"address of the board, /board/<slug>; default: from the name"`
 	Position *int    `json:"position,omitempty" jsonschema:"order of the boards, lower comes first"`
+	// What get_dashboard adds, so that its result can be sent back as it is
+	Default bool `json:"default,omitempty" jsonschema:"read-only: the board that opens first"`
+	Shared  bool `json:"shared,omitempty" jsonschema:"read-only: every user of this Nimbus sees the board"`
 }
 
 type GroupEdit struct {
@@ -76,6 +79,7 @@ type GroupEdit struct {
 	TileStyle         *string `json:"tile_style,omitempty" jsonschema:"cards, or chips for a row of small links"`
 	Position          *int    `json:"position,omitempty" jsonschema:"order of the groups, lower comes first"`
 	MonitoringEnabled *bool   `json:"monitoring_enabled,omitempty" jsonschema:"false stops health checks for every service in the group"`
+	Default           bool    `json:"default,omitempty" jsonschema:"read-only: where tiles without a group are shown"`
 }
 
 type IntegrationEdit struct {
@@ -86,8 +90,10 @@ type IntegrationEdit struct {
 	AuthType       string            `json:"auth_type,omitempty" jsonschema:"one of the kind's auth_types; default: the first"`
 	Credentials    *CredentialsEdit  `json:"credentials,omitempty" jsonschema:"can be written but never read; without them the user enters them in Settings > Integrations"`
 	VerifyTLS      *bool             `json:"verify_tls,omitempty" jsonschema:"false accepts a self-signed certificate; default true"`
-	Options        map[string]string `json:"options,omitempty" jsonschema:"the kind's options; replaces all options the integration has"`
+	Options        map[string]string `json:"options,omitzero" jsonschema:"the kind's options; replaces all options the integration has"`
 	RefreshSeconds *int              `json:"refresh_seconds,omitempty" jsonschema:"how often to fetch, default 60"`
+	HasCredentials bool              `json:"has_credentials,omitempty" jsonschema:"read-only"`
+	Status         string            `json:"status,omitempty" jsonschema:"read-only: result of the last test"`
 }
 
 type CredentialsEdit struct {
@@ -113,7 +119,7 @@ type WidgetEdit struct {
 	TileEdit
 	Type           string         `json:"type,omitempty" jsonschema:"for a new widget: a type from list_widget_types"`
 	Title          *string        `json:"title,omitempty"`
-	Config         map[string]any `json:"config,omitempty" jsonschema:"settings of the widget type, see list_widget_types; replaces the whole config, so send every field"`
+	Config         map[string]any `json:"config,omitzero" jsonschema:"settings of the widget type, see list_widget_types; replaces the whole config, so send every field"`
 	RefreshSeconds *int           `json:"refresh_seconds,omitempty" jsonschema:"how often to fetch new data"`
 	Enabled        *bool          `json:"enabled,omitempty" jsonschema:"false hides the widget"`
 }
@@ -190,56 +196,108 @@ func NewDashboardEditor(transfer *DashboardTransferService, hub *SSEHub, locked,
 	return &DashboardEditor{DashboardTransferService: transfer, hub: hub, locked: locked, preferencesLocked: preferencesLocked}
 }
 
-// load reads the dashboard as it is stored, with secrets in widget configs
-func (e *DashboardEditor) load(ctx context.Context, userID string) (*Dashboard, error) {
-	var d Dashboard
-	var err error
-	// A user who never opened Nimbus may have neither of these yet
-	if _, err = e.Boards.EnsureDefault(ctx, userID); err != nil {
-		return nil, err
+// load reads the dashboard as it is stored, with secrets in widget configs,
+// and the rows it comes from
+func (e *DashboardEditor) load(ctx context.Context, userID string) (*Dashboard, repository.StoredRows, error) {
+	d, rows, err := e.read(ctx, userID)
+	if err != nil {
+		return nil, nil, err
 	}
-	if d.Preferences, err = e.Preferences.GetByUserID(ctx, userID); errors.Is(err, sql.ErrNoRows) {
-		if err = e.Preferences.Upsert(ctx, userID, &models.PreferencesUpdateRequest{}); err == nil {
-			d.Preferences, err = e.Preferences.GetByUserID(ctx, userID)
-		}
+	// Made when the user first opens Nimbus or a board, which may not have
+	// happened yet
+	created, err := e.createMissing(ctx, userID, d)
+	if err != nil {
+		return nil, nil, err
+	}
+	if created {
+		return e.read(ctx, userID)
+	}
+	return d, rows, nil
+}
+
+func (e *DashboardEditor) read(ctx context.Context, userID string) (*Dashboard, repository.StoredRows, error) {
+	rows, err := e.Dashboard.Rows(ctx, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var d Dashboard
+	var preferences []*models.UserPreferences
+	err = errors.Join(
+		decodeRows(rows, repository.TableBoards, &d.Boards),
+		decodeRows(rows, repository.TableGroups, &d.Groups),
+		decodeRows(rows, repository.TableIntegrations, &d.Integrations),
+		decodeRows(rows, repository.TableServices, &d.Services),
+		decodeRows(rows, repository.TableWidgets, &d.Widgets),
+		decodeRows(rows, repository.TablePreferences, &preferences),
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(preferences) > 0 {
+		d.Preferences = preferences[0]
+	}
+	return &d, rows, nil
+}
+
+// decodeRows reads the rows of one table into models: their JSON names are
+// the names of the columns (see rowColumns)
+func decodeRows[R any](rows repository.StoredRows, table string, into *[]R) error {
+	columns := rows.Table(table)
+	for i, row := range columns {
+		row = maps.Clone(row)
+		row["has_credentials"] = json.RawMessage(strconv.FormatBool(row["credentials_enc"] != nil && string(row["credentials_enc"]) != "null"))
+		// Not used here, and without a time zone in one table
+		delete(row, "created_at")
+		delete(row, "updated_at")
+		columns[i] = row
+	}
+	raw, err := json.Marshal(columns)
+	if err == nil {
+		err = json.Unmarshal(raw, into)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to get preferences: %w", err)
+		return fmt.Errorf("failed to decode %s: %w", table, err)
 	}
-	if d.Boards, err = e.Boards.ListByUserID(ctx, userID); err != nil {
-		return nil, err
-	}
-	if d.Groups, err = e.Groups.GetAllByUserID(ctx, userID); err != nil {
-		return nil, fmt.Errorf("failed to list groups: %w", err)
-	}
-	// A board gets its default group when it is first opened
+	return nil
+}
+
+func (e *DashboardEditor) createMissing(ctx context.Context, userID string, d *Dashboard) (created bool, err error) {
+	boards := make([]string, 0, len(d.Boards)+1)
+	hasDefault := false
 	for _, board := range d.Boards {
-		if slices.ContainsFunc(d.Groups, func(g *models.Group) bool { return g.IsDefault && g.BoardID == board.ID }) {
+		boards = append(boards, board.ID)
+		hasDefault = hasDefault || board.IsDefault
+	}
+	if !hasDefault {
+		board, err := e.Boards.EnsureDefault(ctx, userID)
+		if err != nil {
+			return false, err
+		}
+		boards, created = append(boards, board.ID), true
+	}
+	for _, id := range boards {
+		if slices.ContainsFunc(d.Groups, func(g *models.Group) bool { return g.IsDefault && g.BoardID == id }) {
 			continue
 		}
-		group, err := e.Groups.EnsureDefaultGroupOn(ctx, userID, board.ID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to ensure default group: %w", err)
+		if _, err := e.Groups.EnsureDefaultGroupOn(ctx, userID, id); err != nil {
+			return false, fmt.Errorf("failed to ensure default group: %w", err)
 		}
-		d.Groups = append(d.Groups, group)
+		created = true
 	}
-	if d.Integrations, err = e.Integrations.ListByUserID(ctx, userID); err != nil {
-		return nil, err
+	if d.Preferences == nil {
+		if err := e.Preferences.Upsert(ctx, userID, &models.PreferencesUpdateRequest{}); err != nil {
+			return false, fmt.Errorf("failed to create preferences: %w", err)
+		}
+		created = true
 	}
-	if d.Services, err = e.Services.GetAllByUserID(ctx, userID); err != nil {
-		return nil, fmt.Errorf("failed to list services: %w", err)
-	}
-	if d.Widgets, err = e.Widgets.ListByUserID(ctx, userID); err != nil {
-		return nil, err
-	}
-	return &d, nil
+	return created, nil
 }
 
 // Read returns the user's dashboard as an assistant may see it: with
 // secrets masked, and without the query and user info of URLs, which often
 // hold keys. Sent back unchanged, both keep their stored value.
 func (e *DashboardEditor) Read(ctx context.Context, userID string) (*Dashboard, error) {
-	d, err := e.load(ctx, userID)
+	d, _, err := e.load(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -286,18 +344,34 @@ func (e *DashboardEditor) Edit(ctx context.Context, userID, client string, in *D
 	if err := e.checkLocked(userID, tiles, in.Preferences != nil); err != nil {
 		return nil, err
 	}
-	if raw, err := json.Marshal(in); err != nil || hasNUL(raw) {
+	raw, err := json.Marshal(in)
+	if err != nil || hasNUL(raw) {
 		return nil, (dashdoc.Issues{{Path: "edit", Message: `nothing may hold the character \u0000, which can not be stored`}}).Err()
 	}
 	user, err := e.Users.GetByID(userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
-	stored, err := e.load(ctx, userID)
+	// Assistants send calls at the same time; the later one is worked out
+	// again, on what the earlier one left
+	var result *EditResult
+	for range editAttempts {
+		var given DashboardEdit // working it out changes it
+		if err := json.Unmarshal(raw, &given); err != nil {
+			return nil, fmt.Errorf("failed to copy the edit: %w", err)
+		}
+		if result, err = e.tryEdit(ctx, user, client, &given); !errors.Is(err, repository.ErrDashboardChanged) {
+			break
+		}
+	}
+	return result, err
+}
+
+func (e *DashboardEditor) tryEdit(ctx context.Context, user *models.User, client string, in *DashboardEdit) (*EditResult, error) {
+	stored, rows, err := e.load(ctx, user.ID)
 	if err != nil {
 		return nil, err
 	}
-
 	run := newEditRun(ctx, e, user, stored)
 	run.apply(in)
 	if run.err != nil {
@@ -322,13 +396,13 @@ func (e *DashboardEditor) Edit(ctx context.Context, userID, client string, in *D
 		}
 		endSessions = e.endSessions(ctx, stored.Integrations, touched)
 	}
-	action := &models.DashboardAction{UserID: userID, Client: truncate(client, maxActionClientRunes), Note: truncate(strings.TrimSpace(in.Note), maxActionNoteRunes)}
-	if err := e.Dashboard.Edit(ctx, action, writes, dashboardLimits, in.DryRun); err != nil {
+	action := &models.DashboardAction{UserID: user.ID, Client: truncate(client, maxActionClientRunes), Note: truncate(strings.TrimSpace(in.Note), maxActionNoteRunes)}
+	if err := e.Dashboard.Edit(ctx, action, rows, writes, dashboardLimits, in.DryRun); err != nil {
 		return nil, editError(err)
 	}
 	if action.ID != "" {
 		endSessions()
-		e.changed(userID)
+		e.changed(user.ID)
 	}
 
 	result := &EditResult{ChangeID: action.ID, DryRun: in.DryRun, Changes: DescribeChanges(action.Changes)}
@@ -476,6 +550,7 @@ func pointers[R any](rows []R) []*R {
 }
 
 func (r *editRun) apply(in *DashboardEdit) {
+	deletedBoards := map[string]bool{}
 	// Deletes first, so nothing in the same call can still use the item.
 	// From the inside out: an entry for a tile on a deleted board is fine.
 	for i, item := range in.Widgets {
@@ -505,8 +580,7 @@ func (r *editRun) apply(in *DashboardEdit) {
 				r.issues.Add(dashdoc.Path("boards", i, "delete"), "the default board can't be deleted")
 			}
 			maps.DeleteFunc(r.groups.after, func(_ string, g *models.Group) bool { return g.BoardID == board.ID })
-			maps.DeleteFunc(r.services.after, func(_ string, s *models.Service) bool { return s.BoardID == board.ID })
-			maps.DeleteFunc(r.widgets.after, func(_ string, w *models.Widget) bool { return w.BoardID == board.ID })
+			deletedBoards[board.ID] = true
 		}
 	}
 
@@ -525,6 +599,9 @@ func (r *editRun) apply(in *DashboardEdit) {
 	for i := range in.Widgets {
 		r.widget(dashdoc.Path("widgets", i, ""), &in.Widgets[i])
 	}
+	// Now, so that this call can move tiles away from a board it deletes
+	maps.DeleteFunc(r.services.after, func(_ string, s *models.Service) bool { return deletedBoards[s.BoardID] })
+	maps.DeleteFunc(r.widgets.after, func(_ string, w *models.Widget) bool { return deletedBoards[w.BoardID] })
 	if in.Preferences != nil {
 		r.editPreferences(in.Preferences)
 	}
@@ -636,6 +713,12 @@ func (r *editRun) board(path string, in *BoardEdit) {
 		return
 	}
 	r.position(path, &board.Position, in.Position)
+	if in.Default && !board.IsDefault {
+		r.issues.Add(path+".default", "the default board can't be changed")
+	}
+	if in.Shared && !board.IsShared {
+		r.issues.Add(path+".shared", "only the user can share a board, in Nimbus")
+	}
 
 	// Also taken by a board this edit deletes or renames: rows are written
 	// one by one, and undo needs the address back
@@ -715,6 +798,9 @@ func (r *editRun) group(path string, in *GroupEdit) {
 		}
 	}
 	r.position(path, &group.Position, in.Position)
+	if in.Default && !group.IsDefault {
+		r.issues.Add(path+".default", "the default group of a board can't be changed; rename it instead")
+	}
 	r.groups.after[id] = group
 }
 
@@ -909,11 +995,13 @@ func (r *editRun) widget(path string, in *WidgetEdit) {
 // config prepares the config an assistant gives a widget: with what it was
 // not shown put back, and refs of new integrations as IDs
 func (r *editRun) config(path, typ string, given map[string]any, current *models.Widget) (json.RawMessage, bool) {
-	var stored any
+	var shown any
 	if current != nil {
-		_ = json.Unmarshal(current.Config, &stored) // not JSON: nothing to restore
+		masked := *current
+		redact(&masked)                           // a masked value goes back only through the widget type
+		_ = json.Unmarshal(masked.Config, &shown) // not JSON: nothing to restore
 	}
-	config, err := json.Marshal(widgets.RestoreURLSecrets(given, stored))
+	config, err := json.Marshal(widgets.RestoreURLSecrets(given, shown))
 	if err != nil {
 		r.fail(path, err)
 		return nil, false

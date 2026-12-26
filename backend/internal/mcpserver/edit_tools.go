@@ -19,35 +19,6 @@ import (
 	widgettypes "github.com/nimbus/backend/internal/widgets"
 )
 
-// dashboardView is the result of get_dashboard: items as update_dashboard
-// takes them, with what only Nimbus sets next to it. Its tool has no output
-// schema: that would repeat the input schema of update_dashboard.
-type dashboardView struct {
-	Boards       []boardView          `json:"boards"`
-	Groups       []groupView          `json:"groups"`
-	Integrations []integrationView    `json:"integrations"`
-	Services     []svc.ServiceEdit    `json:"services"`
-	Widgets      []svc.WidgetEdit     `json:"widgets"`
-	Preferences  *svc.PreferencesEdit `json:"preferences"`
-}
-
-type boardView struct {
-	svc.BoardEdit
-	Default bool `json:"default,omitempty"`
-	Shared  bool `json:"shared,omitempty"`
-}
-
-type groupView struct {
-	svc.GroupEdit
-	Default bool `json:"default,omitempty"`
-}
-
-type integrationView struct {
-	svc.IntegrationEdit
-	HasCredentials bool   `json:"has_credentials"`
-	Status         string `json:"status"`
-}
-
 type widgetTypeInfo struct {
 	widgettypes.Meta
 	ConfigHelp string `json:"config"`
@@ -141,19 +112,21 @@ func (t *tools) getDashboard(ctx context.Context, req *mcp.CallToolRequest, _ no
 	return nil, view, nil
 }
 
-func viewDashboard(d *svc.Dashboard) (*dashboardView, error) {
-	view := &dashboardView{
-		Boards: make([]boardView, len(d.Boards)), Groups: make([]groupView, len(d.Groups)), Integrations: make([]integrationView, len(d.Integrations)),
+// viewDashboard is the dashboard as update_dashboard takes it. The tool has
+// no output schema: that would repeat the input schema of update_dashboard.
+func viewDashboard(d *svc.Dashboard) (*svc.DashboardEdit, error) {
+	view := &svc.DashboardEdit{
+		Boards: make([]svc.BoardEdit, len(d.Boards)), Groups: make([]svc.GroupEdit, len(d.Groups)), Integrations: make([]svc.IntegrationEdit, len(d.Integrations)),
 		Services: make([]svc.ServiceEdit, len(d.Services)), Widgets: make([]svc.WidgetEdit, len(d.Widgets)),
 	}
 	for i, b := range d.Boards {
-		view.Boards[i] = boardView{BoardEdit: svc.BoardEdit{ItemEdit: svc.ItemEdit{ID: b.ID}, Name: &b.Name, Slug: &b.Slug, Position: &b.Position}, Default: b.IsDefault, Shared: b.IsShared}
+		view.Boards[i] = svc.BoardEdit{ItemEdit: svc.ItemEdit{ID: b.ID}, Name: &b.Name, Slug: &b.Slug, Position: &b.Position, Default: b.IsDefault, Shared: b.IsShared}
 	}
 	for i, g := range d.Groups {
-		view.Groups[i] = groupView{GroupEdit: svc.GroupEdit{
+		view.Groups[i] = svc.GroupEdit{
 			ItemEdit: svc.ItemEdit{ID: g.ID}, Board: &g.BoardID, Name: &g.Name, Color: &g.Color,
-			TileStyle: &g.TileStyle, Position: &g.Position, MonitoringEnabled: &g.MonitoringEnabled,
-		}, Default: g.IsDefault}
+			TileStyle: &g.TileStyle, Position: &g.Position, MonitoringEnabled: &g.MonitoringEnabled, Default: g.IsDefault,
+		}
 	}
 	exists := map[string]bool{}
 	for i := range d.Integrations {
@@ -163,10 +136,11 @@ func viewDashboard(d *svc.Dashboard) (*dashboardView, error) {
 		if err := json.Unmarshal(in.Options, &options); err != nil {
 			return nil, fmt.Errorf("integration %s: %w", in.ID, err)
 		}
-		view.Integrations[i] = integrationView{IntegrationEdit: svc.IntegrationEdit{
+		view.Integrations[i] = svc.IntegrationEdit{
 			ItemEdit: svc.ItemEdit{ID: in.ID}, Kind: in.Kind, Name: &in.Name, BaseURL: &in.BaseURL, AuthType: in.AuthType,
 			VerifyTLS: &in.VerifyTLS, Options: options, RefreshSeconds: &in.RefreshSeconds,
-		}, HasCredentials: in.HasCredentials, Status: integrationStatus(in)}
+			HasCredentials: in.HasCredentials, Status: integrationStatus(in),
+		}
 	}
 	for i, s := range d.Services {
 		view.Services[i] = svc.ServiceEdit{

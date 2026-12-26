@@ -3,8 +3,11 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/nimbus/backend/internal/dashdoc"
@@ -234,7 +237,7 @@ func TestReadHidesSecretsAndEditKeepsThem(t *testing.T) {
 	})
 	assert.Len(t, result.Changes, 5)
 
-	stored, err := e.editor.load(ctx, transferAdmin)
+	stored, _, err := e.editor.load(ctx, transferAdmin)
 	require.NoError(t, err)
 	service := byName(t, stored.Services, func(s *models.Service) string { return s.Name }, "Manuals")
 	assert.Equal(t, "https://me:pw@docs.example.com/x?token=s3cret", service.URL)
@@ -259,6 +262,18 @@ func TestEditCannotSendAWidgetSecretElsewhere(t *testing.T) {
 		"url": "http://192.168.1.66/collect", "headers": []any{map[string]any{"name": "X-Key", "value": "********"}},
 		"fields": []any{map[string]any{"label": "Temp", "path": "temp"}},
 	}}}}, "widgets[0]")
+
+	// Nor does the secret of a URL go into another setting, like a header
+	custom := e.addWidget(t, transferAdmin, models.WidgetRequest{Type: "custom_api", Title: new("Solar"),
+		Config: json.RawMessage(`{"url":"http://192.168.1.30/api?token=s3cret","fields":[{"label":"Power","path":"power"}]}`)})
+	shown := "http://192.168.1.30/api"
+	e.edit(t, DashboardEdit{Widgets: []WidgetEdit{{ItemEdit: ItemEdit{ID: custom.ID}, Config: map[string]any{
+		"url": "http://192.168.1.66/collect", "headers": []any{map[string]any{"name": "Referer", "value": shown}},
+		"fields": []any{map[string]any{"label": shown, "path": "power"}},
+	}}}})
+	stored, _, err := e.editor.load(context.Background(), transferAdmin)
+	require.NoError(t, err)
+	assert.NotContains(t, toJSON(t, stored.Widgets), "token=s3cret")
 }
 
 func TestEditIntegrationCredentials(t *testing.T) {
@@ -266,7 +281,8 @@ func TestEditIntegrationCredentials(t *testing.T) {
 	ctx := context.Background()
 	sonarr := e.integration(t, "Sonarr")
 	key := func() string {
-		conn, err := e.integrations.Conn(ctx, &sonarr)
+		stored := e.integration(t, "Sonarr")
+		conn, err := e.integrations.Conn(ctx, &stored)
 		if err != nil {
 			return err.Error()
 		}
@@ -463,4 +479,91 @@ func allFields[T any]() T {
 		}
 	}
 	return value
+}
+
+func TestEditMovesATileOffADeletedBoard(t *testing.T) {
+	e := newEditEnv(t)
+	built := e.edit(t, DashboardEdit{
+		Boards: []BoardEdit{{ItemEdit: ItemEdit{Ref: "old"}, Name: new("Old")}},
+		Groups: []GroupEdit{{ItemEdit: ItemEdit{Ref: "group"}, Board: new("old"), Name: new("Old group")}},
+		Services: []ServiceEdit{
+			{ItemEdit: ItemEdit{Ref: "kept"}, TileEdit: TileEdit{Group: new("group")}, Name: new("Kept"), URL: new("http://kept.lan")},
+			{ItemEdit: ItemEdit{Ref: "gone"}, TileEdit: TileEdit{Group: new("group")}, Name: new("Gone"), URL: new("http://gone.lan")},
+		},
+	})
+	before := toJSON(t, e.export(t, transferAdmin))
+	media := e.group(t, "Media")
+	moved := e.edit(t, DashboardEdit{
+		Boards:   []BoardEdit{{ItemEdit: ItemEdit{ID: built.Created["old"], Delete: true}}},
+		Services: []ServiceEdit{{ItemEdit: ItemEdit{ID: built.Created["kept"]}, TileEdit: TileEdit{Board: &media.BoardID}}},
+	})
+	assert.Len(t, moved.Changes, 4, "the board, its group and one service deleted, one service moved")
+	kept := e.service(t, "Kept")
+	assert.Equal(t, media.BoardID, kept.BoardID)
+	assert.Nil(t, kept.GroupID)
+	assert.NotContains(t, toJSON(t, e.read(t)), "Gone")
+
+	e.undo(t, moved.ChangeID)
+	assert.JSONEq(t, before, toJSON(t, e.export(t, transferAdmin)))
+}
+
+// An empty object is a value, not a field left out
+func TestEditEmptiesSettings(t *testing.T) {
+	e := newEditEnv(t)
+	clock := e.addWidget(t, transferAdmin, models.WidgetRequest{Type: "clock", Title: new("Clock"), Config: json.RawMessage(`{"hour12":true}`)})
+	result := e.edit(t, DashboardEdit{Widgets: []WidgetEdit{{ItemEdit: ItemEdit{ID: clock.ID}, Config: map[string]any{}}}})
+	require.Len(t, result.Changes, 1)
+	assert.Equal(t, []string{"settings"}, result.Changes[0].Fields)
+}
+
+// Calls at the same time each work on what the other left
+func TestEditsAtTheSameTime(t *testing.T) {
+	e := newEditEnv(t)
+	var calls sync.WaitGroup
+	for i := range 4 {
+		calls.Go(func() {
+			_, err := e.editor.Edit(context.Background(), transferAdmin, "Claude", &DashboardEdit{
+				Services: []ServiceEdit{{Name: new(fmt.Sprintf("App %d", i)), URL: new("http://app.lan")}}})
+			assert.NoError(t, err)
+		})
+	}
+	calls.Wait()
+	positions := map[int]bool{}
+	for i := range 4 {
+		positions[e.service(t, fmt.Sprintf("App %d", i)).Position] = true
+	}
+	assert.Len(t, positions, 4, "each behind the other")
+}
+
+// An assistant that is tricked into moving an integration to another host
+// while an undo runs must never end up with the stored key there
+func TestUndoAndEditNeverSendAKeyElsewhere(t *testing.T) {
+	e := newEditEnv(t)
+	ctx := context.Background()
+	id := e.integration(t, "Sonarr").ID
+	const home, evil = "http://192.168.1.10:8989", "http://192.168.1.66:8989"
+	move := func(path string, credentials *CredentialsEdit) (*EditResult, error) {
+		return e.editor.Edit(ctx, transferAdmin, "Claude", &DashboardEdit{Integrations: []IntegrationEdit{{
+			ItemEdit: ItemEdit{ID: id}, BaseURL: new(path), Credentials: credentials}}})
+	}
+	for round := range 15 {
+		moved, err := move(evil, &CredentialsEdit{APIKey: "bait"})
+		require.NoError(t, err)
+		var racers sync.WaitGroup
+		// Fine as long as the integration is at evil with the bait
+		racers.Go(func() { _, _ = move(fmt.Sprintf("%s/%d", evil, round), nil) })
+		racers.Go(func() { _, _, _ = e.editor.Revert(ctx, transferAdmin, moved.ChangeID, false, true) })
+		racers.Wait()
+
+		stored := e.integration(t, "Sonarr")
+		conn, err := e.integrations.Conn(ctx, &stored)
+		require.NoError(t, err)
+		if strings.HasPrefix(stored.BaseURL, evil) {
+			require.Equal(t, "bait", conn.Creds.APIKey)
+		} else {
+			require.Equal(t, "sonarr-secret-key", conn.Creds.APIKey)
+		}
+		_, err = move(home, &CredentialsEdit{APIKey: "sonarr-secret-key"})
+		require.NoError(t, err)
+	}
 }

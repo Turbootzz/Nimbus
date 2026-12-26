@@ -301,6 +301,11 @@ func (r *GroupRepository) Delete(ctx context.Context, id, userID string, deleteS
 	}
 	defer tx.Rollback()
 
+	// Before the rows: an edit over MCP takes them in another order
+	if err := lockUser(ctx, tx, userID); err != nil {
+		return err
+	}
+
 	// If deleteServices is true, delete all services and widgets in this group
 	if deleteServices {
 		for _, query := range []string{

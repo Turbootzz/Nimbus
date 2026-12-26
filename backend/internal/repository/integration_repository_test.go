@@ -60,9 +60,16 @@ func TestIntegrationRepository_Credentials(t *testing.T) {
 	ctx := context.Background()
 
 	withCreds := createTestIntegration(t, repo, testutil.ID("user-1"), "With", []byte{0xde, 0xad})
-	blob, err := repo.GetCredentials(ctx, withCreds.ID, testutil.ID("user-1"))
+	blob, err := repo.GetCredentials(ctx, withCreds)
 	if err != nil || !bytes.Equal(blob, []byte{0xde, 0xad}) {
 		t.Errorf("expected stored blob, got %x (err %v)", blob, err)
+	}
+
+	// Read before the integration was sent to another address
+	moved := *withCreds
+	moved.BaseURL = "http://elsewhere.lan"
+	if _, err := repo.GetCredentials(ctx, &moved); !errors.Is(err, ErrIntegrationNotFound) {
+		t.Errorf("expected no credentials for another address, got %v", err)
 	}
 
 	without := createTestIntegration(t, repo, testutil.ID("user-1"), "Without", nil)
@@ -74,7 +81,7 @@ func TestIntegrationRepository_Credentials(t *testing.T) {
 	if got.HasCredentials {
 		t.Error("nil blob must be stored as NULL, not an empty value")
 	}
-	blob, err = repo.GetCredentials(ctx, without.ID, testutil.ID("user-1"))
+	blob, err = repo.GetCredentials(ctx, without)
 	if err != nil || blob != nil {
 		t.Errorf("expected nil blob, got %x (err %v)", blob, err)
 	}
@@ -183,11 +190,11 @@ func TestIntegrationRepository_OwnershipIsEnforced(t *testing.T) {
 	if _, err := repo.GetByID(ctx, integration.ID, testutil.ID("user-2")); !errors.Is(err, ErrIntegrationNotFound) {
 		t.Errorf("GetByID: expected ErrIntegrationNotFound, got %v", err)
 	}
-	if _, err := repo.GetCredentials(ctx, integration.ID, testutil.ID("user-2")); !errors.Is(err, ErrIntegrationNotFound) {
-		t.Errorf("GetCredentials: expected ErrIntegrationNotFound, got %v", err)
-	}
 	other := *integration
 	other.UserID = testutil.ID("user-2")
+	if _, err := repo.GetCredentials(ctx, &other); !errors.Is(err, ErrIntegrationNotFound) {
+		t.Errorf("GetCredentials: expected ErrIntegrationNotFound, got %v", err)
+	}
 	if err := repo.Update(ctx, &other, nil); !errors.Is(err, ErrIntegrationNotFound) {
 		t.Errorf("Update: expected ErrIntegrationNotFound, got %v", err)
 	}

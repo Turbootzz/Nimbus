@@ -22,7 +22,7 @@ var (
 	ErrActionNotFound = errors.New("action not found")
 	// ErrActionState: undoing what is undone already, or redoing what is not
 	ErrActionState = errors.New("action is already in that state")
-	// ErrDashboardChanged: a row the edit was planned on is gone or taken
+	// ErrDashboardChanged: the dashboard is not the one the edit was planned on
 	ErrDashboardChanged = errors.New("the dashboard changed meanwhile")
 )
 
@@ -71,22 +71,54 @@ type RowWrite struct {
 
 type rowKey struct{ table, id string }
 
+// StoredRows is every row of a user's dashboard, as it is stored
+type StoredRows map[rowKey]models.Row
+
+// Table returns the rows of one table in the order the dashboard shows them
+func (rows StoredRows) Table(name string) []models.Row {
+	var table []models.Row
+	for key, row := range rows {
+		if key.table == name {
+			table = append(table, row)
+		}
+	}
+	position := func(row models.Row) (n int) {
+		_ = json.Unmarshal(row["position"], &n) // 0 for a table without it
+		return n
+	}
+	slices.SortFunc(table, func(a, b models.Row) int {
+		return cmp.Or(cmp.Compare(position(a), position(b)), cmp.Compare(text(a, "created_at"), text(b, "created_at")), cmp.Compare(text(a, "id"), text(b, "id")))
+	})
+	return table
+}
+
+// Rows reads the user's dashboard, to plan an Edit on
+func (r *DashboardRepository) Rows(ctx context.Context, userID string) (StoredRows, error) {
+	return dashboardRows(ctx, r.db, userID, "")
+}
+
 // Edit writes the given rows in one transaction, all or nothing, and stores
-// them as action so they can be undone. action.Changes becomes what really
+// them as action so they can be undone. planned is the dashboard they were
+// worked out on: when it is another one by now, nothing is written. Otherwise
+// an address could end up with a key that was put back meanwhile, or a tile
+// in a group of another board. action.Changes becomes what really
 // changed, read back from the database: with what a delete cascaded to. A
 // dry run does the same and rolls back. When nothing changed there is no
 // action either.
-func (r *DashboardRepository) Edit(ctx context.Context, action *models.DashboardAction, writes []RowWrite, limits DashboardLimits, dryRun bool) error {
+func (r *DashboardRepository) Edit(ctx context.Context, action *models.DashboardAction, planned StoredRows, writes []RowWrite, limits DashboardLimits, dryRun bool) error {
 	tx, before, err := r.beginEdit(ctx, action.UserID)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if len(diffRows(planned, before)) > 0 {
+		return ErrDashboardChanged
+	}
 
 	if err := writeRows(ctx, tx, action.UserID, writes); err != nil {
 		return err
 	}
-	after, err := dashboardSnapshot(ctx, tx, action.UserID)
+	after, err := dashboardRows(ctx, tx, action.UserID, "")
 	if err != nil {
 		return err
 	}
@@ -239,7 +271,7 @@ func (r *DashboardRepository) PruneActions(ctx context.Context) (deleted int, ic
 // beginEdit starts a transaction that holds the user's dashboard: nobody
 // else adds, changes or removes rows of it until the transaction ends. It
 // returns the rows as they are now.
-func (r *DashboardRepository) beginEdit(ctx context.Context, userID string) (*sql.Tx, map[rowKey]models.Row, error) {
+func (r *DashboardRepository) beginEdit(ctx context.Context, userID string) (*sql.Tx, StoredRows, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to begin transaction: %w", err)
@@ -250,7 +282,7 @@ func (r *DashboardRepository) beginEdit(ctx context.Context, userID string) (*sq
 		_ = tx.Rollback()
 		return nil, nil, fmt.Errorf("failed to lock user: %w", err)
 	}
-	rows, err := dashboardSnapshot(ctx, tx, userID)
+	rows, err := dashboardRows(ctx, tx, userID, " FOR UPDATE")
 	if err != nil {
 		_ = tx.Rollback()
 		return nil, nil, err
@@ -258,13 +290,19 @@ func (r *DashboardRepository) beginEdit(ctx context.Context, userID string) (*sq
 	return tx, rows, nil
 }
 
-// dashboardSnapshot reads and locks every row of the user's dashboard
-func dashboardSnapshot(ctx context.Context, tx *sql.Tx, userID string) (map[rowKey]models.Row, error) {
-	snapshot := map[rowKey]models.Row{}
+// rowsQuerier is satisfied by *sql.DB and *sql.Tx
+type rowsQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// dashboardRows reads every row of the user's dashboard; lock is "" or
+// " FOR UPDATE"
+func dashboardRows(ctx context.Context, q rowsQuerier, userID, lock string) (StoredRows, error) {
+	snapshot := StoredRows{}
 	for _, table := range dashboardTables {
-		rows, err := tx.QueryContext(ctx, `SELECT to_jsonb(t) FROM `+table+` t WHERE user_id = $1 ORDER BY id FOR UPDATE`, userID)
+		rows, err := q.QueryContext(ctx, `SELECT to_jsonb(t) FROM `+table+` t WHERE user_id = $1 ORDER BY id`+lock, userID)
 		if err != nil {
-			return nil, fmt.Errorf("failed to read %s: %w", table, err)
+			return nil, fmt.Errorf("failed to read %s: %w", table, rowWriteError(err))
 		}
 		for rows.Next() {
 			var raw []byte
@@ -281,7 +319,7 @@ func dashboardSnapshot(ctx context.Context, tx *sql.Tx, userID string) (map[rowK
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("failed to read %s: %w", table, err)
+			return nil, fmt.Errorf("failed to read %s: %w", table, rowWriteError(err))
 		}
 	}
 	return snapshot, nil
@@ -371,7 +409,7 @@ func rowWriteError(err error) error {
 	var pgErr *pq.Error
 	if errors.As(err, &pgErr) {
 		switch pgErr.Code {
-		case "23503", "23505": // foreign key, unique
+		case "23503", "23505", "40P01": // foreign key, unique, deadlock
 			return fmt.Errorf("%w: %w", ErrDashboardChanged, err)
 		}
 	}
@@ -380,7 +418,7 @@ func rowWriteError(err error) error {
 
 // checkRowLimits keeps the user within the limits; someone over one already
 // can still make changes that don't add to it
-func checkRowLimits(before, after map[rowKey]models.Row, limits DashboardLimits) error {
+func checkRowLimits(before, after StoredRows, limits DashboardLimits) error {
 	over := func(table string, limit int) bool {
 		count := countRows(after, table)
 		return count > limit && count > countRows(before, table)
@@ -396,7 +434,7 @@ func checkRowLimits(before, after map[rowKey]models.Row, limits DashboardLimits)
 	return nil
 }
 
-func countRows(rows map[rowKey]models.Row, table string) int {
+func countRows(rows StoredRows, table string) int {
 	count := 0
 	for key := range rows {
 		if key.table == table {
@@ -407,7 +445,7 @@ func countRows(rows map[rowKey]models.Row, table string) int {
 }
 
 // diffRows lists the rows that differ, by table and name
-func diffRows(before, after map[rowKey]models.Row) []models.RowChange {
+func diffRows(before, after StoredRows) []models.RowChange {
 	changes := []models.RowChange{}
 	for key, row := range before {
 		if now, exists := after[key]; !exists || len(ChangedColumns(row, now)) > 0 {
@@ -482,7 +520,7 @@ func changeName(change models.RowChange) string {
 
 // planRevert works out what undoing changes (or doing them again) writes to
 // the current rows, and what stands in the way
-func planRevert(current map[rowKey]models.Row, changes []models.RowChange, redo bool, limits DashboardLimits) ([]RowWrite, []models.ActionConflict) {
+func planRevert(current StoredRows, changes []models.RowChange, redo bool, limits DashboardLimits) ([]RowWrite, []models.ActionConflict) {
 	var conflicts []models.ActionConflict
 	conflict := func(key rowKey, row models.Row, reason string, blocking bool) {
 		conflicts = append(conflicts, models.ActionConflict{Kind: ItemKind(key.table), Name: RowName(key.table, row), Reason: reason, Blocking: blocking})
@@ -541,16 +579,15 @@ func planRevert(current map[rowKey]models.Row, changes []models.RowChange, redo 
 	fixReferences(state, writes)
 
 	// Things that are not part of the action but would lose what they use
+	columns := map[string]string{TableBoards: "board_id", TableGroups: "group_id", TableIntegrations: "integration_id", TableWidgets: "status_strip"}
 	for _, key := range order {
-		if writes[key].Kind != RowDelete {
-			continue
-		}
-		column := map[string]string{TableBoards: "board_id", TableGroups: "group_id", TableIntegrations: "integration_id"}[key.table]
-		if column == "" {
+		column := columns[key.table]
+		if writes[key].Kind != RowDelete || column == "" {
 			continue
 		}
 		for _, row := range state {
-			if text(row, column) == key.id {
+			// Calendar widgets and status chips name integrations in their JSON
+			if text(row, column) == key.id || bytes.Contains(row["config"], []byte(key.id)) || bytes.Contains(row["status_strip"], []byte(key.id)) {
 				if key.table == TableBoards {
 					conflict(key, current[key], models.ConflictBoardNotEmpty, true)
 				} else {
@@ -611,7 +648,7 @@ func revertColumns(table string, from, to, now models.Row) (columns models.Row, 
 
 // fixReferences clears what a written row points at when that is gone, and
 // puts it on the default board when its own board is
-func fixReferences(state map[rowKey]models.Row, writes map[rowKey]*RowWrite) {
+func fixReferences(state StoredRows, writes map[rowKey]*RowWrite) {
 	null := json.RawMessage("null")
 	var defaultBoard json.RawMessage
 	for key, row := range state {
@@ -619,7 +656,12 @@ func fixReferences(state map[rowKey]models.Row, writes map[rowKey]*RowWrite) {
 			defaultBoard = row["id"]
 		}
 	}
-	for key, w := range writes {
+	// Groups first: whether a tile keeps its group depends on their board
+	order := slices.SortedFunc(maps.Keys(writes), func(a, b rowKey) int {
+		return cmp.Compare(slices.Index(dashboardTables, a.table), slices.Index(dashboardTables, b.table))
+	})
+	for _, key := range order {
+		w := writes[key]
 		if w.Kind == RowDelete || (key.table != TableGroups && key.table != TableServices && key.table != TableWidgets) {
 			continue
 		}

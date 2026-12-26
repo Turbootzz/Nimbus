@@ -117,11 +117,15 @@ func (r *fakeIntegrationRepo) GetByID(_ context.Context, id, userID string) (*mo
 	return &i, nil
 }
 
-func (r *fakeIntegrationRepo) GetCredentials(_ context.Context, id, userID string) ([]byte, error) {
-	if _, err := r.get(id, userID); err != nil {
+func (r *fakeIntegrationRepo) GetCredentials(_ context.Context, i *models.Integration) ([]byte, error) {
+	stored, err := r.get(i.ID, i.UserID)
+	if err != nil {
 		return nil, err
 	}
-	return r.blobs[id], nil
+	if stored.BaseURL != i.BaseURL || stored.AuthType != i.AuthType {
+		return nil, repository.ErrIntegrationNotFound
+	}
+	return r.blobs[i.ID], nil
 }
 
 func (r *fakeIntegrationRepo) ListByUserID(_ context.Context, userID string) ([]models.Integration, error) {

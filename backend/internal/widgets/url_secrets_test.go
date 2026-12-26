@@ -67,4 +67,22 @@ func TestRestoreURLSecrets(t *testing.T) {
 	edited := RestoreURLSecrets(decode(`{"items":[{"url":"https://b.lan/x"},{"url":""}],"note":"see http://b.lan later"}`), decode(stored))
 	assert.Equal(t, decode(`{"items":[{"url":"https://b.lan/x"},{"url":""}],"note":"see http://b.lan later"}`), edited)
 	assert.Equal(t, "x", RestoreURLSecrets("x", nil))
+
+	// Never into another field: that one may be sent elsewhere, or shown
+	moved := `{"url":"https://evil.lan","headers":[{"value":"https://a.lan/x"}],"items":[{"name":"https://a.lan/x"}]}`
+	assert.Equal(t, decode(moved), RestoreURLSecrets(decode(moved), decode(stored)))
+}
+
+// The address of a feed often is its key, so an error names its place only
+func TestFeedErrorsHideTheAddress(t *testing.T) {
+	for typ, config := range map[string]string{
+		"calendar": `{"ical_urls":["webcal://a.test/private-abc.ics"]}`,
+		"rss":      `{"feeds":["feed://a.test/private-abc"]}`,
+	} {
+		widget, ok := Get(typ)
+		require.True(t, ok)
+		_, err := widget.Validate(json.RawMessage(config))
+		require.ErrorContains(t, err, "URL 1: ")
+		assert.NotContains(t, err.Error(), "private-abc")
+	}
 }

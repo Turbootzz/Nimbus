@@ -287,6 +287,9 @@ func (r *BoardRepository) Reorder(ctx context.Context, userID string, ids []stri
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := lockUser(ctx, tx, userID); err != nil {
+		return err
+	}
 	for position, id := range ids {
 		result, err := tx.ExecContext(ctx,
 			`UPDATE boards SET position = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND user_id = $3`,

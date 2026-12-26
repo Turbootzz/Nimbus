@@ -133,7 +133,8 @@ func (calendar) validate(config json.RawMessage, allowMasked bool) (json.RawMess
 			return nil, fmt.Errorf("enter calendar URL %d again", i+1)
 		}
 		if err := utils.ValidateWebhookURL(u); err != nil {
-			return nil, fmt.Errorf("invalid calendar URL %q: %s", u, err.Error())
+			// Without the URL: it often holds a key
+			return nil, fmt.Errorf("invalid calendar URL %d: %s", i+1, err.Error())
 		}
 	}
 	if len(ids) == 0 && len(urls) == 0 {

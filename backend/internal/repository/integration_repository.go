@@ -153,13 +153,15 @@ func (r *IntegrationRepository) GetByID(ctx context.Context, id, userID string) 
 	return integration, nil
 }
 
-// GetCredentials returns the encrypted credentials blob (nil when unset).
-// This is the only query that reads credentials_enc.
-func (r *IntegrationRepository) GetCredentials(ctx context.Context, id, userID string) ([]byte, error) {
-	query := `SELECT credentials_enc FROM integrations WHERE id = $1 AND user_id = $2`
+// GetCredentials returns the encrypted credentials blob (nil when unset) of
+// an integration as it was read before. With another address or auth type by
+// now it returns ErrIntegrationNotFound: the caller would send them to an
+// address they were not entered for.
+func (r *IntegrationRepository) GetCredentials(ctx context.Context, integration *models.Integration) ([]byte, error) {
+	query := `SELECT credentials_enc FROM integrations WHERE id = $1 AND user_id = $2 AND base_url = $3 AND auth_type = $4`
 
 	var blob []byte
-	err := r.db.QueryRowContext(ctx, query, id, userID).Scan(&blob)
+	err := r.db.QueryRowContext(ctx, query, integration.ID, integration.UserID, integration.BaseURL, integration.AuthType).Scan(&blob)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrIntegrationNotFound
 	}

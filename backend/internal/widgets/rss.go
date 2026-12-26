@@ -79,9 +79,10 @@ func (rss) Validate(config json.RawMessage) (json.RawMessage, error) {
 	if len(feeds) == 0 || len(feeds) > maxRSSFeeds {
 		return nil, fmt.Errorf("add 1 to %d feeds", maxRSSFeeds)
 	}
-	for _, feed := range feeds {
+	for i, feed := range feeds {
 		if err := utils.ValidateWebhookURL(feed); err != nil {
-			return nil, fmt.Errorf("invalid feed URL %q: %s", feed, err.Error())
+			// Without the URL: it can hold a key
+			return nil, fmt.Errorf("invalid feed URL %d: %s", i+1, err.Error())
 		}
 	}
 	cfg.Feeds = feeds

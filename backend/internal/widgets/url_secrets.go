@@ -28,24 +28,28 @@ func StripURLSecrets(value any) any {
 	})
 }
 
-// RestoreURLSecrets puts back what StripURLSecrets took out: every string in
-// value that is a stored string without its secrets becomes that string
-// again. Two stored strings that strip to the same one come back in order.
+// RestoreURLSecrets puts back what StripURLSecrets took out: a string in
+// value that is a string of the same field in stored without its secrets
+// becomes that string again. Only the same field: a URL of one field in, say,
+// a label would show its secrets. Items of a list may have moved; two stored
+// strings that strip to the same one come back in order.
 func RestoreURLSecrets(value, stored any) any {
-	originals := map[string][]string{}
-	mapStrings(stored, func(v string) string {
+	type hidden struct{ field, stripped string }
+	originals := map[hidden][]string{}
+	mapFields("", stored, func(field, v string) string {
 		if stripped, _ := StripURLSecrets(v).(string); stripped != "" {
-			originals[stripped] = append(originals[stripped], v)
+			originals[hidden{field, stripped}] = append(originals[hidden{field, stripped}], v)
 		}
 		return v
 	})
-	return mapStrings(value, func(v string) string {
-		found := originals[v]
+	return mapFields("", value, func(field, v string) string {
+		key := hidden{field, v}
+		found := originals[key]
 		if len(found) == 0 {
 			return v
 		}
 		if len(found) > 1 {
-			originals[v] = found[1:]
+			originals[key] = found[1:]
 		}
 		return found[0]
 	})
@@ -69,20 +73,25 @@ func StripURLUserInfo(value any) any {
 	return mapStrings(value, stripUserInfo)
 }
 
-// mapStrings replaces every string in a decoded JSON value with f's result,
-// in a fixed order
+// mapStrings replaces every string in a decoded JSON value with f's result
 func mapStrings(value any, f func(string) string) any {
+	return mapFields("", value, func(_, v string) string { return f(v) })
+}
+
+// mapFields is mapStrings in a fixed order, and tells f which field a string
+// is in: links[].url for the url of any item of links
+func mapFields(field string, value any, f func(field, v string) string) any {
 	switch v := value.(type) {
 	case map[string]any:
 		for _, key := range slices.Sorted(maps.Keys(v)) {
-			v[key] = mapStrings(v[key], f)
+			v[key] = mapFields(field+"."+key, v[key], f)
 		}
 	case []any:
 		for i, item := range v {
-			v[i] = mapStrings(item, f)
+			v[i] = mapFields(field+"[]", item, f)
 		}
 	case string:
-		return f(v)
+		return f(field, v)
 	}
 	return value
 }
