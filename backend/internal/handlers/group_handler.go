@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	"github.com/nimbus/backend/internal/models"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
@@ -293,12 +294,19 @@ func (h *GroupHandler) ReorderGroups(c *fiber.Ctx) error {
 				"error": "Group ID cannot be empty",
 			})
 		}
+		// Reject non-UUID group IDs before they reach SQL.
+		id, err := uuid.Parse(gp.ID)
+		if err != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"error": "Group ID must be a UUID",
+			})
+		}
 		if gp.Position < 0 || gp.Position >= groupCount {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"error": fmt.Sprintf("Position must be between 0 and %d", groupCount-1),
 			})
 		}
-		positions[gp.ID] = gp.Position
+		positions[id.String()] = gp.Position // as Postgres writes it: Parse also takes urn:uuid:
 	}
 
 	if err := h.groupRepo.UpdatePositions(c.Context(), userID, positions); err != nil {

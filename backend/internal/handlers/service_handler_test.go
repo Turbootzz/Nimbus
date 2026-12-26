@@ -119,6 +119,17 @@ func TestServiceHandler_ReorderServices(t *testing.T) {
 			expectError:    true,
 		},
 		{
+			name:   "Service ID as a URN",
+			userID: "cccccccc-cccc-cccc-cccc-ccccccccccc1",
+			requestBody: models.ServiceReorderRequest{
+				Services: []models.ServicePosition{
+					{ID: "urn:uuid:99999999-9999-9999-9999-999999999999", Position: 0},
+				},
+			},
+			expectedStatus: http.StatusNotFound,
+			expectError:    true,
+		},
+		{
 			name:   "Negative position",
 			userID: "cccccccc-cccc-cccc-cccc-ccccccccccc1",
 			requestBody: models.ServiceReorderRequest{
