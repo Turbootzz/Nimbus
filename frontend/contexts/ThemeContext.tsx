@@ -166,8 +166,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // defaults, and applying them would undo what ThemeScript painted
   const [restored, setRestored] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [syncing, setSyncing] = useState(false)
 
+  // A save is running; not state, which a change right after it would still
+  // read as true, and then wait for nothing
+  const syncingRef = useRef(false)
   // Ref to store pending updates that arrive while syncing
   const pendingUpdatesRef = useRef<PreferencesUpdateRequest | null>(null)
   // The save on its way to the API, so an upload can wait for it
@@ -432,17 +434,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [syncPreferences])
 
   // An AI assistant may have changed the theme or the settings. Never puts
-  // back what the user changes in the meantime: then it loads them again.
+  // back what the user changes in the meantime: then it loads them again, as
+  // it does for a next change by the assistant.
+  const refreshingRef = useRef(false)
   useEffect(
     () =>
       onDashboardChange(async () => {
         let edits = ++editsRef.current
+        if (refreshingRef.current) return
+        refreshingRef.current = true
         const outdated = () => edits !== editsRef.current
-        do {
-          edits = editsRef.current
-          await settled()
-          await syncPreferences(new Set(), outdated)
-        } while (outdated())
+        try {
+          do {
+            edits = editsRef.current
+            await settled()
+            await syncPreferences(new Set(), outdated)
+          } while (outdated())
+        } finally {
+          refreshingRef.current = false
+        }
       }),
     [settled, syncPreferences]
   )
@@ -596,46 +606,43 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }
 
   // Save preferences to API and localStorage
-  const savePreferences = useCallback(
-    async (updates: PreferencesUpdateRequest) => {
-      editsRef.current++
-      // Always update localStorage immediately for instant UI feedback
-      updateLocalStorage(updates)
+  const savePreferences = useCallback(async (updates: PreferencesUpdateRequest) => {
+    editsRef.current++
+    // Always update localStorage immediately for instant UI feedback
+    updateLocalStorage(updates)
 
-      // If already syncing, merge updates into pending queue
-      if (syncing) {
-        pendingUpdatesRef.current = {
-          ...(pendingUpdatesRef.current ?? {}),
-          ...updates,
-        }
-        return
+    // If already syncing, merge updates into pending queue
+    if (syncingRef.current) {
+      pendingUpdatesRef.current = {
+        ...(pendingUpdatesRef.current ?? {}),
+        ...updates,
       }
+      return
+    }
 
-      setSyncing(true)
-      try {
-        // Save to API
-        const request = api.updatePreferences(updates)
-        inFlightSaveRef.current = request.catch(() => undefined)
-        const response = await request
+    syncingRef.current = true
+    try {
+      // Save to API
+      const request = api.updatePreferences(updates)
+      inFlightSaveRef.current = request.catch(() => undefined)
+      const response = await request
 
-        if (response.error) {
-          console.warn('Failed to save preferences to API:', response.error.message)
-        }
-      } catch (error) {
-        console.error('Error saving preferences:', error)
-      } finally {
-        setSyncing(false)
-
-        // If updates arrived while we were syncing, flush them now
-        const pending = pendingUpdatesRef.current
-        if (pending && Object.keys(pending).length > 0) {
-          pendingUpdatesRef.current = null
-          savePreferences(pending)
-        }
+      if (response.error) {
+        console.warn('Failed to save preferences to API:', response.error.message)
       }
-    },
-    [syncing]
-  )
+    } catch (error) {
+      console.error('Error saving preferences:', error)
+    } finally {
+      syncingRef.current = false
+
+      // If updates arrived while we were syncing, flush them now
+      const pending = pendingUpdatesRef.current
+      if (pending && Object.keys(pending).length > 0) {
+        pendingUpdatesRef.current = null
+        savePreferences(pending)
+      }
+    }
+  }, [])
 
   // Setters that update local state and sync to API
   const setTheme = useCallback(
@@ -777,12 +784,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   )
 
   // A slider fires on every step; the page follows at once, the save waits
-  // until the slider rests. The timer calls the latest savePreferences: an
-  // older one may still think a save is in flight and only queue the change.
-  const savePreferencesRef = useRef(savePreferences)
-  useEffect(() => {
-    savePreferencesRef.current = savePreferences
-  }, [savePreferences])
+  // until the slider rests
   const setGlass = useCallback(
     (change: Partial<Glass>) => {
       editsRef.current++
@@ -793,10 +795,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       // All four at once, so the cached copy is always complete
       glassSaveTimer.current = setTimeout(() => {
         glassSaveTimer.current = undefined
-        savePreferencesRef.current(glassToPreferences(next))
+        savePreferences(glassToPreferences(next))
       }, 300)
     },
-    [glass]
+    [glass, savePreferences]
   )
 
   const uploadWallpaper = useCallback(

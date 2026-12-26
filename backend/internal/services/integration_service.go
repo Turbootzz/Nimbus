@@ -46,8 +46,16 @@ type IntegrationService struct {
 	// dockerSocket is the socket DOCKER_SOCKET allows; empty means none
 	dockerSocket string
 	// states keeps each integration's session data (e.g. a login sid)
-	// between polls, keyed by integration ID
+	// between polls: integration ID to *session
 	states sync.Map
+}
+
+// session is session data and the connection it belongs to. A poll that began
+// before the integration got another address can store it after that, and it
+// must not go there.
+type session struct {
+	baseURL, authType, credentials string
+	state                          integrations.State
 }
 
 // NewIntegrationService builds the service. dockerSocket is the unix socket
@@ -265,8 +273,15 @@ func (s *IntegrationService) Conn(ctx context.Context, integration *models.Integ
 		log.Printf("integration %s: %v", integration.ID, err)
 		return nil, errors.New("stored credentials cannot be decrypted (was ENCRYPTION_KEY changed?)")
 	}
-	state, _ := s.states.LoadOrStore(integration.ID, &integrations.State{})
-	return s.newConn(integration, creds, state.(*integrations.State))
+	opened := &session{baseURL: integration.BaseURL, authType: integration.AuthType, credentials: string(blob)}
+	if known, ok := s.states.LoadOrStore(integration.ID, opened); ok {
+		if known := known.(*session); known.baseURL == opened.baseURL && known.authType == opened.authType && known.credentials == opened.credentials {
+			opened = known
+		} else {
+			s.states.Store(integration.ID, opened)
+		}
+	}
+	return s.newConn(integration, creds, &opened.state)
 }
 
 // Fetch polls a stored integration for its KPIs. Errors are redacted.
@@ -328,7 +343,7 @@ func (s *IntegrationService) TestSaved(ctx context.Context, id, userID string) (
 	if result.Error != "" {
 		lastError = &result.Error
 	}
-	if err := s.repo.UpdateTestResult(ctx, id, userID, result.OK, lastError); err != nil {
+	if err := s.repo.UpdateTestResult(ctx, current, result.OK, lastError); err != nil {
 		return nil, err
 	}
 	return &result, nil

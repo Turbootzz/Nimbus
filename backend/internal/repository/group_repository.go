@@ -357,6 +357,9 @@ func (r *GroupRepository) UpdatePositions(ctx context.Context, userID string, po
 		return err
 	}
 	defer tx.Rollback()
+	if err := lockUser(ctx, tx, userID); err != nil {
+		return err
+	}
 
 	query := `
 		UPDATE groups

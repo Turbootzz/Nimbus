@@ -209,4 +209,27 @@ describe('ThemeContext when an assistant changes the dashboard', () => {
     expect(result.current.cardScale).toBe('large')
     expect(loads).toHaveLength(0)
   })
+
+  it('loads once more after many changes at once', async () => {
+    const { loads, next } = await slowServer({ card_scale: 'medium' })
+    await act(async () => announceDashboardChange())
+    await waitFor(() => expect(loads).toHaveLength(1))
+    await act(async () => {
+      for (let i = 0; i < 10; i++) announceDashboardChange()
+    })
+    expect(loads).toHaveLength(1)
+    await next(loads)
+    await next(loads)
+    expect(loads).toHaveLength(0)
+  })
+
+  it('saves a change made right after another save finished', async () => {
+    const { result, saves, next } = await slowServer({ card_scale: 'medium' })
+    act(() => result.current.setCardScale('large'))
+    const { setViewMode } = result.current // of a render while it was saving
+    await next(saves)
+    act(() => setViewMode('list'))
+    await next(saves)
+    expect(api.updatePreferences).toHaveBeenLastCalledWith({ view_mode: 'list' })
+  })
 })

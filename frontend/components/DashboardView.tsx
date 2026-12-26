@@ -526,12 +526,13 @@ export default function DashboardView({ board }: DashboardViewProps) {
     setGroups(reorderedGroups)
 
     try {
-      await api.reorderGroups({
+      const response = await api.reorderGroups({
         groups: reorderedGroups.map((g, index) => ({
           id: g.id,
           position: index,
         })),
       })
+      if (response.error) throw new Error(response.error.message)
     } catch (error) {
       console.error('Failed to reorder groups:', error)
       setGroups(previousGroups)

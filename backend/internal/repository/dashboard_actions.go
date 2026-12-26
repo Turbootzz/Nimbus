@@ -282,7 +282,9 @@ func (r *DashboardRepository) beginEdit(ctx context.Context, userID string) (*sq
 		_ = tx.Rollback()
 		return nil, nil, fmt.Errorf("failed to lock user: %w", err)
 	}
-	rows, err := dashboardRows(ctx, tx, userID, " FOR UPDATE")
+	// Not FOR UPDATE: a move of a tile holds its row while it checks the group
+	// it points at, and would wait for this one, which waits for the tile
+	rows, err := dashboardRows(ctx, tx, userID, " FOR NO KEY UPDATE")
 	if err != nil {
 		_ = tx.Rollback()
 		return nil, nil, err
@@ -296,7 +298,7 @@ type rowsQuerier interface {
 }
 
 // dashboardRows reads every row of the user's dashboard; lock is "" or
-// " FOR UPDATE"
+// " FOR NO KEY UPDATE"
 func dashboardRows(ctx context.Context, q rowsQuerier, userID, lock string) (StoredRows, error) {
 	snapshot := StoredRows{}
 	for _, table := range dashboardTables {

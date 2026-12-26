@@ -262,14 +262,15 @@ func (r *IntegrationRepository) Update(ctx context.Context, integration *models.
 	return nil
 }
 
-// UpdateTestResult records the outcome of a connection test
-func (r *IntegrationRepository) UpdateTestResult(ctx context.Context, id, userID string, ok bool, lastError *string) error {
+// UpdateTestResult records the outcome of a test of the connection as it was
+// read. With another address since it is ErrIntegrationNotFound.
+func (r *IntegrationRepository) UpdateTestResult(ctx context.Context, integration *models.Integration, ok bool, lastError *string) error {
 	query := `
 		UPDATE integrations
 		SET last_test_at = CURRENT_TIMESTAMP, last_test_ok = $1, last_error = $2
-		WHERE id = $3 AND user_id = $4
+		WHERE id = $3 AND user_id = $4 AND base_url = $5 AND auth_type = $6
 	`
-	result, err := r.db.ExecContext(ctx, query, ok, lastError, id, userID)
+	result, err := r.db.ExecContext(ctx, query, ok, lastError, integration.ID, integration.UserID, integration.BaseURL, integration.AuthType)
 	if err != nil {
 		return fmt.Errorf("failed to update integration test result: %w", err)
 	}

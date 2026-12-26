@@ -158,14 +158,14 @@ func (r *fakeIntegrationRepo) Update(_ context.Context, i *models.Integration, b
 	return nil
 }
 
-func (r *fakeIntegrationRepo) UpdateTestResult(_ context.Context, id, userID string, ok bool, lastError *string) error {
-	i, err := r.get(id, userID)
+func (r *fakeIntegrationRepo) UpdateTestResult(_ context.Context, integration *models.Integration, ok bool, lastError *string) error {
+	i, err := r.get(integration.ID, integration.UserID)
 	if err != nil {
 		return err
 	}
 	now := time.Now()
 	i.LastTestAt, i.LastTestOK, i.LastError = &now, &ok, lastError
-	r.items[id] = i
+	r.items[i.ID] = i
 	return nil
 }
 
@@ -878,4 +878,40 @@ func TestIntegrationService_DockerOverHTTPIsReadOnly(t *testing.T) {
 	resp, err = conn.Client.Post(conn.BaseURL+"/login", "text/plain", strings.NewReader(""))
 	require.NoError(t, err)
 	resp.Body.Close()
+}
+
+// A poll that began before the address changed can store its session after
+// that. It stays with the connection it was opened for.
+func TestIntegrationService_SessionStaysWithItsConnection(t *testing.T) {
+	svc, repo := newTestIntegrationService(t)
+	ctx := context.Background()
+	stored, err := svc.Create(ctx, "u1", true, apiKeyRequest("http://192.168.1.10:8080"))
+	require.NoError(t, err)
+	home := *stored
+	conn, err := svc.Conn(ctx, &home)
+	require.NoError(t, err)
+	conn.State.Set("sid", "home-session")
+	again, err := svc.Conn(ctx, &home)
+	require.NoError(t, err)
+	sid, _ := again.State.Get("sid")
+	assert.Equal(t, "home-session", sid)
+
+	for name, change := range map[string]func(*models.Integration, []byte) []byte{
+		"address": func(i *models.Integration, blob []byte) []byte { i.BaseURL = "http://192.168.1.66:8080"; return blob },
+		"credentials": func(i *models.Integration, _ []byte) []byte {
+			blob, err := svc.encryptCredentials(&models.IntegrationCredentials{APIKey: "other"}, i.ID)
+			require.NoError(t, err)
+			return blob
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			moved := home
+			blob := change(&moved, repo.blobs[home.ID])
+			require.NoError(t, repo.Update(ctx, &moved, blob))
+			conn, err := svc.Conn(ctx, &moved)
+			require.NoError(t, err)
+			_, found := conn.State.Get("sid")
+			assert.False(t, found)
+		})
+	}
 }

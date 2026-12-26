@@ -142,7 +142,7 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 
 	integration := createTestIntegration(t, repo, testutil.ID("user-1"), "Sonarr", nil)
 	msg := "connection refused"
-	if err := repo.UpdateTestResult(ctx, integration.ID, testutil.ID("user-1"), false, &msg); err != nil {
+	if err := repo.UpdateTestResult(ctx, integration, false, &msg); err != nil {
 		t.Fatalf("UpdateTestResult returned error: %v", err)
 	}
 
@@ -152,7 +152,7 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 		t.Errorf("test result not persisted: %+v", got)
 	}
 
-	if err := repo.UpdateTestResult(ctx, integration.ID, testutil.ID("user-1"), true, nil); err != nil {
+	if err := repo.UpdateTestResult(ctx, integration, true, nil); err != nil {
 		t.Fatalf("UpdateTestResult returned error: %v", err)
 	}
 	got, err = repo.GetByID(ctx, integration.ID, testutil.ID("user-1"))
@@ -179,6 +179,12 @@ func TestIntegrationRepository_UpdateTestResult(t *testing.T) {
 	if cleared.LastTestOK != nil || cleared.LastTestAt != nil {
 		t.Errorf("expected Update to clear the test result: %+v", cleared)
 	}
+
+	// The result of a test that ran while the address changed
+	tested := *cleared
+	cleared.BaseURL = "http://192.168.1.66:8989"
+	require.NoError(t, repo.Update(ctx, cleared, nil))
+	assert.ErrorIs(t, repo.UpdateTestResult(ctx, &tested, true, nil), ErrIntegrationNotFound)
 }
 
 func TestIntegrationRepository_OwnershipIsEnforced(t *testing.T) {
@@ -198,7 +204,7 @@ func TestIntegrationRepository_OwnershipIsEnforced(t *testing.T) {
 	if err := repo.Update(ctx, &other, nil); !errors.Is(err, ErrIntegrationNotFound) {
 		t.Errorf("Update: expected ErrIntegrationNotFound, got %v", err)
 	}
-	if err := repo.UpdateTestResult(ctx, integration.ID, testutil.ID("user-2"), true, nil); !errors.Is(err, ErrIntegrationNotFound) {
+	if err := repo.UpdateTestResult(ctx, &other, true, nil); !errors.Is(err, ErrIntegrationNotFound) {
 		t.Errorf("UpdateTestResult: expected ErrIntegrationNotFound, got %v", err)
 	}
 	if err := repo.Delete(ctx, integration.ID, testutil.ID("user-2")); !errors.Is(err, ErrIntegrationNotFound) {

@@ -4,6 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"maps"
+	"slices"
+	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -362,4 +367,59 @@ func TestUndoKeepsTheGroupOfATile(t *testing.T) {
 		require.Equal(t, e.board, e.value(t, "groups", "board_id", group))
 		require.Equal(t, group, e.value(t, "services", "group_id", e.service))
 	}
+}
+
+// What the user does in the web UI meanwhile waits for an edit, and never
+// ends in a deadlock with it
+func TestEditDoesNotDeadlockWithTheWebUI(t *testing.T) {
+	e := newActionEnv(t)
+	ctx := context.Background()
+	groups := map[string]int{e.group: 0}
+	for i := range 5 {
+		id := uuid.NewString()
+		groups[id] = i + 1
+		e.exec(t, `INSERT INTO groups (id, user_id, board_id, name, color, position) VALUES ($1, $2, $3, 'More', '#112233', $4)`, id, e.user, e.board, i+1)
+	}
+	e.exec(t, `UPDATE services SET description = '', icon = ''`)
+	other := slices.Collect(maps.Keys(groups))
+	services := NewServiceRepository(e.db)
+
+	done := make(chan struct{})
+	var web sync.WaitGroup
+	loop := func(work func(i int) error) {
+		web.Go(func() {
+			for i := 0; ; i++ {
+				select {
+				case <-done:
+					return
+				default:
+					assert.NoError(t, work(i))
+				}
+			}
+		})
+	}
+	loop(func(int) error { return NewGroupRepository(e.db).UpdatePositions(ctx, e.user, groups) })
+	loop(func(int) error { return services.UpdatePositions(ctx, e.user, map[string]int{e.service: 1}) })
+	loop(func(i int) error {
+		service, err := services.GetByID(ctx, e.service)
+		if err != nil {
+			return err
+		}
+		read := *service
+		service.GroupID = &other[i%len(other)]
+		return services.Update(ctx, &read, service)
+	})
+	for i := range 150 {
+		var writes []RowWrite
+		for id := range groups {
+			writes = append(writes, RowWrite{Kind: RowUpdate, Table: TableGroups, ID: id, Columns: columns(t, map[string]any{"name": strconv.Itoa(i)})})
+		}
+		planned, err := e.repo.Rows(ctx, e.user)
+		require.NoError(t, err)
+		if err := e.repo.Edit(ctx, &models.DashboardAction{UserID: e.user}, planned, writes, actionLimits, false); !errors.Is(err, ErrDashboardChanged) {
+			assert.NoError(t, err)
+		}
+	}
+	close(done)
+	web.Wait()
 }
