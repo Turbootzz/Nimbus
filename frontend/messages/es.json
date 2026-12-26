@@ -133,11 +133,21 @@
       "mcp": {
         "label": "MCP",
         "description": "Permite que un asistente de IA lea tu panel a través de /mcp"
+      },
+      "write:dashboard": {
+        "label": "Cambiar el panel",
+        "description": "Permite que ese asistente de IA cambie tableros, grupos, servicios, widgets, integraciones y el aspecto. Cada cambio se puede deshacer durante 7 días"
       }
     },
     "expiry": {
       "days": "{count, plural, one {# día} other {# días}}",
       "years": "{count, plural, one {# año} other {# años}}"
+    }
+  },
+  "assistants": {
+    "page": {
+      "title": "Asistentes de IA",
+      "description": "Deja que un asistente de IA cambie tu panel y deshaz lo que hizo"
     }
   },
   "auth": {
@@ -1003,6 +1013,10 @@
         "apiTokens": {
           "title": "Tokens de API",
           "description": "Crea tokens para acceder a la API mediante programación"
+        },
+        "assistants": {
+          "title": "Asistentes de IA",
+          "description": "Deja que un asistente de IA cambie tu panel y deshaz lo que hizo"
         },
         "backup": {
           "title": "Exportar e importar",

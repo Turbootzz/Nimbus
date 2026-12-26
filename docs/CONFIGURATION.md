@@ -259,6 +259,7 @@ Each token only gets the scopes you select.
 | `read:widgets` | Read widgets (secrets masked) and the dashboard data |
 | `write:services` | Create, change, delete, reorder and recheck services and groups. Includes `read:services` |
 | `mcp` | Use the [MCP endpoint](MCP.md) at `/mcp` |
+| `write:dashboard` | Let the MCP tools change the dashboard. Needs `mcp`, and does nothing outside `/mcp` |
 
 - `GET` requests need the read scope of what they read.
 - A token can only change services and groups, and needs `write:services` for that. Widgets
@@ -272,7 +273,7 @@ Each token only gets the scopes you select.
 - A token never has admin rights, also when its owner is an admin.
 - Lists are about the default board unless they get `?board=<id>`; see
   [BOARDS.md](BOARDS.md#api-export-and-mcp). Managing boards needs a browser session.
-- `mcp` only opens `/mcp`. It gives no access to the REST API.
+- `mcp` and `write:dashboard` only count on `/mcp`. They give no access to the REST API.
 
 ### Expiry and revocation
 

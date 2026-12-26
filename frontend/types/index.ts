@@ -790,7 +790,7 @@ export interface WebhookTestResult {
 
 // API token types (personal access tokens)
 export type ApiTokenScope =
-  'read:services' | 'read:metrics' | 'read:widgets' | 'write:services' | 'mcp'
+  'read:services' | 'read:metrics' | 'read:widgets' | 'write:services' | 'mcp' | 'write:dashboard'
 
 export interface ApiToken {
   id: string

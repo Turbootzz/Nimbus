@@ -133,11 +133,21 @@
       "mcp": {
         "label": "MCP",
         "description": "Laat een AI-assistent je dashboard lezen via /mcp"
+      },
+      "write:dashboard": {
+        "label": "Dashboard wijzigen",
+        "description": "Laat die AI-assistent boards, groepen, services, widgets, integraties en het uiterlijk wijzigen. Elke wijziging is 7 dagen lang terug te draaien"
       }
     },
     "expiry": {
       "days": "{count, plural, one {# dag} other {# dagen}}",
       "years": "{count, plural, one {# jaar} other {# jaar}}"
+    }
+  },
+  "assistants": {
+    "page": {
+      "title": "AI-assistenten",
+      "description": "Laat een AI-assistent je dashboard aanpassen en draai terug wat die deed"
     }
   },
   "auth": {
@@ -1003,6 +1013,10 @@
         "apiTokens": {
           "title": "API-tokens",
           "description": "Maak tokens aan voor toegang tot de API vanuit scripts en apps"
+        },
+        "assistants": {
+          "title": "AI-assistenten",
+          "description": "Laat een AI-assistent je dashboard aanpassen en draai terug wat die deed"
         },
         "backup": {
           "title": "Exporteren & importeren",

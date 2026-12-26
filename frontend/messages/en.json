@@ -133,11 +133,21 @@
       "mcp": {
         "label": "MCP",
         "description": "Let an AI assistant read your dashboard through /mcp"
+      },
+      "write:dashboard": {
+        "label": "Change the dashboard",
+        "description": "Let that AI assistant change boards, groups, services, widgets, integrations and the look. Every change can be undone for 7 days"
       }
     },
     "expiry": {
       "days": "{count, plural, one {# day} other {# days}}",
       "years": "{count, plural, one {# year} other {# years}}"
+    }
+  },
+  "assistants": {
+    "page": {
+      "title": "AI assistants",
+      "description": "Let an AI assistant change your dashboard, and undo what it did"
     }
   },
   "auth": {
@@ -1003,6 +1013,10 @@
         "apiTokens": {
           "title": "API Tokens",
           "description": "Create tokens for programmatic API access"
+        },
+        "assistants": {
+          "title": "AI assistants",
+          "description": "Let an AI assistant change your dashboard, and undo what it did"
         },
         "backup": {
           "title": "Export & Import",

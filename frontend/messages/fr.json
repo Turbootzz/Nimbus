@@ -133,11 +133,21 @@
       "mcp": {
         "label": "MCP",
         "description": "Permet à un assistant IA de lire votre tableau de bord via /mcp"
+      },
+      "write:dashboard": {
+        "label": "Modifier le tableau de bord",
+        "description": "Permet à cet assistant IA de modifier les boards, les groupes, les services, les widgets, les intégrations et l’apparence. Chaque modification peut être annulée pendant 7 jours"
       }
     },
     "expiry": {
       "days": "{count, plural, one {# jour} other {# jours}}",
       "years": "{count, plural, one {# an} other {# ans}}"
+    }
+  },
+  "assistants": {
+    "page": {
+      "title": "Assistants IA",
+      "description": "Laissez un assistant IA modifier votre tableau de bord et annulez ce qu’il a fait"
     }
   },
   "auth": {
@@ -1003,6 +1013,10 @@
         "apiTokens": {
           "title": "Jetons d’API",
           "description": "Créez des jetons pour accéder à l’API par programmation"
+        },
+        "assistants": {
+          "title": "Assistants IA",
+          "description": "Laissez un assistant IA modifier votre tableau de bord et annulez ce qu’il a fait"
         },
         "backup": {
           "title": "Exporter et importer",

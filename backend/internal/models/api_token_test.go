@@ -22,6 +22,8 @@ func TestAPIToken_Allows(t *testing.T) {
 		{"write never reaches widgets", []string{ScopeWriteServices, ScopeReadWidgets}, ScopeReadWidgets, true, false},
 		{"write never reaches metrics", APITokenScopes, ScopeReadMetrics, true, false},
 		{"mcp grants no REST access", []string{ScopeMCP}, ScopeReadServices, false, false},
+		{"write:dashboard grants no REST access", []string{ScopeMCP, ScopeWriteDashboard}, ScopeReadWidgets, false, false},
+		{"write:dashboard writes no services", []string{ScopeReadServices, ScopeWriteDashboard}, ScopeReadServices, true, false},
 		{"closed area", APITokenScopes, "", false, false},
 	}
 	for _, tt := range tests {

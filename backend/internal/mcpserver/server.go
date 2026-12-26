@@ -147,7 +147,11 @@ func NewHandler(deps Deps) fiber.Handler {
 // maxBodyBytes is plenty for a JSON-RPC request
 const maxBodyBytes = 1 << 20
 
-const tokenIDKey = "token_id"
+// Keys in auth.TokenInfo.Extra
+const (
+	tokenIDKey    = "token_id"    // what the rate limit counts by
+	clientNameKey = "client_name" // the app behind the token, as the user knows it
+)
 
 // verifyToken resolves the bearer token to its owner and scopes
 func verifyToken(deps Deps) auth.TokenVerifier {
@@ -168,7 +172,7 @@ func verifyToken(deps Deps) auth.TokenVerifier {
 		info := &auth.TokenInfo{
 			Scopes: apiToken.Scopes,
 			UserID: user.ID,
-			Extra:  map[string]any{tokenIDKey: apiToken.ID},
+			Extra:  map[string]any{tokenIDKey: apiToken.ID, clientNameKey: apiToken.Name},
 		}
 		if apiToken.ExpiresAt != nil {
 			info.Expiration = *apiToken.ExpiresAt
@@ -190,10 +194,11 @@ func rateLimit(next http.Handler) http.Handler {
 	})
 }
 
-// caller is the user and scopes behind a request
+// caller is the user, scopes and app behind a request
 type caller struct {
 	userID string
 	scopes []string
+	client string
 }
 
 // callerOf reads who makes a request from the verified token
@@ -201,5 +206,6 @@ func callerOf(extra *mcp.RequestExtra) (caller, error) {
 	if extra == nil || extra.TokenInfo == nil || extra.TokenInfo.UserID == "" {
 		return caller{}, fmt.Errorf("not authenticated")
 	}
-	return caller{userID: extra.TokenInfo.UserID, scopes: extra.TokenInfo.Scopes}, nil
+	client, _ := extra.TokenInfo.Extra[clientNameKey].(string)
+	return caller{userID: extra.TokenInfo.UserID, scopes: extra.TokenInfo.Scopes, client: client}, nil
 }

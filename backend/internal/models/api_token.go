@@ -9,15 +9,16 @@ import (
 // area they touch. Tokens can only change services and groups, with
 // write:services; everything else is read-only or closed to them.
 const (
-	ScopeReadServices  = "read:services"  // services, groups
-	ScopeReadMetrics   = "read:metrics"   // uptime metrics, status logs, Prometheus export
-	ScopeReadWidgets   = "read:widgets"   // widgets, dashboard data
-	ScopeWriteServices = "write:services" // change services and groups; implies read:services
-	ScopeMCP           = "mcp"            // the /mcp endpoint
+	ScopeReadServices   = "read:services"   // services, groups
+	ScopeReadMetrics    = "read:metrics"    // uptime metrics, status logs, Prometheus export
+	ScopeReadWidgets    = "read:widgets"    // widgets, dashboard data
+	ScopeWriteServices  = "write:services"  // change services and groups; implies read:services
+	ScopeMCP            = "mcp"             // the /mcp endpoint
+	ScopeWriteDashboard = "write:dashboard" // the MCP tools that change the dashboard; never the REST API
 )
 
 // APITokenScopes lists every valid scope, in display order
-var APITokenScopes = []string{ScopeReadServices, ScopeReadMetrics, ScopeReadWidgets, ScopeWriteServices, ScopeMCP}
+var APITokenScopes = []string{ScopeReadServices, ScopeReadMetrics, ScopeReadWidgets, ScopeWriteServices, ScopeMCP, ScopeWriteDashboard}
 
 // ReadScopes is what a token gets when no scopes are requested
 func ReadScopes() []string {

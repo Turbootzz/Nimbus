@@ -133,11 +133,21 @@
       "mcp": {
         "label": "MCP",
         "description": "Lass einen KI-Assistenten dein Dashboard über /mcp lesen"
+      },
+      "write:dashboard": {
+        "label": "Dashboard ändern",
+        "description": "Lass diesen KI-Assistenten Boards, Gruppen, Dienste, Widgets, Integrationen und das Aussehen ändern. Jede Änderung lässt sich 7 Tage lang rückgängig machen"
       }
     },
     "expiry": {
       "days": "{count, plural, one {# Tag} other {# Tage}}",
       "years": "{count, plural, one {# Jahr} other {# Jahre}}"
+    }
+  },
+  "assistants": {
+    "page": {
+      "title": "KI-Assistenten",
+      "description": "Lass einen KI-Assistenten dein Dashboard ändern und mach seine Änderungen rückgängig"
     }
   },
   "auth": {
@@ -1003,6 +1013,10 @@
         "apiTokens": {
           "title": "API-Tokens",
           "description": "Erstelle Tokens für den programmatischen API-Zugriff"
+        },
+        "assistants": {
+          "title": "KI-Assistenten",
+          "description": "Lass einen KI-Assistenten dein Dashboard ändern und mach seine Änderungen rückgängig"
         },
         "backup": {
           "title": "Export & Import",
