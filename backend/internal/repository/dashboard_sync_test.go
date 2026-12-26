@@ -84,7 +84,7 @@ func TestDashboardSyncWritesCreatesUpdatesAndDeletes(t *testing.T) {
 	assert.Equal(t, "Sonarr 4K", stored.Name)
 	assert.Equal(t, 120, stored.RefreshSeconds)
 	assert.JSONEq(t, `{"a":1}`, string(stored.Options))
-	blob, err := integrations.GetCredentials(ctx, integration, testutil.ID("user-1"))
+	blob, err := integrations.GetCredentials(ctx, stored)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("encrypted"), blob)
 
@@ -94,7 +94,7 @@ func TestDashboardSyncWritesCreatesUpdatesAndDeletes(t *testing.T) {
 
 	// A nil value clears the credentials
 	require.NoError(t, repo.Sync(ctx, testutil.ID("user-1"), &DashboardChanges{Credentials: map[string][]byte{integration: nil}}, testDashboardLimits))
-	blob, err = integrations.GetCredentials(ctx, integration, testutil.ID("user-1"))
+	blob, err = integrations.GetCredentials(ctx, stored)
 	require.NoError(t, err)
 	assert.Nil(t, blob)
 }

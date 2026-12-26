@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -876,4 +877,78 @@ func TestLinkOAuthUser(t *testing.T) {
 
 	// Connecting the same identity again is fine
 	assert.NoError(t, h.linkOAuthUser(testutil.ID("user-1"), models.ProviderGoogle, &models.OAuthUserInfo{ProviderID: "g2"}))
+}
+
+// Signing in with a provider for an app that connects to /mcp ends on the
+// consent page again, and never on another address somebody put in a link.
+func TestOAuthHandler_ReturnsToTheConsentPage(t *testing.T) {
+	db := testutil.DB(t)
+	defer db.Close()
+	h := newFlowTestHandler(t, db)
+	app := fiber.New(fiber.Config{ReadBufferSize: 16 << 10})
+	app.Get("/oauth/:provider", h.InitiateOAuth)
+	app.Get("/oauth/:provider/callback", h.HandleCallback)
+	app.Get("/signed-in", func(c *fiber.Ctx) error { // what HandleCallback ends with
+		return h.loginUser(c, &models.User{ID: testutil.ID("user-1")}, false)
+	})
+
+	const consent = "/oauth/authorize?client_id=https%3A%2F%2Fclaude.example%2Fclient.json&state=a%2Bb&scope=mcp%20write%3Adashboard"
+	for redirect, want := range map[string]string{
+		consent:                                         consent,
+		"":                                              "",
+		"/dashboard":                                    "",
+		"/settings/profile":                             "",
+		"/oauth/authorize":                              "",
+		"/oauth/authorized?x":                           "",
+		"/oauth/authorize/../../x?y":                    "",
+		"//evil.example/oauth/authorize?x":              "",
+		"https://evil.example/oauth/authorize?x":        "",
+		"/\\evil.example/oauth/authorize?x":             "",
+		"@evil.example/oauth/authorize?x":               "",
+		".evil.example/oauth/authorize?x":               "",
+		"javascript:alert(1)//oauth/authorize?x":        "",
+		"/oauth/authorize?" + strings.Repeat("a", 3000): "",
+		"/oauth/authorize?a=b\r\nSet-Cookie: auth_token=x\r\n\r\n": "",
+		"/oauth/authorize?a=\x00":                                  "",
+		"/oauth/authorize?a=\u560d\u560a":                          "",
+	} {
+		start, err := app.Test(httptest.NewRequest("GET", "/oauth/google?redirect="+url.QueryEscape(redirect), nil))
+		assert.NoError(t, err)
+		state, _ := stateOf(t, start.Header.Get("Location"))
+
+		signedIn, err := app.Test(httptest.NewRequest("GET", "/signed-in?state="+url.QueryEscape(state), nil))
+		assert.NoError(t, err)
+		page := want
+		if page == "" {
+			page = "/dashboard"
+		}
+		assert.Equal(t, "http://nimbus.test"+page, signedIn.Header.Get("Location"), redirect)
+
+		// The user pressed Cancel at the provider: the login page knows where
+		// the next try goes
+		failed, err := app.Test(httptest.NewRequest("GET", "/oauth/google/callback?error=access_denied&state="+url.QueryEscape(state), nil))
+		assert.NoError(t, err)
+		location, err := url.Parse(failed.Header.Get("Location"))
+		assert.NoError(t, err)
+		assert.Equal(t, "/login", location.Path)
+		assert.Equal(t, want, location.Query().Get("next"), redirect)
+	}
+
+	// Signing in took too long: the next try still goes there
+	state, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"redirect_to": consent, "exp": time.Now().Add(-time.Minute).Unix()}).
+		SignedString([]byte("test-state-secret-of-32-characters"))
+	assert.NoError(t, err)
+	late, err := app.Test(httptest.NewRequest("GET", "/oauth/google/callback?code=x&state="+url.QueryEscape(state), nil))
+	assert.NoError(t, err)
+	location, err := url.Parse(late.Header.Get("Location"))
+	assert.NoError(t, err)
+	assert.Equal(t, "/login", location.Path)
+	assert.Equal(t, consent, location.Query().Get("next"))
+
+	// A state Nimbus did not sign says nothing
+	state, err = jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"redirect_to": consent}).SignedString([]byte("another-secret-of-at-least-32-characters"))
+	assert.NoError(t, err)
+	resp, err := app.Test(httptest.NewRequest("GET", "/signed-in?state="+url.QueryEscape(state), nil))
+	assert.NoError(t, err)
+	assert.Equal(t, "http://nimbus.test/dashboard", resp.Header.Get("Location"))
 }

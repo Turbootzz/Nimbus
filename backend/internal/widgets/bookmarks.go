@@ -37,6 +37,7 @@ func (bookmarks) Meta() Meta {
 		Name:         "Bookmarks",
 		Category:     CategoryGeneral,
 		DefaultSize:  "2x2",
+		ConfigHelp:   `{"items":[{"name":"Docs","url":"https://docs.example.com","icon":"📚"}]} icon is an emoji or an image address; without one the first letter is shown.`,
 		AllowedSizes: allSizes,
 		Static:       true,
 	}

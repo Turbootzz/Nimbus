@@ -24,6 +24,7 @@ func (markdown) Meta() Meta {
 		Name:         "Note",
 		Category:     CategoryGeneral,
 		DefaultSize:  "2x2",
+		ConfigHelp:   `{"content":"# Hello\nSome *Markdown*"} Raw HTML is not rendered.`,
 		AllowedSizes: allSizes,
 		Static:       true,
 	}

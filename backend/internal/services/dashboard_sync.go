@@ -561,7 +561,7 @@ func (r *syncRun) integrations(stored *storedDashboard) error {
 		}
 		reconnect := connectionChanged(old, &updated)
 
-		blob, err := r.service.Integrations.GetCredentials(r.ctx, old.ID, r.userID)
+		blob, err := r.service.Integrations.GetCredentials(r.ctx, old)
 		if err != nil {
 			return err
 		}

@@ -790,7 +790,7 @@ export interface WebhookTestResult {
 
 // API token types (personal access tokens)
 export type ApiTokenScope =
-  'read:services' | 'read:metrics' | 'read:widgets' | 'write:services' | 'mcp'
+  'read:services' | 'read:metrics' | 'read:widgets' | 'write:services' | 'mcp' | 'write:dashboard'
 
 export interface ApiToken {
   id: string
@@ -812,6 +812,26 @@ export interface ApiTokenCreateRequest {
 export interface ApiTokenCreateResponse {
   token: string
   api_token: ApiToken
+}
+
+// An AI app that asks to connect to /mcp
+export interface ConnectRequest {
+  app_name: string
+  app_host: string // where the app proved to be from; "" when it proved nothing
+  return_host: string // where the browser goes next
+  local: boolean // that is an app on the user's own device
+  write: boolean // it asks to change the dashboard
+  email: string // who is signed in
+}
+
+export interface ConnectedApp {
+  id: string
+  name: string
+  host: string
+  verified: boolean // host is the app's own, not only where the browser went
+  write: boolean
+  created_at: string
+  last_used_at: string | null
 }
 
 // Password reset types
@@ -933,6 +953,58 @@ export interface ConvertResult {
   format: ImportFormat
   document: ConvertedDocument
   warnings: string[]
+}
+
+// What the user sees of a changed item (fieldNames in dashboard_changes.go)
+export type AssistantChangeField =
+  | 'name'
+  | 'address'
+  | 'icon'
+  | 'description'
+  | 'position'
+  | 'size'
+  | 'group'
+  | 'board'
+  | 'integration'
+  | 'credentials'
+  | 'monitoring'
+  | 'style'
+  | 'theme'
+  | 'wallpaper'
+  | 'tiles'
+  | 'layout'
+  | 'status_strip'
+  | 'custom_css'
+  | 'language'
+  | 'settings'
+
+// What an AI assistant did to one item. fields say what changed on an item
+// that already existed.
+export interface AssistantItemChange {
+  kind: 'board' | 'group' | 'integration' | 'service' | 'widget' | 'preferences'
+  id: string
+  name: string
+  action: 'created' | 'changed' | 'deleted'
+  fields?: AssistantChangeField[]
+}
+
+// One change an AI assistant made to the dashboard
+export interface AssistantChange {
+  id: string
+  client: string // the app that made it
+  note: string // what the assistant said about it
+  items: AssistantItemChange[]
+  created_at: string
+  undone_at: string | null
+  expires_at: string // when it can't be undone anymore
+}
+
+// Why undoing a change asks first, or can't
+export interface AssistantChangeConflict {
+  kind: AssistantItemChange['kind'] | ''
+  name: string
+  reason: 'changed' | 'in_use' | 'board_not_empty' | 'slug_taken' | 'limit'
+  blocking: boolean // can't be forced
 }
 
 export interface ImportSummary {

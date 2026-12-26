@@ -176,3 +176,19 @@ func TestVerifiesTLS(t *testing.T) {
 	assert.True(t, VerifiesTLS(json.RawMessage(`{"verify_tls":"no"}`)), "only an explicit false turns it off")
 	assert.False(t, VerifiesTLS(json.RawMessage(`{"verify_tls":false}`)))
 }
+
+// A hidden header value only comes back for the app it was entered for
+func TestCustomAPIUnredactOtherApp(t *testing.T) {
+	stored := json.RawMessage(`{"url":"http://a.lan:8080/x","headers":[{"name":"X-Key","value":"secret"}]}`)
+	for address, kept := range map[string]bool{
+		"http://a.lan:8080/y":  true,
+		"http://b.lan:8080/x":  false,
+		"http://a.lan:9090/x":  false,
+		"https://a.lan:8080/x": false,
+		"http://a.lan:8080@b/": false,
+		"::":                   false,
+	} {
+		config := json.RawMessage(`{"url":"` + address + `","headers":[{"name":"X-Key","value":"********"}]}`)
+		assert.Equal(t, kept, strings.Contains(string(customAPI{}.Unredact(config, stored)), "secret"), address)
+	}
+}

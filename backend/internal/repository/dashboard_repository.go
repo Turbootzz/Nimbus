@@ -470,14 +470,16 @@ func (r *DashboardRepository) UnusedIcons(ctx context.Context, icons []string) (
 	return unusedIcons(ctx, r.db, icons)
 }
 
-// unusedIcons leaves out the icon files a service still uses: services can
-// share a file, also with other users
+// unusedIcons leaves out the icon files a service still uses, or gets back
+// when an action is undone: services can share a file, also with other users
 func unusedIcons(ctx context.Context, q rowQuerier, icons []string) ([]string, error) {
 	var unused []string
 	for _, icon := range icons {
 		var inUse bool
 		err := q.QueryRowContext(ctx,
-			`SELECT EXISTS (SELECT 1 FROM services WHERE icon_type = $1 AND icon_image_path = $2)`,
+			`SELECT EXISTS (SELECT 1 FROM services WHERE icon_type = $1 AND icon_image_path = $2)
+				OR EXISTS (SELECT 1 FROM dashboard_actions a, jsonb_array_elements(a.changes) c
+					WHERE c->>'table' = 'services' AND $2 IN (c->'before'->>'icon_image_path', c->'after'->>'icon_image_path'))`,
 			models.IconTypeImageUpload, icon).Scan(&inUse)
 		if err != nil {
 			return nil, fmt.Errorf("failed to check service icon: %w", err)

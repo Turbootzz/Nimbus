@@ -133,11 +133,156 @@
       "mcp": {
         "label": "MCP",
         "description": "Lass einen KI-Assistenten dein Dashboard über /mcp lesen"
+      },
+      "write:dashboard": {
+        "label": "Dashboard ändern",
+        "description": "Lass diesen KI-Assistenten Boards, Gruppen, Dienste, Widgets, Integrationen und das Aussehen ändern. Jede Änderung lässt sich 7 Tage lang rückgängig machen"
       }
     },
     "expiry": {
       "days": "{count, plural, one {# Tag} other {# Tage}}",
       "years": "{count, plural, one {# Jahr} other {# Jahre}}"
+    }
+  },
+  "assistants": {
+    "page": {
+      "title": "KI-Assistenten",
+      "description": "Lass einen KI-Assistenten dein Dashboard ändern und mach seine Änderungen rückgängig"
+    },
+    "changes": {
+      "title": "Letzte Änderungen",
+      "description": "Was KI-Assistenten in den letzten 7 Tagen an deinem Dashboard geändert haben. Rückgängig machen stellt alles wieder her; Wiederholen geht auch.",
+      "empty": "Noch nichts. Was ein Assistent ändert, erscheint hier.",
+      "loadFailed": "Änderungen konnten nicht geladen werden",
+      "failed": "Das hat nicht geklappt. Versuche es noch einmal.",
+      "undo": "Rückgängig machen",
+      "redo": "Wiederholen",
+      "undone": "rückgängig gemacht",
+      "undoDone": "Rückgängig gemacht: {title}",
+      "redoDone": "Wiederholt: {title}",
+      "untitled": "{count, plural, one {# Änderung} other {# Änderungen}}",
+      "details": "{count, plural, one {# Element} other {# Elemente}}",
+      "more": "Und {count} weitere.",
+      "notRestored": "Rückgängig machen bringt gelöschte Dienste zurück, aber nicht ihren Verfügbarkeitsverlauf.",
+      "actions": {
+        "created": "Hinzugefügt",
+        "changed": "Geändert",
+        "deleted": "Gelöscht"
+      },
+      "kinds": {
+        "board": "Board",
+        "group": "Gruppe",
+        "integration": "Integration",
+        "service": "Dienst",
+        "widget": "Widget",
+        "preferences": "Deine Einstellungen"
+      },
+      "fields": {
+        "name": "Name",
+        "address": "Adresse",
+        "icon": "Symbol",
+        "description": "Beschreibung",
+        "position": "Position",
+        "size": "Größe",
+        "group": "Gruppe",
+        "board": "Board",
+        "integration": "Integration",
+        "credentials": "Zugangsdaten",
+        "monitoring": "Überwachung",
+        "style": "Stil",
+        "theme": "Design",
+        "wallpaper": "Hintergrundbild",
+        "tiles": "Kacheln",
+        "layout": "Layout",
+        "status_strip": "Statusleiste",
+        "custom_css": "eigenes CSS",
+        "language": "Sprache",
+        "settings": "Einstellungen"
+      },
+      "conflicts": {
+        "changed": "{item} wurde danach noch bearbeitet.",
+        "in_use": "{item} würde gelöscht, wird jetzt aber von anderen Kacheln verwendet.",
+        "board_not_empty": "{item} würde gelöscht, enthält aber inzwischen neue Elemente. Verschiebe oder lösche sie zuerst.",
+        "slug_taken": "{item} kann nicht zurückkommen: Ein anderes Board hat jetzt diese Adresse.",
+        "limit": "Es ist kein Platz, um alles wiederherzustellen. Lösche zuerst einige Boards, Integrationen oder Widgets."
+      },
+      "confirm": {
+        "undoTitle": "Rückgängig machen und neuere Änderungen überschreiben?",
+        "redoTitle": "Wiederholen und neuere Änderungen überschreiben?",
+        "message": "Wenn du fortfährst, gehen diese neueren Änderungen verloren.",
+        "overwrite": "Überschreiben"
+      }
+    },
+    "connect": {
+      "title": "Einen Assistenten verbinden",
+      "description": "Gib diese Adresse in deiner KI-App ein. Sie öffnet Nimbus, wo du dich anmeldest und auswählst, was die App darf.",
+      "copy": "Kopieren",
+      "copied": "Kopiert!",
+      "needsHttps": "Diese Adresse hat kein HTTPS. Viele Apps verweigern dann die Anmeldung. Öffne Nimbus über HTTPS oder verwende ein API-Token.",
+      "app": {
+        "title": "In den Einstellungen einer App",
+        "add": "Suche nach MCP-Servern, Connectors oder Plugins und füge einen Eintrag hinzu.",
+        "paste": "Füge die Adresse ein. Fragt die App nach einem Typ, wähle HTTP.",
+        "signIn": "Melde dich bei Nimbus an, sobald die App es öffnet.",
+        "reachable": "Eine App, die im Internet läuft, zum Beispiel ChatGPT oder Claude im Web, kann sich nur verbinden, wenn Nimbus von dort über HTTPS erreichbar ist."
+      },
+      "file": {
+        "title": "In einer Konfigurationsdatei",
+        "description": "Viele Code-Editoren und Terminal-Apps lesen ihre MCP-Server aus einer Datei, oft mcp.json."
+      },
+      "docs": "Die <link>Dokumentation</link> enthält die Schritte für ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant und VS Code (auf Englisch).",
+      "token": "Für eine App, die sich nicht anmelden kann, funktioniert auch ein <link>API-Token</link> mit der Berechtigung MCP."
+    },
+    "apps": {
+      "title": "Verbundene Apps",
+      "empty": "Noch keine Apps verbunden.",
+      "read": "Nur lesen",
+      "write": "Lesen und ändern",
+      "unverified": "{host} · Name nicht überprüft",
+      "dates": "Verbunden {created} · Zuletzt verwendet {lastUsed}",
+      "never": "Nie",
+      "disconnect": "Trennen",
+      "disconnectLabel": "{name} trennen",
+      "confirm": {
+        "title": "{name} trennen?",
+        "message": "Die App funktioniert dann sofort nicht mehr mit Nimbus. Du kannst sie später wieder verbinden."
+      }
+    },
+    "consent": {
+      "loading": "Wird geladen...",
+      "title": "{app} verbinden?",
+      "subtitle": "Diese App möchte dein Nimbus-Dashboard nutzen",
+      "from": "App von",
+      "returnsTo": "Bringt dich zurück zu",
+      "account": "Angemeldet als",
+      "unverified": "Diese App hat sich selbst registriert, daher kann Nimbus ihren Namen nicht prüfen. Mach nur weiter, wenn du gerade selbst mit dem Verbinden begonnen hast.",
+      "local": "Du kehrst zu einer App auf deinem eigenen Gerät zurück, und Nimbus kann nicht sehen, welche das ist. Mach nur weiter, wenn du gerade selbst mit dem Verbinden begonnen hast.",
+      "access": "Was darf die App?",
+      "read": {
+        "label": "Nur lesen",
+        "description": "Deine Dienste, ihren Status und ihre Verfügbarkeit sehen, und was deine Widgets zeigen"
+      },
+      "write": {
+        "label": "Lesen und ändern",
+        "description": "Auch Boards, Gruppen, Dienste, Widgets, Integrationen und das Aussehen ändern. Jede Änderung lässt sich 7 Tage lang rückgängig machen"
+      },
+      "cancel": "Abbrechen",
+      "connect": "Verbinden",
+      "manage": "Du kannst die App jederzeit unter Einstellungen → KI-Assistenten trennen.",
+      "done": {
+        "title": "Fertig",
+        "message": "Geh zurück zu {app}. Du kannst diese Seite schließen."
+      },
+      "problem": {
+        "title": "Diese App kann nicht verbunden werden",
+        "unknown_app": "Nimbus kennt diese App nicht. Entferne Nimbus aus der App, füge es neu hinzu und versuche es noch einmal.",
+        "app_unreadable": "Nimbus konnte auf der Website der App nicht lesen, wer sie ist. Prüfe, ob Nimbus das Internet erreicht, und versuche es erneut.",
+        "redirect_mismatch": "Die App möchte dich zu einer Adresse schicken, die nicht als ihre eigene registriert ist. Vielleicht versucht jemand, dich zu täuschen, deshalb hört Nimbus hier auf.",
+        "invalid_request": "Diese Anfrage der App kann Nimbus nicht beantworten.",
+        "other": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
+        "back": "Zurück zur App",
+        "dashboard": "Zum Dashboard"
+      }
     }
   },
   "auth": {
@@ -1003,6 +1148,10 @@
         "apiTokens": {
           "title": "API-Tokens",
           "description": "Erstelle Tokens für den programmatischen API-Zugriff"
+        },
+        "assistants": {
+          "title": "KI-Assistenten",
+          "description": "Lass einen KI-Assistenten dein Dashboard ändern und mach seine Änderungen rückgängig"
         },
         "backup": {
           "title": "Export & Import",

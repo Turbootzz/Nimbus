@@ -76,6 +76,7 @@ func (systemStats) Meta() Meta {
 		Name:                  "System stats",
 		Category:              CategoryInfo,
 		DefaultSize:           "2x1",
+		ConfigHelp:            `{"disk_path":"/"} Shows the machine Nimbus runs on.`,
 		AllowedSizes:          allSizes,
 		DefaultRefreshSeconds: 30,
 		AdminOnly:             true,

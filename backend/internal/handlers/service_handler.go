@@ -650,7 +650,8 @@ func (h *ServiceHandler) ReorderServices(c *fiber.Ctx) error {
 			})
 		}
 		// Reject non-UUID service IDs before they reach SQL.
-		if _, err := uuid.Parse(sp.ID); err != nil {
+		id, err := uuid.Parse(sp.ID)
+		if err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"error": "Service ID must be a UUID",
 			})
@@ -660,7 +661,7 @@ func (h *ServiceHandler) ReorderServices(c *fiber.Ctx) error {
 				"error": fmt.Sprintf("Position must be between 0 and %d", repository.MaxTilePosition),
 			})
 		}
-		positions[sp.ID] = sp.Position
+		positions[id.String()] = sp.Position // as Postgres writes it: Parse also takes urn:uuid:
 	}
 
 	// Update positions in database (validates ownership)

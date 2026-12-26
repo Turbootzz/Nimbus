@@ -80,6 +80,7 @@ func (weather) Meta() Meta {
 		Name:              "Weather",
 		Category:          CategoryInfo,
 		DefaultSize:       "2x1",
+		ConfigHelp:        `{"latitude":52.37,"longitude":4.9,"location":"Amsterdam","units":"metric"} location is only the name on the tile; units is metric or imperial.`,
 		AllowedSizes:      serviceSizes,
 		MinRefreshSeconds: weatherMinRefreshSeconds,
 	}

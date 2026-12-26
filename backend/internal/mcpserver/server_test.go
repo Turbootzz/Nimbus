@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/nimbus/backend/internal/middleware"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/oauthserver"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/utils"
@@ -31,7 +32,7 @@ type mcpTestServer struct {
 	data *fakeData
 }
 
-func newMCPTestServer(t *testing.T) *mcpTestServer {
+func newMCPTestServer(t *testing.T, setup ...func(*mcpTestServer, *Deps)) *mcpTestServer {
 	t.Helper()
 	db := testutil.DB(t)
 	_, err := db.Exec(`INSERT INTO users (id, email, name, password) VALUES
@@ -42,13 +43,19 @@ func newMCPTestServer(t *testing.T) *mcpTestServer {
 	deps := data.deps()
 	deps.Users = repository.NewUserRepository(db)
 	deps.Tokens = repository.NewAPITokenRepository(db)
+	s := &mcpTestServer{db: db, data: data}
+	for _, change := range setup {
+		change(s, &deps)
+	}
+	deps.OAuth = oauthserver.New(repository.NewOAuthGrantRepository(db))
 
 	app := fiber.New()
 	app.All("/mcp", NewHandler(deps))
 	server := httptest.NewServer(adaptor.FiberApp(app))
 	t.Cleanup(server.Close)
 
-	return &mcpTestServer{url: server.URL + "/mcp", db: db, data: data}
+	s.url = server.URL + "/mcp"
+	return s
 }
 
 func (s *mcpTestServer) token(t *testing.T, userID string, expiresAt *time.Time, scopes ...string) string {
@@ -89,7 +96,9 @@ func call(t *testing.T, session *mcp.ClientSession, name string, args map[string
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
 	require.NoError(t, err)
 	if out != nil {
-		require.False(t, result.IsError, "tool error: %+v", result.Content)
+		if result.IsError {
+			t.Fatalf("tool error: %s", errorText(t, result))
+		}
 		raw, err := json.Marshal(result.StructuredContent)
 		require.NoError(t, err)
 		require.NoError(t, json.Unmarshal(raw, out))

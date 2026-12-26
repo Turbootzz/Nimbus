@@ -74,6 +74,12 @@ func NewGroupFromRequest(req *models.GroupCreateRequest) (*models.Group, error) 
 // service to store, without its owner, group and integration: the caller
 // checks that those belong to the user
 func NewServiceFromRequest(req *models.ServiceCreateRequest) (*models.Service, error) {
+	return newService(req, true)
+}
+
+// newService is NewServiceFromRequest; without checkURL the URL is one that
+// is stored already, maybe from before today's rules
+func newService(req *models.ServiceCreateRequest, checkURL bool) (*models.Service, error) {
 	if req.Name == "" || req.URL == "" {
 		return nil, invalid("Name and URL are required")
 	}
@@ -85,8 +91,10 @@ func NewServiceFromRequest(req *models.ServiceCreateRequest) (*models.Service, e
 	}
 
 	// http(s) only: the URL becomes a link on the tile and a health check target
-	if err := utils.ValidateServiceURL(req.URL); err != nil {
-		return nil, invalid("Invalid URL: %s", err)
+	if checkURL {
+		if err := utils.ValidateServiceURL(req.URL); err != nil {
+			return nil, invalid("Invalid URL: %s", err)
+		}
 	}
 
 	iconType := req.IconType

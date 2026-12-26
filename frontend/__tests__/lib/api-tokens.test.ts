@@ -24,6 +24,12 @@ describe('toggleScope', () => {
     )
   })
 
+  it('keeps write:dashboard and mcp together', () => {
+    expect(toggleScope([], 'write:dashboard', true)).toEqual(['mcp', 'write:dashboard'])
+    expect(toggleScope(['mcp', 'write:dashboard'], 'mcp', false)).toEqual([])
+    expect(toggleScope(['mcp', 'write:dashboard'], 'write:dashboard', false)).toEqual(['mcp'])
+  })
+
   it('does not duplicate a scope', () => {
     expect(toggleScope(['mcp'], 'mcp', true)).toEqual(['mcp'])
   })

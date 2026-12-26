@@ -30,6 +30,7 @@ func (dockerContainers) Meta() Meta {
 		Name:                  "Docker containers",
 		Category:              CategoryInfo,
 		DefaultSize:           "2x2",
+		ConfigHelp:            `{"hide_stopped":false} Needs an integration of kind docker.`,
 		AllowedSizes:          allSizes,
 		IntegrationKinds:      []string{"docker"},
 		DefaultRefreshSeconds: 60,

@@ -19,9 +19,21 @@ type SnapshotPruner interface {
 	PruneSnapshots(ctx context.Context) (int64, error)
 }
 
+// ChangePruner forgets changes of AI assistants that are too old to undo
+type ChangePruner interface {
+	PruneChanges(ctx context.Context) (int, error)
+}
+
+// OAuthCleaner deletes expired codes and tokens of the sign-in for /mcp
+type OAuthCleaner interface {
+	DeleteExpired(ctx context.Context) (int64, error)
+}
+
 // MetricsCleanupWorker handles periodic cleanup of old status logs, webhook logs, and expired tokens
 type MetricsCleanupWorker struct {
 	snapshotPruner    SnapshotPruner
+	changePruner      ChangePruner
+	oauthServer       OAuthCleaner
 	metricsService    *services.MetricsService
 	webhookRepo       *repository.WebhookRepository
 	passwordResetRepo *repository.PasswordResetRepository
@@ -58,6 +70,16 @@ func NewMetricsCleanupWorker(metricsService *services.MetricsService, webhookRep
 // SetSnapshotPruner adds widget snapshot pruning to the daily cleanup
 func (w *MetricsCleanupWorker) SetSnapshotPruner(p SnapshotPruner) {
 	w.snapshotPruner = p
+}
+
+// SetChangePruner adds changes of AI assistants to the daily cleanup
+func (w *MetricsCleanupWorker) SetChangePruner(p ChangePruner) {
+	w.changePruner = p
+}
+
+// SetOAuthServer adds the tokens of connected AI apps to the daily cleanup
+func (w *MetricsCleanupWorker) SetOAuthServer(server OAuthCleaner) {
+	w.oauthServer = server
 }
 
 // Start begins the periodic cleanup process
@@ -158,6 +180,23 @@ func (w *MetricsCleanupWorker) runCleanup() {
 			log.Printf("Error during widget snapshot cleanup: %v", err)
 		} else if pruned > 0 {
 			log.Printf("Widget snapshot cleanup: deleted %d orphaned snapshots", pruned)
+		}
+	}
+
+	if w.changePruner != nil {
+		if pruned, err := w.changePruner.PruneChanges(ctx); err != nil {
+			log.Printf("Error during cleanup of assistant changes: %v", err)
+		} else if pruned > 0 {
+			log.Printf("Assistant changes cleanup: deleted %d that can't be undone anymore", pruned)
+		}
+	}
+
+	// Clean up expired OAuth codes and tokens
+	if w.oauthServer != nil {
+		if deleted, err := w.oauthServer.DeleteExpired(ctx); err != nil {
+			log.Printf("Error during OAuth cleanup: %v", err)
+		} else if deleted > 0 {
+			log.Printf("OAuth cleanup: deleted %d expired rows", deleted)
 		}
 	}
 

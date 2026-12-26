@@ -101,6 +101,18 @@ const (
 	DefaultIconSource  = "dashboard-icons-svg"
 )
 
+// ThemePresetMode is the mode a theme preset exists in, light or dark; ""
+// for the default preset, which has both
+func ThemePresetMode(preset string) string {
+	switch preset {
+	case DefaultThemePreset, "":
+		return ""
+	case "catppuccin-latte", "gruvbox-light":
+		return "light"
+	}
+	return "dark"
+}
+
 // Languages are the interface languages a user can pick (the frontend's
 // locales); no language follows the browser
 const Languages = "en nl de fr es"

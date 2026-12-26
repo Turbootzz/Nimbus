@@ -133,11 +133,156 @@
       "mcp": {
         "label": "MCP",
         "description": "Permet à un assistant IA de lire votre tableau de bord via /mcp"
+      },
+      "write:dashboard": {
+        "label": "Modifier le tableau de bord",
+        "description": "Permet à cet assistant IA de modifier les boards, les groupes, les services, les widgets, les intégrations et l’apparence. Chaque modification peut être annulée pendant 7 jours"
       }
     },
     "expiry": {
       "days": "{count, plural, one {# jour} other {# jours}}",
       "years": "{count, plural, one {# an} other {# ans}}"
+    }
+  },
+  "assistants": {
+    "page": {
+      "title": "Assistants IA",
+      "description": "Laissez un assistant IA modifier votre tableau de bord et annulez ce qu’il a fait"
+    },
+    "changes": {
+      "title": "Modifications récentes",
+      "description": "Ce que les assistants IA ont modifié sur votre tableau de bord ces 7 derniers jours. Annuler remet tout comme avant ; vous pouvez aussi rétablir.",
+      "empty": "Rien pour l’instant. Ce qu’un assistant modifie apparaît ici.",
+      "loadFailed": "Échec du chargement des modifications",
+      "failed": "Cela n’a pas fonctionné. Réessayez.",
+      "undo": "Annuler",
+      "redo": "Rétablir",
+      "undone": "annulé",
+      "undoDone": "Annulé : {title}",
+      "redoDone": "Rétabli : {title}",
+      "untitled": "{count, plural, one {# modification} other {# modifications}}",
+      "details": "{count, plural, one {# élément} other {# éléments}}",
+      "more": "Et {count} de plus.",
+      "notRestored": "Annuler ramène les services supprimés, mais pas leur historique de disponibilité.",
+      "actions": {
+        "created": "Ajout",
+        "changed": "Modification",
+        "deleted": "Suppression"
+      },
+      "kinds": {
+        "board": "Board",
+        "group": "Groupe",
+        "integration": "Intégration",
+        "service": "Service",
+        "widget": "Widget",
+        "preferences": "Vos paramètres"
+      },
+      "fields": {
+        "name": "nom",
+        "address": "adresse",
+        "icon": "icône",
+        "description": "description",
+        "position": "position",
+        "size": "taille",
+        "group": "groupe",
+        "board": "board",
+        "integration": "intégration",
+        "credentials": "identifiants",
+        "monitoring": "surveillance",
+        "style": "style",
+        "theme": "thème",
+        "wallpaper": "fond d’écran",
+        "tiles": "tuiles",
+        "layout": "disposition",
+        "status_strip": "barre d’état",
+        "custom_css": "CSS personnalisé",
+        "language": "langue",
+        "settings": "paramètres"
+      },
+      "conflicts": {
+        "changed": "{item} : modifié à nouveau depuis.",
+        "in_use": "{item} serait supprimé, mais d’autres tuiles l’utilisent maintenant.",
+        "board_not_empty": "{item} serait supprimé, mais des éléments y ont été ajoutés depuis. Déplacez-les ou supprimez-les d’abord.",
+        "slug_taken": "{item} ne peut pas revenir : un autre board a maintenant son adresse.",
+        "limit": "Il n’y a pas assez de place pour tout remettre. Supprimez d’abord des boards, intégrations ou widgets."
+      },
+      "confirm": {
+        "undoTitle": "Annuler et écraser les modifications plus récentes ?",
+        "redoTitle": "Rétablir et écraser les modifications plus récentes ?",
+        "message": "Si vous continuez, ces modifications plus récentes seront perdues.",
+        "overwrite": "Écraser"
+      }
+    },
+    "connect": {
+      "title": "Connecter un assistant",
+      "description": "Saisissez cette adresse dans votre application d’IA. Elle ouvre Nimbus, où vous vous connectez et choisissez ce que l’application peut faire.",
+      "copy": "Copier",
+      "copied": "Copié !",
+      "needsHttps": "Cette adresse n’utilise pas HTTPS. De nombreuses applications refusent alors la connexion. Ouvrez Nimbus en HTTPS ou utilisez un jeton d’API.",
+      "app": {
+        "title": "Dans les réglages d’une application",
+        "add": "Cherchez les serveurs MCP, les connecteurs ou les plugins et ajoutez-en un.",
+        "paste": "Collez l’adresse. Si l’application demande un type, choisissez HTTP.",
+        "signIn": "Connectez-vous à Nimbus quand l’application l’ouvre.",
+        "reachable": "Une application qui fonctionne sur Internet, comme ChatGPT ou Claude sur le web, ne peut se connecter que si Nimbus y est accessible en HTTPS."
+      },
+      "file": {
+        "title": "Dans un fichier de configuration",
+        "description": "De nombreux éditeurs de code et applications de terminal lisent leurs serveurs MCP dans un fichier, souvent mcp.json."
+      },
+      "docs": "La <link>documentation</link> décrit les étapes pour ChatGPT, Claude, Codex, Cursor, Gemini CLI, Home Assistant et VS Code (en anglais).",
+      "token": "Pour une application qui ne sait pas se connecter, un <link>jeton d’API</link> avec la portée MCP fonctionne aussi."
+    },
+    "apps": {
+      "title": "Applications connectées",
+      "empty": "Aucune application connectée pour l’instant.",
+      "read": "Lecture seule",
+      "write": "Lecture et modification",
+      "unverified": "{host} · nom non vérifié",
+      "dates": "Connectée : {created} · Dernière utilisation : {lastUsed}",
+      "never": "Jamais",
+      "disconnect": "Déconnecter",
+      "disconnectLabel": "Déconnecter {name}",
+      "confirm": {
+        "title": "Déconnecter {name} ?",
+        "message": "L’application cesse immédiatement de fonctionner avec Nimbus. Vous pourrez la reconnecter plus tard."
+      }
+    },
+    "consent": {
+      "loading": "Chargement...",
+      "title": "Connecter {app} ?",
+      "subtitle": "Cette application veut utiliser votre tableau de bord Nimbus",
+      "from": "Application de",
+      "returnsTo": "Vous ramène à",
+      "account": "Connecté en tant que",
+      "unverified": "Cette application s’est enregistrée elle-même : Nimbus ne peut pas vérifier son nom. Ne continuez que si vous venez de lancer la connexion vous-même.",
+      "local": "Vous retournez à une application sur votre propre appareil, et Nimbus ne peut pas voir laquelle. Ne continuez que si vous venez de lancer la connexion vous-même.",
+      "access": "Que peut-elle faire ?",
+      "read": {
+        "label": "Lecture seule",
+        "description": "Voir vos services, leur état et leur disponibilité, et ce que vos widgets affichent"
+      },
+      "write": {
+        "label": "Lecture et modification",
+        "description": "Modifier aussi les boards, les groupes, les services, les widgets, les intégrations et l’apparence. Chaque modification peut être annulée pendant 7 jours"
+      },
+      "cancel": "Annuler",
+      "connect": "Connecter",
+      "manage": "Vous pouvez déconnecter l’application à tout moment dans Paramètres → Assistants IA.",
+      "done": {
+        "title": "Terminé",
+        "message": "Retournez à {app}. Vous pouvez fermer cette page."
+      },
+      "problem": {
+        "title": "Cette application ne peut pas être connectée",
+        "unknown_app": "Nimbus ne connaît pas cette application. Supprimez Nimbus de l’application, ajoutez-le à nouveau et réessayez.",
+        "app_unreadable": "Nimbus n’a pas pu lire sur le site de l’application de qui il s’agit. Vérifiez que Nimbus a accès à Internet, puis réessayez.",
+        "redirect_mismatch": "L’application veut vous envoyer à une adresse qui n’est pas enregistrée comme la sienne. Quelqu’un essaie peut-être de vous tromper : Nimbus s’arrête donc ici.",
+        "invalid_request": "Nimbus ne peut pas répondre à cette demande de l’application.",
+        "other": "Une erreur s’est produite. Veuillez réessayer.",
+        "back": "Retour à l’application",
+        "dashboard": "Aller au tableau de bord"
+      }
     }
   },
   "auth": {
@@ -1003,6 +1148,10 @@
         "apiTokens": {
           "title": "Jetons d’API",
           "description": "Créez des jetons pour accéder à l’API par programmation"
+        },
+        "assistants": {
+          "title": "Assistants IA",
+          "description": "Laissez un assistant IA modifier votre tableau de bord et annulez ce qu’il a fait"
         },
         "backup": {
           "title": "Exporter et importer",

@@ -185,7 +185,7 @@ func (t *tools) register(server *mcp.Server) {
 	notDestructive := false
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "recheck_service",
-		Description: "Run a health check for one service now and return its new status. Needs a token with the write:services scope. A service that is not monitored (status not_monitored: monitoring is off for it or its group) cannot be checked.",
+		Description: "Run a health check for one service now and return its new status. Needs the write:services or write:dashboard scope. A service that is not monitored (status not_monitored: monitoring is off for it or its group) cannot be checked.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &notDestructive, IdempotentHint: true},
 	}, t.recheckService)
 
@@ -603,8 +603,8 @@ func (t *tools) recheckService(ctx context.Context, req *mcp.CallToolRequest, in
 	if err != nil {
 		return nil, ServiceStatus{}, err
 	}
-	if !slices.Contains(who.scopes, models.ScopeWriteServices) {
-		return nil, ServiceStatus{}, errors.New("this API token is read-only; recheck_service needs the write:services scope")
+	if !slices.Contains(who.scopes, models.ScopeWriteServices) && !slices.Contains(who.scopes, models.ScopeWriteDashboard) {
+		return nil, ServiceStatus{}, errors.New("this connection is read-only; recheck_service needs the write:services or write:dashboard scope")
 	}
 	services, _, err := t.userServices(ctx, who.userID, in.Board)
 	if err != nil {

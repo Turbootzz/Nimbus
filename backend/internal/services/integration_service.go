@@ -46,8 +46,16 @@ type IntegrationService struct {
 	// dockerSocket is the socket DOCKER_SOCKET allows; empty means none
 	dockerSocket string
 	// states keeps each integration's session data (e.g. a login sid)
-	// between polls, keyed by integration ID
+	// between polls: integration ID to *session
 	states sync.Map
+}
+
+// session is session data and the connection it belongs to. A poll that began
+// before the integration got another address can store it after that, and it
+// must not go there.
+type session struct {
+	baseURL, authType, credentials string
+	state                          integrations.State
 }
 
 // NewIntegrationService builds the service. dockerSocket is the unix socket
@@ -116,6 +124,12 @@ func (s *IntegrationService) forgetUser(ctx context.Context, userID string) (fun
 	if err != nil {
 		return nil, err
 	}
+	return s.forget(ctx, list), nil
+}
+
+// forget prepares ending what is open on integrations that are deleted or
+// get another connection. Call the returned func once that is stored.
+func (s *IntegrationService) forget(ctx context.Context, list []models.Integration) func() {
 	closers := make([]func(), 0, len(list))
 	for i := range list {
 		if closeSession := s.sessionCloser(ctx, &list[i]); closeSession != nil {
@@ -129,7 +143,7 @@ func (s *IntegrationService) forgetUser(ctx context.Context, userID string) (fun
 		for _, closeSession := range closers {
 			closeSession()
 		}
-	}, nil
+	}
 }
 
 // sessionCloser prepares ending the session the integration's kind keeps on
@@ -212,7 +226,7 @@ func (s *IntegrationService) Update(ctx context.Context, id, userID string, isAd
 
 	var blob []byte
 	if in.creds == nil {
-		blob, err = s.repo.GetCredentials(ctx, id, userID)
+		blob, err = s.repo.GetCredentials(ctx, current)
 	} else {
 		blob, err = s.encryptCredentials(in.creds, current.ID)
 	}
@@ -247,7 +261,7 @@ func (s *IntegrationService) Update(ctx context.Context, id, userID string, isAd
 // Conn connects to a stored integration for polling. It keeps the
 // integration's session state between calls.
 func (s *IntegrationService) Conn(ctx context.Context, integration *models.Integration) (*integrations.Conn, error) {
-	blob, err := s.repo.GetCredentials(ctx, integration.ID, integration.UserID)
+	blob, err := s.repo.GetCredentials(ctx, integration)
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +273,15 @@ func (s *IntegrationService) Conn(ctx context.Context, integration *models.Integ
 		log.Printf("integration %s: %v", integration.ID, err)
 		return nil, errors.New("stored credentials cannot be decrypted (was ENCRYPTION_KEY changed?)")
 	}
-	state, _ := s.states.LoadOrStore(integration.ID, &integrations.State{})
-	return s.newConn(integration, creds, state.(*integrations.State))
+	opened := &session{baseURL: integration.BaseURL, authType: integration.AuthType, credentials: string(blob)}
+	if known, ok := s.states.LoadOrStore(integration.ID, opened); ok {
+		if known := known.(*session); known.baseURL == opened.baseURL && known.authType == opened.authType && known.credentials == opened.credentials {
+			opened = known
+		} else {
+			s.states.Store(integration.ID, opened)
+		}
+	}
+	return s.newConn(integration, creds, &opened.state)
 }
 
 // Fetch polls a stored integration for its KPIs. Errors are redacted.
@@ -298,7 +319,7 @@ func (s *IntegrationService) TestSaved(ctx context.Context, id, userID string) (
 	if err != nil {
 		return nil, err
 	}
-	blob, err := s.repo.GetCredentials(ctx, id, userID)
+	blob, err := s.repo.GetCredentials(ctx, current)
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +343,7 @@ func (s *IntegrationService) TestSaved(ctx context.Context, id, userID string) (
 	if result.Error != "" {
 		lastError = &result.Error
 	}
-	if err := s.repo.UpdateTestResult(ctx, id, userID, result.OK, lastError); err != nil {
+	if err := s.repo.UpdateTestResult(ctx, current, blob, result.OK, lastError); err != nil {
 		return nil, err
 	}
 	return &result, nil
