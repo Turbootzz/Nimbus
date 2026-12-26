@@ -44,11 +44,24 @@ func (h *StatusPageHandler) GetPublic(c *fiber.Ctx) error {
 // forgot-password. It steps aside while the page is off, so a 429 cannot
 // reveal that the feature exists.
 func (h *StatusPageHandler) RateLimit() fiber.Handler {
+	limit := RateLimit("status-page", statusPageRateLimit)
 	return func(c *fiber.Ctx) error {
 		if page, err := h.service.Public(c.Context()); err == nil && page == nil {
 			return c.Next()
 		}
-		if isRateLimited("status-page:"+rateLimitNetwork(visitorIP(c)), statusPageRateLimit) {
+		return limit(c)
+	}
+}
+
+// RateLimit lets everyone make max requests per rateLimitWindow (15 minutes)
+// to what is behind it: per signed-in user, else per visitor
+func RateLimit(name string, max int) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		who, _ := c.Locals("user_id").(string)
+		if who == "" {
+			who = rateLimitNetwork(visitorIP(c))
+		}
+		if isRateLimited(name+":"+who, max) {
 			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{"error": "Too many requests"})
 		}
 		return c.Next()

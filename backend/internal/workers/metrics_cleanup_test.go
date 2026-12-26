@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/oauthserver"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
 	"github.com/nimbus/backend/internal/testutil"
@@ -306,6 +307,24 @@ func TestMetricsCleanupWorker_RunCleanup_Integration(t *testing.T) {
 	expectedRemaining := int64(10) // 5 + 5 from recent and mid-age logs
 	if remainingCount != expectedRemaining {
 		t.Errorf("Expected %d remaining logs, got %d", expectedRemaining, remainingCount)
+	}
+}
+
+func TestMetricsCleanupWorker_CleansOAuthServer(t *testing.T) {
+	db := setupCleanupTestDB(t)
+	defer db.Close()
+	if _, err := db.Exec(`INSERT INTO oauth_clients (name, redirect_uris, created_at)
+		VALUES ('Never connected', '{https://app.example/}', CURRENT_TIMESTAMP - INTERVAL '2 days')`); err != nil {
+		t.Fatalf("Failed to insert OAuth client: %v", err)
+	}
+
+	worker := NewMetricsCleanupWorker(services.NewMetricsService(repository.NewStatusLogRepository(db), repository.NewServiceRepository(db)), nil, nil)
+	worker.SetOAuthServer(oauthserver.New(repository.NewOAuthGrantRepository(db)))
+	worker.runCleanup()
+
+	var left int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM oauth_clients`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("Expected no OAuth clients after cleanup, got %d (%v)", left, err)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/nimbus/backend/internal/middleware"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/oauthserver"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/testutil"
 	"github.com/nimbus/backend/internal/utils"
@@ -46,6 +47,7 @@ func newMCPTestServer(t *testing.T, setup ...func(*mcpTestServer, *Deps)) *mcpTe
 	for _, change := range setup {
 		change(s, &deps)
 	}
+	deps.OAuth = oauthserver.New(repository.NewOAuthGrantRepository(db))
 
 	app := fiber.New()
 	app.All("/mcp", NewHandler(deps))

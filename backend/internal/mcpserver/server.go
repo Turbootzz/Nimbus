@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/nimbus/backend/internal/middleware"
 	"github.com/nimbus/backend/internal/models"
+	"github.com/nimbus/backend/internal/oauthserver"
 	"github.com/nimbus/backend/internal/repository"
 	"github.com/nimbus/backend/internal/services"
 )
@@ -106,6 +107,7 @@ type Deps struct {
 	// For token authentication on the HTTP endpoint
 	Users  *repository.UserRepository
 	Tokens *repository.APITokenRepository
+	OAuth  *oauthserver.Server
 }
 
 // NewServer builds the MCP server with its tools and the dashboard resource
@@ -136,8 +138,10 @@ func NewServer(deps Deps) *mcp.Server {
 	return server
 }
 
-// NewHandler serves the MCP server over Streamable HTTP. Requests need an API
-// token with the mcp scope as bearer token and count against its rate limit.
+// NewHandler serves the MCP server over Streamable HTTP. Requests need a bearer
+// token and count against its rate limit: an API token with the mcp scope, or
+// the access token of an app that signed in with OAuth. The 401 without one
+// tells the app where to do that.
 func NewHandler(deps Deps) fiber.Handler {
 	server := NewServer(deps)
 	streamable := mcp.NewStreamableHTTPHandler(
@@ -168,7 +172,14 @@ func NewHandler(deps Deps) fiber.Handler {
 		if len(c.BodyRaw()) > maxBodyBytes {
 			return c.SendStatus(fiber.StatusRequestEntityTooLarge)
 		}
-		return handler(c)
+		if err := handler(c); err != nil {
+			return err
+		}
+		if c.Response().StatusCode() == fiber.StatusUnauthorized {
+			// Not the SDK's own: that one can't depend on the request's address
+			c.Set(fiber.HeaderWWWAuthenticate, oauthserver.Challenge(c))
+		}
+		return nil
 	}
 }
 
@@ -184,6 +195,9 @@ const (
 // verifyToken resolves the bearer token to its owner and scopes
 func verifyToken(deps Deps) auth.TokenVerifier {
 	return func(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+		if oauthserver.IsAccessToken(token) {
+			return verifyAccessToken(ctx, deps.OAuth, token)
+		}
 		user, apiToken, err := middleware.ResolveAPIToken(ctx, token, deps.Users, deps.Tokens)
 		switch {
 		case err == nil:
@@ -207,6 +221,25 @@ func verifyToken(deps Deps) auth.TokenVerifier {
 		}
 		return info, nil
 	}
+}
+
+// verifyAccessToken resolves the token of an app that signed in with OAuth
+func verifyAccessToken(ctx context.Context, server *oauthserver.Server, token string) (*auth.TokenInfo, error) {
+	grant, expiresAt, err := server.Authenticate(ctx, token)
+	if errors.Is(err, repository.ErrOAuthTokenInvalid) {
+		return nil, auth.ErrInvalidToken
+	}
+	if err != nil {
+		log.Printf("MCP access token error: %v", err)
+		return nil, errors.New("authentication service unavailable")
+	}
+	return &auth.TokenInfo{
+		Scopes:     grant.Scopes,
+		UserID:     grant.UserID,
+		Expiration: expiresAt,
+		// The connection's ID and not the token's: that changes every hour
+		Extra: map[string]any{tokenIDKey: grant.ID, clientNameKey: grant.ClientName},
+	}, nil
 }
 
 // rateLimit counts the request against the token's shared rate limit
