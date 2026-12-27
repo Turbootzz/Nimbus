@@ -16,8 +16,10 @@ export function forgetPages() {
 
 // Another tab can sign someone else in: this one finds out from its next
 // answer about the current user
+export const openedForAnother = (userId: string): boolean => !!owner && owner !== userId
+
 export function bindPagesTo(userId: string) {
-  if (owner && owner !== userId) forgetPages()
+  if (openedForAnother(userId)) forgetPages()
   owner = userId
 }
 

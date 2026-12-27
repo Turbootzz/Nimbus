@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { forgetLastBoard } from '@/lib/boards'
-import { bindPagesTo, forgetPages } from '@/lib/page-memory'
+import { bindPagesTo, forgetPages, openedForAnother } from '@/lib/page-memory'
 
 // Shared with the service worker; public/sw-routing.js holds the same values
 // (a test keeps them equal)
@@ -34,11 +34,13 @@ export async function clearApiCache(): Promise<void> {
 /**
  * Ties the offline copy, and what the pages remember, to a user: when someone
  * else turns out to be signed in (a session change no purge saw, such as a
- * swapped cookie), it is dropped.
+ * swapped cookie), it is dropped, and the page starts over: what is on screen
+ * belongs to the last user too.
  * Never throws.
  */
 export async function bindApiCacheTo(userId: string): Promise<void> {
   if (typeof window === 'undefined') return
+  const swapped = openedForAnother(userId)
   try {
     const owner = localStorage.getItem(CACHE_OWNER_KEY)
     // No owner: every purge clears it, so what is cached now is this user's
@@ -50,6 +52,7 @@ export async function bindApiCacheTo(userId: string): Promise<void> {
     // Last: a purge forgets whose pages they are
     bindPagesTo(userId)
   }
+  if (swapped) window.location.reload()
 }
 
 // ============================================

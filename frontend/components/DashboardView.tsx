@@ -365,9 +365,13 @@ export default function DashboardView({ board, waited }: DashboardViewProps) {
   }, [])
   const leaveBoard = useCallback(async () => {
     if (left.current) return
+    const { pathname } = window.location
     if (!kiosk) setLastBoard('')
     await refreshBoards()
-    if (!left.current) router.replace(kiosk ? '/dashboard?kiosk=1' : '/dashboard')
+    // Not `left`: without the board in the list its page drops this view
+    if (window.location.pathname === pathname) {
+      router.replace(kiosk ? '/dashboard?kiosk=1' : '/dashboard')
+    }
   }, [kiosk, router])
 
   // Live updates: health checks and widget data arrive over SSE; while the
