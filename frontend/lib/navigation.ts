@@ -13,10 +13,11 @@ interface NavItem {
   icon: typeof HomeIcon
 }
 
-// The app's main pages, shared by the sidebar and the canvas user menu
-export function mainNavigation(isAdmin: boolean): NavItem[] {
+// The app's main pages, shared by the sidebar and the canvas user menu.
+// home: see useHomeHref.
+export function mainNavigation(isAdmin: boolean, home: string): NavItem[] {
   return [
-    { id: 'dashboard', href: '/dashboard', icon: HomeIcon },
+    { id: 'dashboard', href: home, icon: HomeIcon },
     { id: 'services', href: '/services', icon: ServerIcon },
     { id: 'metrics', href: '/metrics', icon: ChartBarIcon },
     ...(isAdmin ? [{ id: 'users' as const, href: '/admin/users', icon: UserGroupIcon }] : []),

@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { MetricsResponse, TimeRangeOption } from '@/types'
 import UptimeChart from './UptimeChart'
+import { useRemembered } from '@/lib/page-memory'
 import { getApiUrl } from '@/lib/utils/api-url'
 
 const API_URL = getApiUrl()
@@ -16,9 +17,23 @@ export default function CombinedMetricsChart({
   serviceIds,
   serviceNames,
 }: CombinedMetricsChartProps) {
-  const [allMetrics, setAllMetrics] = useState<{ [key: string]: MetricsResponse }>({})
-  const [loading, setLoading] = useState(serviceIds.length > 0)
-  const [timeRange, setTimeRange] = useState<TimeRangeOption>('24h')
+  const [timeRange, setTimeRange] = useRemembered<TimeRangeOption>('metrics-range', '24h')
+  const [loaded, setLoaded] = useRemembered<{
+    range: TimeRangeOption
+    ids: string[]
+    metrics: { [key: string]: MetricsResponse }
+  } | null>('metrics-chart', null)
+  // Not those of another range, or of a service that is gone from the list
+  const allMetrics = Object.fromEntries(
+    Object.entries(loaded?.range === timeRange ? loaded.metrics : {}).filter(([id]) =>
+      serviceIds.includes(id)
+    )
+  )
+  const loading =
+    serviceIds.length > 0 &&
+    !(loaded?.range === timeRange && serviceIds.every((id) => loaded.ids.includes(id)))
+  // The list is a new array on every render of the page
+  const idList = serviceIds.join(',')
 
   const timeRangeOptions: { value: TimeRangeOption; label: string }[] = [
     { value: '1h', label: 'Last Hour' },
@@ -29,9 +44,10 @@ export default function CombinedMetricsChart({
   ]
 
   useEffect(() => {
+    let cancelled = false
+    const ids = idList.split(',')
     const fetchAllMetrics = async () => {
-      setLoading(true)
-      const metricsPromises = serviceIds.map(async (serviceId) => {
+      const metricsPromises = ids.map(async (serviceId) => {
         try {
           const url = `${API_URL}/metrics/${serviceId}?range=${timeRange}&interval=5`
           const response = await fetch(url, {
@@ -60,14 +76,16 @@ export default function CombinedMetricsChart({
         }
       })
 
-      setAllMetrics(metricsMap)
-      setLoading(false)
+      if (!cancelled) setLoaded({ range: timeRange, ids, metrics: metricsMap })
     }
 
-    if (serviceIds.length > 0) {
+    if (idList) {
       fetchAllMetrics()
     }
-  }, [serviceIds, timeRange])
+    return () => {
+      cancelled = true
+    }
+  }, [idList, timeRange, setLoaded])
 
   // Calculate combined stats
   const combinedStats = Object.values(allMetrics).reduce(
@@ -186,7 +204,10 @@ export default function CombinedMetricsChart({
           {timeRangeOptions.map((option) => (
             <button
               key={option.value}
-              onClick={() => setTimeRange(option.value)}
+              onClick={() => {
+                if (option.value === timeRange) return
+                setTimeRange(option.value)
+              }}
               className={`shrink-0 rounded px-2.5 py-1 text-xs sm:px-3 sm:text-sm ${
                 timeRange === option.value
                   ? 'bg-primary text-white'

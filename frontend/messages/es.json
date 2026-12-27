@@ -583,6 +583,7 @@
       "loading": "Cargando panel...",
       "readOnlyShared": "Solo lectura: tablero compartido",
       "widgetsFailed": "No se pudieron cargar los widgets. Recarga la página para verlos; hasta entonces no se puede cambiar el orden.",
+      "refreshFailed": "No se pudo actualizar este panel y puede estar desactualizado. Recarga la página para editarlo.",
       "emptyGroup": {
         "title": "Todavía no hay nada en este grupo",
         "description": "Añade un servicio o un widget a este grupo para verlo aquí.",

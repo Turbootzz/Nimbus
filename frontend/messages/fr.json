@@ -583,6 +583,7 @@
       "loading": "Chargement du tableau de bord...",
       "readOnlyShared": "Lecture seule : board partagé",
       "widgetsFailed": "Impossible de charger les widgets. Rechargez la page pour les voir ; d’ici là, l’ordre ne peut pas être modifié.",
+      "refreshFailed": "Ce tableau n’a pas pu être actualisé et n’est peut-être plus à jour. Rechargez la page pour le modifier.",
       "emptyGroup": {
         "title": "Rien dans ce groupe pour l’instant",
         "description": "Ajoutez un service ou un widget à ce groupe pour le voir ici.",

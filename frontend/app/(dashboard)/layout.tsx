@@ -1,6 +1,13 @@
 'use client'
 
-import { useState, useMemo, useEffect, useSyncExternalStore } from 'react'
+import {
+  useState,
+  useMemo,
+  useEffect,
+  useReducer,
+  useSyncExternalStore,
+  ViewTransition,
+} from 'react'
 import { usePathname } from 'next/navigation'
 import { useTranslations, type Messages } from 'next-intl'
 import Sidebar from '@/components/Sidebar'
@@ -23,6 +30,7 @@ import {
   useLayoutPending,
 } from '@/lib/layout-store'
 import { isDashboardPath } from '@/lib/boards'
+import { passClicksThroughFade } from '@/lib/fade'
 import { useKiosk } from '@/hooks/useKiosk'
 import { isKioskSearch } from '@/lib/kiosk'
 
@@ -89,6 +97,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return t(route?.title ?? 'dashboard')
   }, [pathname, t])
 
+  // React holds back the effects of a page until its fade is over, and pages
+  // load their data in them. Any update ends that wait, so make one as soon
+  // as the fade starts.
+  const [, releaseEffects] = useReducer((fades: number) => fades + 1, 0)
+  useEffect(passClicksThroughFade, [])
+
   // One tree for both layouts: only the chrome around <main> changes, so the
   // page itself never remounts when the layout switches
   return (
@@ -131,7 +145,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           className={canvas ? 'mx-auto max-w-screen-2xl p-4 sm:p-6 lg:p-8' : 'p-4 sm:p-6 lg:p-8'}
         >
           {!kiosk && <ConfigFileBanner />}
-          {children}
+          {/* A change in here by a navigation or a transition fades the whole
+              page; data that loads just appears (globals.css) */}
+          <ViewTransition onEnter={releaseEffects} onUpdate={releaseEffects}>
+            <div data-page>{children}</div>
+          </ViewTransition>
         </main>
       </div>
 

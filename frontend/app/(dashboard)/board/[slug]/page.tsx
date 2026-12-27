@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
@@ -17,6 +17,7 @@ export default function BoardPage() {
   const { slug } = useParams<{ slug: string }>()
   const { boards, loaded, failed } = useBoards()
   const kiosk = useKiosk()
+  const [waited] = useState(!loaded)
   const board = findBoard(boards, decodeURIComponent(slug))
 
   // /dashboard comes back here; a kiosk's URL already says where it is
@@ -48,5 +49,5 @@ export default function BoardPage() {
       </div>
     )
   }
-  return <DashboardView key={board.id} board={board} />
+  return <DashboardView key={board.id} board={board} waited={waited} />
 }

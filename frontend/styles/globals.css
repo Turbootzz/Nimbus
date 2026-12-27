@@ -98,6 +98,52 @@ html.light {
   --color-info: var(--color-info);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --animate-appear: appear 150ms ease-out;
+  /* For a spinner: a load that is over at once shows none */
+  --animate-appear-late: appear 200ms 250ms ease-out backwards;
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* Another page, board or group fades in over the old one (the ViewTransition
+   in the dashboard layout). The page fades as one picture, so what stays the
+   same, such as the sidebar, stands still. The content gets no layer of its
+   own: a layer has no wallpaper behind it, and see-through cards would lose
+   their blur for as long as the fade lasts. */
+[data-page] {
+  view-transition-name: none !important;
+}
+/* On the group, not on the pictures in it: they inherit it, and the page takes
+   no clicks until the group is done too */
+::view-transition-group(root) {
+  animation-duration: 180ms;
+}
+::view-transition {
+  pointer-events: none;
+}
+/* From canvas to classic: the room for the sidebar is there at once */
+html:active-view-transition [data-main-content] {
+  transition: none;
+}
+
+/* Dialogs and what darkens the page behind them */
+.fixed.inset-0.z-50 {
+  animation: var(--animate-appear);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  html {
+    --animate-appear: none;
+    --animate-appear-late: appear 1ms 250ms backwards;
+  }
 }
 
 html,

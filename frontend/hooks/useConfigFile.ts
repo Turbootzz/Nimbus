@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { api } from '@/lib/api'
+import { useRemembered } from '@/lib/page-memory'
 import type { ConfigFileStatus } from '@/types'
 
 // As often as the server checks the config file for changes
@@ -12,7 +13,10 @@ const REFRESH_MS = 60_000
 // and when the tab is shown again; a request that fails keeps what was known.
 // The server enforces the lock, this only lets the UI explain it.
 export function useConfigFile(): ConfigFileStatus | null | undefined {
-  const [status, setStatus] = useState<ConfigFileStatus | null | undefined>(undefined)
+  const [status, setStatus] = useRemembered<ConfigFileStatus | null | undefined>(
+    'config-file',
+    undefined
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -35,7 +39,7 @@ export function useConfigFile(): ConfigFileStatus | null | undefined {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [])
+  }, [setStatus])
 
   return status
 }

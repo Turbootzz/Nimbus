@@ -29,6 +29,21 @@ export function findBoard(boards: Board[], param: string): Board | undefined {
   )
 }
 
+// The board ID to ask the API for. The default board is read without one,
+// exactly as before boards existed (and as the offline cache stores it).
+export function boardParam(board?: Board): string | undefined {
+  return board && !(board.owned && board.is_default) ? board.id : undefined
+}
+
+// The names the data of a board is remembered under (lib/page-memory)
+export const boardKeys = (boardId = '') => ({
+  services: `services:${boardId}`,
+  groups: `groups:${boardId}`,
+  widgets: `widgets:${boardId}`,
+  snapshots: `snapshots:${boardId}`,
+  loading: `loading:${boardId}`,
+})
+
 // Where a board lives: /dashboard for the default board, else /board/<slug>,
 // or /board/<id> when the slug would open another board
 export function boardHref(board: Board, boards: Board[], kiosk = false): string {

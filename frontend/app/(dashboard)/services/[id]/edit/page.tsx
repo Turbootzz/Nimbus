@@ -41,7 +41,7 @@ export default function EditServicePage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-96 items-center justify-center">
+      <div className="animate-appear-late flex min-h-96 items-center justify-center">
         <div className="wallpaper-panel text-center">
           <div className="border-primary mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-t-2 border-b-2"></div>
           <p className="text-text-secondary">Loading service...</p>

@@ -126,7 +126,9 @@ export default async function RootLayout({
   const locale = await getLocale()
 
   return (
-    <html lang={locale} suppressHydrationWarning>
+    // The name keeps React from leaving the page itself out of its view
+    // transitions, see globals.css
+    <html lang={locale} style={{ viewTransitionName: 'root' }} suppressHydrationWarning>
       <head>
         <ThemeScript />
         {jsonLd && (

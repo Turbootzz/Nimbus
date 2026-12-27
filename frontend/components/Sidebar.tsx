@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useMemo, useCallback } from 'react'
+import { useEffect, useMemo, useCallback } from 'react'
 import Link from 'next/link'
 import NimbusLogo from '@/components/NimbusLogo'
 import { usePathname, useRouter } from 'next/navigation'
@@ -15,6 +15,8 @@ import {
 import { api } from '@/lib/api'
 import { mainNavigation } from '@/lib/navigation'
 import { isDashboardPath } from '@/lib/boards'
+import { useHomeHref } from '@/hooks/useBoards'
+import { useRemembered } from '@/lib/page-memory'
 import BoardSwitcher from '@/components/boards/BoardSwitcher'
 import type { User } from '@/types'
 
@@ -34,7 +36,7 @@ export default function Sidebar({
   const t = useTranslations('layout')
   const pathname = usePathname()
   const router = useRouter()
-  const [currentUser, setCurrentUser] = useState<User | null>(null)
+  const [currentUser, setCurrentUser] = useRemembered<User | null>('user', null)
 
   // Load current user to check role
   useEffect(() => {
@@ -49,11 +51,12 @@ export default function Sidebar({
       }
     }
     loadUser()
-  }, [])
+  }, [setCurrentUser])
 
+  const home = useHomeHref()
   const navigation = useMemo(
-    () => mainNavigation(currentUser?.role === 'admin'),
-    [currentUser?.role]
+    () => mainNavigation(currentUser?.role === 'admin', home),
+    [currentUser?.role, home]
   )
 
   const handleLogout = useCallback(async () => {
@@ -63,9 +66,9 @@ export default function Sidebar({
   }, [router])
 
   const isActive = useCallback(
-    (href: string) => {
+    ({ id, href }: (typeof navigation)[number]) => {
       // Dashboard matches every board, but not /dashboard-something
-      if (href === '/dashboard') {
+      if (id === 'dashboard') {
         return isDashboardPath(pathname)
       }
       // Other routes should match if pathname starts with href (e.g., /services matches /services/123)
@@ -81,17 +84,18 @@ export default function Sidebar({
     <>
       {navigation.map((item) => (
         <Link
-          key={item.href}
+          key={item.id}
           href={item.href}
+          prefetch
           onClick={onNavigate}
           title={collapsed ? t(`nav.${item.id}`) : undefined}
           className={`group flex items-center rounded-md px-3 py-2 text-sm font-medium transition-colors ${
             collapsed ? 'justify-center' : ''
-          } ${isActive(item.href) ? 'text-white' : 'hover:bg-card-border hover:text-text-primary'}`}
+          } ${isActive(item) ? 'text-white' : 'hover:bg-card-border hover:text-text-primary'}`}
           style={{
-            backgroundColor: isActive(item.href) ? 'var(--color-primary)' : undefined,
+            backgroundColor: isActive(item) ? 'var(--color-primary)' : undefined,
             // A theme preset names the colour that reads on its accent
-            color: isActive(item.href)
+            color: isActive(item)
               ? 'var(--color-on-primary, white)'
               : 'var(--color-text-secondary)',
           }}
@@ -99,9 +103,7 @@ export default function Sidebar({
           <item.icon
             className="h-5 w-5 shrink-0"
             style={{
-              color: isActive(item.href)
-                ? 'var(--color-on-primary, white)'
-                : 'var(--color-text-muted)',
+              color: isActive(item) ? 'var(--color-on-primary, white)' : 'var(--color-text-muted)',
             }}
             aria-hidden="true"
           />

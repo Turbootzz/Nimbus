@@ -583,6 +583,7 @@
       "loading": "Dashboard laden...",
       "readOnlyShared": "Alleen-lezen: gedeeld board",
       "widgetsFailed": "Widgets konden niet worden geladen. Laad de pagina opnieuw om ze te zien; tot die tijd kan de volgorde niet worden gewijzigd.",
+      "refreshFailed": "Dit bord kon niet worden vernieuwd en is mogelijk verouderd. Laad de pagina opnieuw om het te bewerken.",
       "emptyGroup": {
         "title": "Nog niets in deze groep",
         "description": "Voeg een service of widget toe aan deze groep om die hier te zien.",
