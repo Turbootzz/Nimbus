@@ -6,13 +6,14 @@ import { ChartBarIcon, ServerIcon } from '@heroicons/react/24/outline'
 import { CheckCircleIcon, ExclamationCircleIcon } from '@heroicons/react/24/solid'
 import { Service } from '@/types'
 import { api } from '@/lib/api'
+import { useRemembered } from '@/lib/page-memory'
 import { buildGroupMonitoringMap, isServiceEffectivelyMonitored } from '@/lib/monitoring'
 import CombinedMetricsChart from '@/components/graphs/CombinedMetricsChart'
 import ServiceIcon from '@/components/ServiceIcon'
 
 export default function MetricsPage() {
-  const [services, setServices] = useState<Service[]>([])
-  const [loading, setLoading] = useState(true)
+  const [services, setServices, known] = useRemembered<Service[]>('metrics-page', [])
+  const [loading, setLoading] = useState(!known)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -47,11 +48,11 @@ export default function MetricsPage() {
     }
 
     fetchData()
-  }, [])
+  }, [setServices])
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="animate-appear-late flex min-h-screen items-center justify-center">
         <div className="text-text-secondary wallpaper-panel">Loading metrics...</div>
       </div>
     )

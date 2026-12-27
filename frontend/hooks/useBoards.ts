@@ -1,5 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { api } from '@/lib/api'
+import { boardHref, getLastBoard, homeRedirect } from '@/lib/boards'
+import { useBoardOnScreen } from '@/lib/dashboard-store'
 import { onDashboardChange } from '@/lib/user-events'
 import type { Board } from '@/types'
 
@@ -89,4 +91,13 @@ export function useBoards(): BoardsState {
     if (!state.loaded) loadBoards()
   }, [])
   return current
+}
+
+// Where a link to the dashboard goes: the board the user chose last at once,
+// where /dashboard would send them. Read again for every board that shows.
+export function useHomeHref(): string {
+  const { boards } = useBoards()
+  useBoardOnScreen()
+  const board = homeRedirect(boards, getLastBoard(), false)
+  return board ? boardHref(board, boards) : '/dashboard'
 }

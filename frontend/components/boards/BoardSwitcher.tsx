@@ -9,6 +9,7 @@ import { useConfigFile } from '@/hooks/useConfigFile'
 import { canEdit } from '@/lib/config-file'
 import { useBoardOnScreen } from '@/lib/dashboard-store'
 import { boardHref, defaultBoard, rememberBoard, showBoardSwitcher } from '@/lib/boards'
+import { preloadBoard } from '@/lib/board-data'
 import { openBoardManager } from '@/components/boards/BoardManager'
 import type { Board } from '@/types'
 
@@ -81,6 +82,9 @@ export default function BoardSwitcher({ variant, collapsed, onNavigate }: BoardS
             <Link
               key={board.id}
               href={boardHref(board, boards)}
+              prefetch
+              onPointerEnter={() => preloadBoard(board)}
+              onFocus={() => preloadBoard(board)}
               onClick={() => choose(board)}
               aria-current={current ? 'page' : undefined}
               title={collapsed ? board.name : undefined}
@@ -152,12 +156,15 @@ export default function BoardSwitcher({ variant, collapsed, onNavigate }: BoardS
       {open && (
         <div
           id={menuId}
-          className="bg-card border-card-border absolute left-0 z-40 mt-2 w-56 rounded-md border py-1 shadow-lg"
+          className="bg-card border-card-border animate-appear absolute left-0 z-40 mt-2 w-56 rounded-md border py-1 shadow-lg"
         >
           {boards.map((board) => (
             <Link
               key={board.id}
               href={boardHref(board, boards)}
+              prefetch
+              onPointerEnter={() => preloadBoard(board)}
+              onFocus={() => preloadBoard(board)}
               onClick={() => choose(board)}
               aria-current={board.id === activeId ? 'page' : undefined}
               className={`hover:bg-card-hover block truncate px-4 py-2 text-sm ${

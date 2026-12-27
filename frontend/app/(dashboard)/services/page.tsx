@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { PlusIcon } from '@heroicons/react/24/outline'
 import {
@@ -23,17 +23,18 @@ import { DraggableServiceManagementCard } from '@/components/DraggableServiceMan
 import { ServiceManagementCardPresentation } from '@/components/ServiceManagementCardPresentation'
 import DiscoveredTray from '@/components/DiscoveredTray'
 import { buildGroupMonitoringMap, isServiceEffectivelyMonitored } from '@/lib/monitoring'
+import { useRemembered } from '@/lib/page-memory'
 import { mergeTiles, reorderTiles, splitTiles, tileKey, toTilePositions } from '@/lib/tiles'
 
 export default function ServicesPage() {
   const readOnly = !canEdit(useConfigFile())
-  const [services, setServices] = useState<Service[]>([])
-  const [groups, setGroups] = useState<Group[]>([])
+  const [services, setServices, known] = useRemembered<Service[]>('services-page', [])
+  const [groups, setGroups] = useRemembered<Group[]>('services-page-groups', [])
   // Widgets are not shown here, but share positions with services, so the
-  // order can only be saved once they are loaded
+  // order can only be saved once both are loaded; null: not known yet
   const [widgets, setWidgets] = useState<Widget[]>([])
-  const [widgetsLoaded, setWidgetsLoaded] = useState(false)
-  const [isLoading, setIsLoading] = useState(true)
+  const [tilesLoaded, setTilesLoaded] = useState<boolean | null>(null)
+  const [isLoading, setIsLoading] = useState(!known)
   const [error, setError] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
 
@@ -52,12 +53,12 @@ export default function ServicesPage() {
     })
   )
 
+  const load = useRef<Promise<void>>(undefined)
   useEffect(() => {
-    fetchServices()
+    load.current = fetchServices()
   }, [])
 
   const fetchServices = async () => {
-    setIsLoading(true)
     setError('')
 
     try {
@@ -89,10 +90,12 @@ export default function ServicesPage() {
 
       if (widgetsSettled.status === 'fulfilled' && widgetsSettled.value.data) {
         setWidgets(widgetsSettled.value.data)
-        setWidgetsLoaded(true)
       } else {
         console.error('Failed to fetch widgets:', widgetsSettled)
       }
+      setTilesLoaded(
+        [servicesSettled, widgetsSettled].every((r) => r.status === 'fulfilled' && !!r.value.data)
+      )
     } catch (error) {
       console.error('Failed to fetch services:', error)
       const message =
@@ -109,13 +112,15 @@ export default function ServicesPage() {
     }
 
     try {
+      // A load under way would bring the service back
+      await load.current
       const response = await api.deleteService(id)
 
       if (response.error) {
         alert(`Failed to delete service: ${response.error.message}`)
       } else {
         // Remove from list
-        setServices(services.filter((s) => s.id !== id))
+        setServices((prev) => prev.filter((s) => s.id !== id))
       }
     } catch (error) {
       console.error('Failed to delete service:', error)
@@ -134,11 +139,11 @@ export default function ServicesPage() {
 
     setActiveId(null)
 
-    if (!over || active.id === over.id) {
+    if (!over || active.id === over.id || tilesLoaded === null) {
       return
     }
 
-    if (!widgetsLoaded) {
+    if (!tilesLoaded) {
       setError('Widgets could not be loaded, so the new order cannot be saved. Reload the page.')
       return
     }
@@ -185,7 +190,7 @@ export default function ServicesPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-96 items-center justify-center">
+      <div className="animate-appear-late flex min-h-96 items-center justify-center">
         <div className="wallpaper-panel text-center">
           <div className="border-primary mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-t-2 border-b-2"></div>
           <p className="text-text-secondary">Loading services...</p>
@@ -232,7 +237,13 @@ export default function ServicesPage() {
       )}
 
       {!readOnly && (
-        <DiscoveredTray onAdded={(service) => setServices((prev) => [...prev, service])} />
+        <DiscoveredTray
+          onAdded={async (service) => {
+            // A load under way may not have the service yet, and would drop it
+            await load.current
+            setServices((prev) => [...prev.filter((s) => s.id !== service.id), service])
+          }}
+        />
       )}
 
       {/* Services grid */}

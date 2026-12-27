@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Undo what an assistant did.** Settings → AI assistants lists its changes of the last 7 days, with undo and redo. (#342)
 - **Connect an assistant with only the URL.** Nimbus is now an OAuth server for its own MCP endpoint, with client ID metadata documents (CIMD) and dynamic client registration: enter the URL, sign in, and choose what the app may do. This needs HTTPS, except on localhost. See [docs/MCP.md](docs/MCP.md#connect-with-only-the-url). (#342)
 
+### Changed
+
+- **Pages, boards and groups switch at once, with a short fade.** A page or board you opened before shows what it had right away and refreshes behind that; a board you point at already loads before you click. The spinner only shows when a load takes longer than a moment. With "reduce motion" on in your system there is no fade. (#348)
+
 ### Security
 
 - The hidden value of a header in a Custom API widget no longer goes along when the widget is pointed at another host or port. (#342)

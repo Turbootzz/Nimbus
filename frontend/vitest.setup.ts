@@ -1,6 +1,7 @@
 import { expect, afterEach, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import * as matchers from '@testing-library/jest-dom/matchers'
+import { forgetPages } from '@/lib/page-memory'
 
 // Every render gets the English messages, like the root layout gives the
 // app; a missing message or a broken one fails the test instead of
@@ -38,9 +39,10 @@ vi.mock('@testing-library/react', async (importOriginal) => {
 // Extend Vitest's expect with jest-dom matchers
 expect.extend(matchers)
 
-// Cleanup after each test
+// Cleanup after each test; what a page remembers must not reach the next one
 afterEach(() => {
   cleanup()
+  forgetPages()
 })
 
 // Set environment variables for tests

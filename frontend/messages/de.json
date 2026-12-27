@@ -583,6 +583,7 @@
       "loading": "Dashboard wird geladen...",
       "readOnlyShared": "Schreibgeschützt: geteiltes Board",
       "widgetsFailed": "Widgets konnten nicht geladen werden. Lade die Seite neu, um sie zu sehen; bis dahin kann die Reihenfolge nicht geändert werden.",
+      "refreshFailed": "Dieses Board konnte nicht aktualisiert werden und ist möglicherweise veraltet. Lade die Seite neu, um es zu bearbeiten.",
       "emptyGroup": {
         "title": "Noch nichts in dieser Gruppe",
         "description": "Füge dieser Gruppe einen Dienst oder ein Widget hinzu, um es hier zu sehen.",

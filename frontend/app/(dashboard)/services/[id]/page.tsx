@@ -138,7 +138,7 @@ export default function ServiceDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="animate-appear-late flex min-h-screen items-center justify-center">
         <div className="text-text-secondary wallpaper-panel">Loading...</div>
       </div>
     )

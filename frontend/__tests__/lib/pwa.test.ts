@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { API_CACHE, bindApiCacheTo, clearApiCache } from '@/lib/pwa'
 import { api } from '@/lib/api'
 import { getLastBoard, setLastBoard } from '@/lib/boards'
+import { pageMemory } from '@/lib/page-memory'
 
 describe('offline cache owner', () => {
   const deleteCache = vi.fn(async () => true)
@@ -36,6 +37,30 @@ describe('offline cache owner', () => {
     setLastBoard('b-lab')
     await bindApiCacheTo('user-c') // a session change no purge saw
     expect(getLastBoard()).toBeNull()
+  })
+
+  it('forgets what the pages of the last user showed', async () => {
+    await bindApiCacheTo('user-a')
+    pageMemory().set('services:', ['a'])
+    await bindApiCacheTo('user-a')
+    expect(pageMemory().size).toBe(1)
+    await clearApiCache() // user B signs in
+    expect(pageMemory().size).toBe(0)
+
+    await bindApiCacheTo('user-b')
+    pageMemory().set('services:', ['b'])
+    localStorage.removeItem('offlineCacheOwner') // so only the pages know of B
+    await bindApiCacheTo('user-c')
+    expect(pageMemory().size).toBe(0)
+  })
+
+  it('knows whose pages it has after a purge', async () => {
+    await bindApiCacheTo('user-a')
+    await bindApiCacheTo('user-b') // purges the copy of A
+    pageMemory().set('services:', ['b'])
+    localStorage.setItem('offlineCacheOwner', 'user-c') // C signs in, in another tab
+    await bindApiCacheTo('user-c')
+    expect(pageMemory().size).toBe(0)
   })
 
   it('keeps what a new user synced after signing in', async () => {
