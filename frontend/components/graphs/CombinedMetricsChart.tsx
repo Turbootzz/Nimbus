@@ -20,6 +20,7 @@ export default function CombinedMetricsChart({
   const [timeRange, setTimeRange] = useRemembered<TimeRangeOption>('metrics-range', '24h')
   const [loaded, setLoaded] = useRemembered<{
     range: TimeRangeOption
+    ids: string[]
     metrics: { [key: string]: MetricsResponse }
   } | null>('metrics-chart', null)
   // Not those of another range, or of a service that is gone from the list
@@ -28,7 +29,9 @@ export default function CombinedMetricsChart({
       serviceIds.includes(id)
     )
   )
-  const loading = serviceIds.length > 0 && loaded?.range !== timeRange
+  const loading =
+    serviceIds.length > 0 &&
+    !(loaded?.range === timeRange && serviceIds.every((id) => loaded.ids.includes(id)))
   // The list is a new array on every render of the page
   const idList = serviceIds.join(',')
 
@@ -42,8 +45,9 @@ export default function CombinedMetricsChart({
 
   useEffect(() => {
     let cancelled = false
+    const ids = idList.split(',')
     const fetchAllMetrics = async () => {
-      const metricsPromises = idList.split(',').map(async (serviceId) => {
+      const metricsPromises = ids.map(async (serviceId) => {
         try {
           const url = `${API_URL}/metrics/${serviceId}?range=${timeRange}&interval=5`
           const response = await fetch(url, {
@@ -72,7 +76,7 @@ export default function CombinedMetricsChart({
         }
       })
 
-      if (!cancelled) setLoaded({ range: timeRange, metrics: metricsMap })
+      if (!cancelled) setLoaded({ range: timeRange, ids, metrics: metricsMap })
     }
 
     if (idList) {

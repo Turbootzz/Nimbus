@@ -465,6 +465,27 @@ describe('DashboardView', () => {
     expect(store['nimbus-last-board']).toBe('')
   })
 
+  it('moves the user on when the page of a withdrawn board drops the view first', async () => {
+    await loadBoards([home, family])
+    params = { slug: 'family' }
+    vi.mocked(api.getServices).mockResolvedValue({ error: { message: 'Board not found' } })
+    vi.mocked(api.getBoards).mockResolvedValue({ data: [home] })
+    render(<BoardPage />)
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/dashboard'))
+  })
+
+  it('leaves the user where they went while the boards load again', async () => {
+    let boardsIn!: (response: { data: Board[] }) => void
+    await loadBoards([home, family])
+    vi.mocked(api.getBoards).mockReturnValueOnce(new Promise((resolve) => (boardsIn = resolve)))
+    vi.mocked(api.getServices).mockResolvedValue({ error: { message: 'Board not found' } })
+    render(<DashboardView board={family} />)
+    await waitFor(() => expect(boardsIn).toBeDefined())
+    window.history.replaceState(null, '', '/services')
+    await act(async () => boardsIn({ data: [home] }))
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('moves nobody who left before a board turns out to be withdrawn', async () => {
     let answer!: (response: { error: { message: string } }) => void
     vi.mocked(api.getServices).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))

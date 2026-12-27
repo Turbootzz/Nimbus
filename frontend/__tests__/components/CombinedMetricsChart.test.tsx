@@ -51,6 +51,10 @@ describe('CombinedMetricsChart', () => {
     // A service that is gone does not count while the rest loads again
     rerender(chart(['a']))
     expect(screen.queryByText('14')).not.toBeInTheDocument()
+    expect(screen.queryByText(LOADING)).not.toBeInTheDocument()
+    // One that is new does: no total without it
+    rerender(chart(['a', 'c']))
+    expect(screen.getByText(LOADING)).toBeInTheDocument()
   })
 
   it('shows what it had when it opens again, but not under another range', async () => {

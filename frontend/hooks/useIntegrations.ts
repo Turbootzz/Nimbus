@@ -9,7 +9,8 @@ import type { Integration, IntegrationKindMeta } from '@/types'
 /**
  * The user's integrations and the kinds the server supports. While they load,
  * these are the ones a page had before; isLoading is still true then, so what
- * edits them can wait for the current ones.
+ * edits them can wait for the current ones. When that load fails, they go: an
+ * edit would save old settings over newer ones.
  */
 export function useIntegrations() {
   const [integrations, setIntegrations] = useRemembered<Integration[]>('integrations', [])
@@ -19,6 +20,7 @@ export function useIntegrations() {
 
   // An answer that a newer load overtook is dropped
   const loads = useRef(0)
+  const confirmed = useRef(false)
   const reload = useCallback(async () => {
     const current = ++loads.current
     try {
@@ -29,7 +31,12 @@ export function useIntegrations() {
       if (current !== loads.current) return
       const failed = integrationsResponse.error || kindsResponse.error
       setError(failed ? failed.message : null)
-      if (integrationsResponse.data) setIntegrations(integrationsResponse.data)
+      if (integrationsResponse.data) {
+        confirmed.current = true
+        setIntegrations(integrationsResponse.data)
+      } else if (!confirmed.current) {
+        setIntegrations([])
+      }
       if (kindsResponse.data) setKinds(kindsResponse.data)
     } catch (err) {
       if (current !== loads.current) return

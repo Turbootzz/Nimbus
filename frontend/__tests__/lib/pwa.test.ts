@@ -6,6 +6,7 @@ import { pageMemory } from '@/lib/page-memory'
 
 describe('offline cache owner', () => {
   const deleteCache = vi.fn(async () => true)
+  const reload = vi.fn()
 
   beforeEach(() => {
     const store = new Map<string, string>()
@@ -16,6 +17,8 @@ describe('offline cache owner', () => {
     })
     deleteCache.mockClear()
     vi.stubGlobal('caches', { delete: deleteCache })
+    reload.mockClear()
+    vi.spyOn(window.location, 'reload').mockImplementation(reload)
   })
 
   it('drops the offline copy when another user turns out to be signed in', async () => {
@@ -52,6 +55,21 @@ describe('offline cache owner', () => {
     localStorage.removeItem('offlineCacheOwner') // so only the pages know of B
     await bindApiCacheTo('user-c')
     expect(pageMemory().size).toBe(0)
+  })
+
+  it('starts over when another user was signed in behind an open page', async () => {
+    await bindApiCacheTo('user-a')
+    await bindApiCacheTo('user-a')
+    expect(reload).not.toHaveBeenCalled()
+    await bindApiCacheTo('user-b') // the cookie was swapped
+    expect(reload).toHaveBeenCalledTimes(1)
+    localStorage.setItem('offlineCacheOwner', 'user-c') // or another tab signed in
+    await bindApiCacheTo('user-c')
+    expect(reload).toHaveBeenCalledTimes(2)
+
+    await clearApiCache() // signing in here goes to a new page already
+    await bindApiCacheTo('user-d')
+    expect(reload).toHaveBeenCalledTimes(2)
   })
 
   it('knows whose pages it has after a purge', async () => {
