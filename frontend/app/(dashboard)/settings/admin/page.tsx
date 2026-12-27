@@ -93,7 +93,7 @@ export default function AdminSettingsPage() {
   // Show loading while checking auth or loading settings
   if (isCheckingAuth || isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="animate-appear-late flex min-h-screen items-center justify-center">
         <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
       </div>
     )

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { MetricsResponse, TimeRangeOption } from '@/types'
 import UptimeChart from './UptimeChart'
+import { useRemembered } from '@/lib/page-memory'
 import { getApiUrl } from '@/lib/utils/api-url'
 
 const API_URL = getApiUrl()
@@ -16,9 +17,12 @@ export default function CombinedMetricsChart({
   serviceIds,
   serviceNames,
 }: CombinedMetricsChartProps) {
-  const [allMetrics, setAllMetrics] = useState<{ [key: string]: MetricsResponse }>({})
-  const [loading, setLoading] = useState(serviceIds.length > 0)
-  const [timeRange, setTimeRange] = useState<TimeRangeOption>('24h')
+  const [allMetrics, setAllMetrics, known] = useRemembered<{ [key: string]: MetricsResponse }>(
+    'metrics-chart',
+    {}
+  )
+  const [timeRange, setTimeRange] = useRemembered<TimeRangeOption>('metrics-range', '24h')
+  const [loading, setLoading] = useState(serviceIds.length > 0 && !known)
 
   const timeRangeOptions: { value: TimeRangeOption; label: string }[] = [
     { value: '1h', label: 'Last Hour' },
@@ -30,7 +34,6 @@ export default function CombinedMetricsChart({
 
   useEffect(() => {
     const fetchAllMetrics = async () => {
-      setLoading(true)
       const metricsPromises = serviceIds.map(async (serviceId) => {
         try {
           const url = `${API_URL}/metrics/${serviceId}?range=${timeRange}&interval=5`
@@ -67,7 +70,7 @@ export default function CombinedMetricsChart({
     if (serviceIds.length > 0) {
       fetchAllMetrics()
     }
-  }, [serviceIds, timeRange])
+  }, [serviceIds, timeRange, setAllMetrics])
 
   // Calculate combined stats
   const combinedStats = Object.values(allMetrics).reduce(
@@ -186,7 +189,11 @@ export default function CombinedMetricsChart({
           {timeRangeOptions.map((option) => (
             <button
               key={option.value}
-              onClick={() => setTimeRange(option.value)}
+              onClick={() => {
+                if (option.value === timeRange) return
+                setLoading(true)
+                setTimeRange(option.value)
+              }}
               className={`shrink-0 rounded px-2.5 py-1 text-xs sm:px-3 sm:text-sm ${
                 timeRange === option.value
                   ? 'bg-primary text-white'

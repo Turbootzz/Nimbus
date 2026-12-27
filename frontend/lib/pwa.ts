@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { forgetLastBoard } from '@/lib/boards'
+import { bindPagesTo, forgetPages } from '@/lib/page-memory'
 
 // Shared with the service worker; public/sw-routing.js holds the same values
 // (a test keeps them equal)
@@ -10,13 +11,15 @@ export const CACHED_AT_HEADER = 'X-Nimbus-Cached-At'
 const CACHE_OWNER_KEY = 'offlineCacheOwner'
 
 /**
- * Drops the API responses kept for offline use, and the board opened last.
+ * Drops the API responses kept for offline use, what the pages remember, and
+ * the board opened last.
  * Called when the session changes (login, logout, 401) so one user's
  * dashboard never shows up for the next on a shared device. Never throws.
  */
 export async function clearApiCache(): Promise<void> {
   if (typeof window === 'undefined') return
   forgetLastBoard()
+  forgetPages()
   try {
     // Also keeps responses still in flight in any worker out of the new cache:
     // the worker stores them in the cache it opened before they went out
@@ -29,12 +32,14 @@ export async function clearApiCache(): Promise<void> {
 }
 
 /**
- * Ties the offline copy to a user: when someone else turns out to be signed in
- * (a session change no purge saw, such as a swapped cookie), it is dropped.
+ * Ties the offline copy, and what the pages remember, to a user: when someone
+ * else turns out to be signed in (a session change no purge saw, such as a
+ * swapped cookie), it is dropped.
  * Never throws.
  */
 export async function bindApiCacheTo(userId: string): Promise<void> {
   if (typeof window === 'undefined') return
+  bindPagesTo(userId)
   try {
     const owner = localStorage.getItem(CACHE_OWNER_KEY)
     // No owner: every purge clears it, so what is cached now is this user's

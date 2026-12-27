@@ -10,6 +10,7 @@ import SearchButton from '@/components/SearchButton'
 import { useTopBarWeather } from '@/lib/dashboard-store'
 import { describeWeather } from '@/lib/weather'
 import { useWeatherLabel } from '@/hooks/useWeatherLabel'
+import { useHomeHref } from '@/hooks/useBoards'
 import BoardSwitcher from '@/components/boards/BoardSwitcher'
 
 // Time and date, rendered after mount so server and browser agree
@@ -78,7 +79,7 @@ export default function CanvasTopBar() {
       <h1 className="sr-only">{t('heading')}</h1>
       <div className="mx-auto grid h-16 max-w-screen-2xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex max-w-full min-w-0 items-center gap-3 justify-self-start sm:gap-4">
-          <Link href="/dashboard" className="flex shrink-0 items-center gap-2">
+          <Link href={useHomeHref()} prefetch className="flex shrink-0 items-center gap-2">
             <NimbusLogo size={28} />
             <span className="text-text-primary hidden text-lg font-semibold sm:inline">Nimbus</span>
           </Link>

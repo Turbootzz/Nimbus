@@ -8,7 +8,7 @@ import ServiceForm from '@/components/ServiceForm'
 import WidgetModal from '@/components/widgets/WidgetModal'
 import BoardPage from '@/app/(dashboard)/board/[slug]/page'
 import NewServicePage from '@/app/(dashboard)/services/new/page'
-import { getBoardsSnapshot, refreshBoards, resetBoards } from '@/hooks/useBoards'
+import { getBoardsSnapshot, refreshBoards, resetBoards, useHomeHref } from '@/hooks/useBoards'
 import { setBoardOnScreen, useBoardReadOnly } from '@/lib/dashboard-store'
 import { api } from '@/lib/api'
 import { announceDashboardChange } from '@/lib/user-events'
@@ -415,6 +415,36 @@ describe('DashboardView', () => {
     expect(replace).not.toHaveBeenCalled()
   })
 
+  it('shows a board that was open before at once, and takes no move until it is refreshed', async () => {
+    const s2 = { ...service, id: 's2', position: 1 }
+    vi.mocked(api.getServices).mockResolvedValueOnce({ data: [service, s2] })
+    const first = render(<DashboardView board={lab} />)
+    await screen.findByText('s1')
+    first.unmount()
+
+    let refresh!: (response: { data: Service[] }) => void
+    vi.mocked(api.getServices).mockReturnValueOnce(new Promise((resolve) => (refresh = resolve)))
+    render(<DashboardView board={lab} />)
+    expect(shown()).toEqual(['s1', 's2'])
+    fireEvent.click(screen.getByRole('button', { name: /^Edit$/ }))
+    await drop('service:s1', 'service:s2')
+    expect(shown()).toEqual(['s1', 's2'])
+    expect(api.reorderTiles).not.toHaveBeenCalled()
+
+    await act(async () => refresh({ data: [s2] }))
+    expect(shown()).toEqual(['s2'])
+  })
+
+  it('shows nothing of the default board on the way to the board opened last', async () => {
+    await loadBoards([home, lab])
+    store['nimbus-last-board'] = 'b-lab'
+    render(<DashboardView />)
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/board/lab'))
+    await waitFor(() => expect(api.getServices).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByText('s1')).not.toBeInTheDocument()
+  })
+
   it('refetches a kiosk every five minutes without the spinner', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     window.history.replaceState(null, '', '/board/lab?kiosk=1')
@@ -628,6 +658,19 @@ describe('DashboardView', () => {
 })
 
 describe('the boards list', () => {
+  it('links the dashboard to the board opened last', async () => {
+    await loadBoards([home, lab])
+    const Probe = () => <a href={useHomeHref()}>Dashboard</a>
+    store['nimbus-last-board'] = 'b-lab'
+    const { unmount } = render(<Probe />)
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/board/lab')
+    unmount()
+
+    store['nimbus-last-board'] = ''
+    render(<Probe />)
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/dashboard')
+  })
+
   it('loads again when the boards changed during a load', async () => {
     let answer!: (response: { data: Board[] }) => void
     vi.mocked(api.getBoards).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))

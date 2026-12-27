@@ -106,7 +106,7 @@ export default function ProfilePage() {
 
   if (isLoading) {
     return (
-      <div className="p-4 sm:p-6">
+      <div className="animate-appear-late p-4 sm:p-6">
         <h1
           className="wallpaper-panel mb-4 text-2xl font-bold sm:text-3xl"
           style={{ color: 'var(--color-text-primary)' }}

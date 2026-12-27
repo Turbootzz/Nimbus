@@ -2,15 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
+import { useRemembered } from '@/lib/page-memory'
 import { onDashboardChange } from '@/lib/user-events'
 import type { Integration, IntegrationKindMeta } from '@/types'
 
 /**
- * The user's integrations and the kinds the server supports
+ * The user's integrations and the kinds the server supports. While they load,
+ * these are the ones a page had before.
  */
 export function useIntegrations() {
-  const [integrations, setIntegrations] = useState<Integration[]>([])
-  const [kinds, setKinds] = useState<IntegrationKindMeta[]>([])
+  const [integrations, setIntegrations] = useRemembered<Integration[]>('integrations', [])
+  const [kinds, setKinds] = useRemembered<IntegrationKindMeta[]>('integration-kinds', [])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -34,7 +36,7 @@ export function useIntegrations() {
     } finally {
       if (current === loads.current) setIsLoading(false)
     }
-  }, [])
+  }, [setIntegrations, setKinds])
 
   useEffect(() => {
     reload()

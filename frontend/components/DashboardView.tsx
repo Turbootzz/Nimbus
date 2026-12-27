@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { startTransition, useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { ServerIcon, PlusIcon } from '@heroicons/react/24/outline'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -48,7 +48,17 @@ import {
 import { refreshBoards, useBoards } from '@/hooks/useBoards'
 import { onDashboardChange } from '@/lib/user-events'
 import { useKiosk } from '@/hooks/useKiosk'
-import { BOARD_NOT_FOUND, boardHref, defaultBoard, getLastBoard, homeRedirect } from '@/lib/boards'
+import {
+  BOARD_NOT_FOUND,
+  boardHref,
+  boardKeys,
+  boardParam,
+  defaultBoard,
+  getLastBoard,
+  homeRedirect,
+} from '@/lib/boards'
+import { loadBoard, requestBoard } from '@/lib/board-data'
+import { useRemembered } from '@/lib/page-memory'
 import StatusStrip from '@/components/StatusStrip'
 import DiscoveredTray from '@/components/DiscoveredTray'
 import ServiceCard from '@/components/ServiceCard'
@@ -89,11 +99,11 @@ function toStringId(id: string | number): string {
   return typeof id === 'string' ? id : String(id)
 }
 
-// The spinner of a board that is loading
+// The spinner of a board that is loading; not for a load that is over at once
 export function DashboardLoading() {
   const t = useTranslations('dashboard.view')
   return (
-    <div className="flex min-h-96 items-center justify-center">
+    <div className="animate-appear-late flex min-h-96 items-center justify-center">
       <div className="wallpaper-panel text-center">
         <div className="border-primary mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-t-2 border-b-2"></div>
         <p className="text-text-secondary">{t('loading')}</p>
@@ -128,18 +138,23 @@ export default function DashboardView({ board }: DashboardViewProps) {
   const layoutMode = useLayoutMode()
   const router = useRouter()
   const kiosk = useKiosk()
-  // The default board is read without a board ID, exactly as before boards
-  // existed (and as the offline cache stores it)
-  const boardId = board && !(board.owned && board.is_default) ? board.id : undefined
+  const boardId = boardParam(board)
   const viewer = !!board && !board.owned
-  const [services, setServices] = useState<Service[]>([])
-  const [widgets, setWidgets] = useState<Widget[]>([])
+  // A board that was open before shows what it had, until the load is in
+  const keys = boardKeys(boardId)
+  const [services, setServices, servicesKnown] = useRemembered<Service[]>(keys.services, [])
+  const [widgets, setWidgets, widgetsKnown] = useRemembered<Widget[]>(keys.widgets, [])
   // Reordering saves every tile, so it waits until widgets are loaded
-  const [widgetsLoaded, setWidgetsLoaded] = useState(false)
-  const [widgetTypes, setWidgetTypes] = useState<WidgetTypeMeta[]>([])
-  const [groups, setGroups] = useState<Group[]>([])
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [widgetsLoaded, setWidgetsLoaded] = useState(widgetsKnown)
+  const [widgetTypes, setWidgetTypes] = useRemembered<WidgetTypeMeta[]>('widget-types', [])
+  const [groups, setGroups, groupsKnown] = useRemembered<Group[]>(keys.groups, [])
+  // Every board remembers its own group
+  const groupKey = boardId ? `selectedGroupId:${boardId}` : 'selectedGroupId'
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : localStorage.getItem(groupKey)
+  )
+  const known = servicesKnown && groupsKnown
+  const [isLoading, setIsLoading] = useState(!known)
   // Shared with the canvas top bar, whose user menu also toggles it
   // A dashboard locked by a config file, a board someone else shares and a
   // kiosk never enter edit mode, which is what shows every edit, delete,
@@ -293,17 +308,6 @@ export default function DashboardView({ board }: DashboardViewProps) {
     })
   )
 
-  // Every board remembers its own group
-  const groupKey = boardId ? `selectedGroupId:${boardId}` : 'selectedGroupId'
-
-  // Load selected group from localStorage
-  useEffect(() => {
-    const saved = localStorage.getItem(groupKey)
-    if (saved) {
-      setSelectedGroupId(saved)
-    }
-  }, [groupKey])
-
   // Save selected group to localStorage
   useEffect(() => {
     if (selectedGroupId) {
@@ -313,9 +317,11 @@ export default function DashboardView({ board }: DashboardViewProps) {
     }
   }, [selectedGroupId, groupKey])
 
-  // Fetch services and groups
+  // Fetch services and groups. No tile moves on a remembered board until its
+  // refresh is in (refetching).
   useEffect(() => {
-    fetchData()
+    if (known) refetch()
+    else fetchData()
   }, [])
 
   // A kiosk refetches now and then, quietly. Keyed on kiosk: a hydrated page
@@ -355,17 +361,20 @@ export default function DashboardView({ board }: DashboardViewProps) {
     } catch (error) {
       console.error('Failed to poll health:', error)
     }
-  }, [boardId, kiosk, router])
+  }, [boardId, kiosk, router, setServices])
 
-  const applyServiceStatus = useCallback((event: ServiceStatusEvent) => {
-    setServices((prev) =>
-      prev.map((s) =>
-        s.id === event.id
-          ? mergeHealthData(s, { status: event.status, response_time: event.response_time })
-          : s
+  const applyServiceStatus = useCallback(
+    (event: ServiceStatusEvent) => {
+      setServices((prev) =>
+        prev.map((s) =>
+          s.id === event.id
+            ? mergeHealthData(s, { status: event.status, response_time: event.response_time })
+            : s
+        )
       )
-    )
-  }, [])
+    },
+    [setServices]
+  )
 
   // KPI definitions per integration, for service tiles linked to one. A
   // viewer gets them with the owner's integrations on the board.
@@ -424,16 +433,17 @@ export default function DashboardView({ board }: DashboardViewProps) {
   // with nothing on their own board, the board shared with them. Once, on
   // arrival; never in a kiosk, whose URL says which board it shows.
   const { boards, loaded: boardsLoaded } = useBoards()
-  const homeChecked = useRef(false)
+  const [homeChecked, setHomeChecked] = useState(!!board)
+  const [lastBoard] = useState(getLastBoard)
+  // An empty board is only known once it is loaded
+  const isEmpty = !isLoading && services.length + widgets.length === 0
+  const homeBoard =
+    kiosk || homeChecked || !boardsLoaded ? undefined : homeRedirect(boards, lastBoard, isEmpty)
   useEffect(() => {
-    if (board || kiosk || homeChecked.current || !boardsLoaded) return
-    const lastBoard = getLastBoard()
-    // An empty board is only known once it is loaded
-    if (lastBoard === null && isLoading) return
-    homeChecked.current = true
-    const target = homeRedirect(boards, lastBoard, services.length + widgets.length === 0)
-    if (target) router.replace(boardHref(target, boards))
-  }, [board, kiosk, boards, boardsLoaded, isLoading, services, widgets, router])
+    if (kiosk || homeChecked || !boardsLoaded) return
+    if (homeBoard) router.replace(boardHref(homeBoard, boards))
+    else if (lastBoard !== null || !isLoading) setHomeChecked(true)
+  }, [kiosk, homeChecked, boardsLoaded, homeBoard, boards, lastBoard, isLoading, router])
 
   // Auto-select default group when groups load
   useEffect(() => {
@@ -465,11 +475,9 @@ export default function DashboardView({ board }: DashboardViewProps) {
     const current = ++loads.current
     if (!silent) setIsLoading(true)
     try {
-      const [servicesResponse, groupsResponse, widgetsResponse, widgetTypesResponse] =
+      const [[servicesResponse, groupsResponse, widgetsResponse], widgetTypesResponse] =
         await Promise.all([
-          api.getServices(boardId),
-          api.getGroups(boardId),
-          api.getWidgets(boardId),
+          silent ? requestBoard(boardId) : loadBoard(boardId),
           api.getWidgetTypes(),
         ])
       if (current !== loads.current) return
@@ -710,7 +718,8 @@ export default function DashboardView({ board }: DashboardViewProps) {
 
   // Group handlers
   const handleSelectGroup = useCallback((groupId: string | null) => {
-    setSelectedGroupId(groupId)
+    // A transition: the layout fades it in
+    startTransition(() => setSelectedGroupId(groupId))
   }, [])
 
   const handleCreateGroup = useCallback(() => {
@@ -900,8 +909,13 @@ export default function DashboardView({ board }: DashboardViewProps) {
   }
 
   // Without a cached choice, tabs or sections is only known once the
-  // preferences are in; waiting avoids showing one and then the other
-  if (isLoading || (preferencesLoading && enableServiceGrouping && groupDisplay === null)) {
+  // preferences are in; waiting avoids showing one and then the other. A
+  // board the user is sent on from does not show either.
+  if (
+    isLoading ||
+    homeBoard ||
+    (preferencesLoading && enableServiceGrouping && groupDisplay === null)
+  ) {
     return <DashboardLoading />
   }
 

@@ -21,6 +21,8 @@ import { toggleEditMode, useBoardReadOnly, useEditMode } from '@/lib/dashboard-s
 import { openBoardManager } from '@/components/boards/BoardManager'
 import InstallAppMenuItem from '@/components/InstallAppMenuItem'
 import { useHoverStyle, hoverStyles } from '@/hooks/useHoverStyle'
+import { useHomeHref } from '@/hooks/useBoards'
+import { useRemembered } from '@/lib/page-memory'
 import { useConfigFile } from '@/hooks/useConfigFile'
 import { canEdit } from '@/lib/config-file'
 import type { User } from '@/types'
@@ -33,9 +35,10 @@ interface UserMenuProps {
 
 export default function UserMenu({ withNavigation = false }: UserMenuProps) {
   const t = useTranslations('layout')
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser, userKnown] = useRemembered<User | null>('user', null)
+  const home = useHomeHref()
   const [isOpen, setIsOpen] = useState(false)
-  const [isLoading, setIsLoading] = useState(true)
+  const [isLoading, setIsLoading] = useState(!userKnown)
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuId = useId()
@@ -70,7 +73,7 @@ export default function UserMenu({ withNavigation = false }: UserMenuProps) {
       stopListening()
       document.removeEventListener('mousedown', handleClickOutside)
     }
-  }, [])
+  }, [setUser])
 
   const handleSignOut = useCallback(() => {
     api.logout()
@@ -166,7 +169,7 @@ export default function UserMenu({ withNavigation = false }: UserMenuProps) {
       {isOpen && (
         <div
           id={menuId}
-          className="absolute right-0 mt-2 w-56 rounded-md border shadow-lg"
+          className="animate-appear absolute right-0 mt-2 w-56 rounded-md border shadow-lg"
           style={{
             backgroundColor: 'var(--color-card)',
             borderColor: 'var(--color-card-border)',
@@ -175,10 +178,11 @@ export default function UserMenu({ withNavigation = false }: UserMenuProps) {
           <div className="py-1">
             {withNavigation && (
               <>
-                {mainNavigation(user?.role === 'admin').map((item) => (
+                {mainNavigation(user?.role === 'admin', home).map((item) => (
                   <Link
-                    key={item.href}
+                    key={item.id}
                     href={item.href}
+                    prefetch
                     onClick={() => setIsOpen(false)}
                     className="flex w-full items-center px-4 py-2 text-sm transition-colors"
                     style={{ color: 'var(--color-text-primary)' }}

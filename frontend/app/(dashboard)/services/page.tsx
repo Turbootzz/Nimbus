@@ -23,17 +23,18 @@ import { DraggableServiceManagementCard } from '@/components/DraggableServiceMan
 import { ServiceManagementCardPresentation } from '@/components/ServiceManagementCardPresentation'
 import DiscoveredTray from '@/components/DiscoveredTray'
 import { buildGroupMonitoringMap, isServiceEffectivelyMonitored } from '@/lib/monitoring'
+import { useRemembered } from '@/lib/page-memory'
 import { mergeTiles, reorderTiles, splitTiles, tileKey, toTilePositions } from '@/lib/tiles'
 
 export default function ServicesPage() {
   const readOnly = !canEdit(useConfigFile())
-  const [services, setServices] = useState<Service[]>([])
-  const [groups, setGroups] = useState<Group[]>([])
+  const [services, setServices, known] = useRemembered<Service[]>('services-page', [])
+  const [groups, setGroups] = useRemembered<Group[]>('services-page-groups', [])
   // Widgets are not shown here, but share positions with services, so the
   // order can only be saved once they are loaded
   const [widgets, setWidgets] = useState<Widget[]>([])
   const [widgetsLoaded, setWidgetsLoaded] = useState(false)
-  const [isLoading, setIsLoading] = useState(true)
+  const [isLoading, setIsLoading] = useState(!known)
   const [error, setError] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
 
@@ -57,7 +58,6 @@ export default function ServicesPage() {
   }, [])
 
   const fetchServices = async () => {
-    setIsLoading(true)
     setError('')
 
     try {
@@ -185,7 +185,7 @@ export default function ServicesPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-96 items-center justify-center">
+      <div className="animate-appear-late flex min-h-96 items-center justify-center">
         <div className="wallpaper-panel text-center">
           <div className="border-primary mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-t-2 border-b-2"></div>
           <p className="text-text-secondary">Loading services...</p>

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
-import { BOARD_NOT_FOUND } from '@/lib/boards'
+import { BOARD_NOT_FOUND, boardKeys } from '@/lib/boards'
+import { useRemembered } from '@/lib/page-memory'
 import { announceDashboardChange } from '@/lib/user-events'
 import { getApiUrl } from '@/lib/utils/api-url'
 import type { ServiceStatusEvent, Snapshot } from '@/types'
@@ -24,7 +25,7 @@ export function snapshotKey(kind: Snapshot['source_kind'], id: string): string {
 
 // Adds loaded snapshots, keeping any newer one that arrived over the stream
 // while the request was running
-function mergeNewer(current: SnapshotMap, loaded: Snapshot[]): SnapshotMap {
+export function mergeNewer(current: SnapshotMap, loaded: Snapshot[]): SnapshotMap {
   const merged = { ...current }
   for (const snap of loaded) {
     const key = snapshotKey(snap.source_kind, snap.source_id)
@@ -53,7 +54,7 @@ interface DashboardStreamOptions {
  * while disconnected.
  */
 export function useDashboardStream({ boardId, onServiceStatus, onResync }: DashboardStreamOptions) {
-  const [snapshots, setSnapshots] = useState<SnapshotMap>({})
+  const [snapshots, setSnapshots] = useRemembered<SnapshotMap>(boardKeys(boardId).snapshots, {})
   const [connected, setConnected] = useState(false)
 
   // Keep the latest callbacks without reconnecting when they change
@@ -176,7 +177,7 @@ export function useDashboardStream({ boardId, onServiceStatus, onResync }: Dashb
       clearTimeout(loadTimer)
       stopPolling()
     }
-  }, [])
+  }, [setSnapshots])
 
   return { snapshots, connected }
 }

@@ -125,7 +125,7 @@ export default function IntegrationsPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-96 items-center justify-center">
+      <div className="animate-appear-late flex min-h-96 items-center justify-center">
         <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
       </div>
     )
