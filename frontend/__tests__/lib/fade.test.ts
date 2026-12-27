@@ -79,6 +79,16 @@ describe('a click during a fade', () => {
     expect(got).not.toHaveBeenCalled()
   })
 
+  it('forgets a press once the next one is on nothing', async () => {
+    setFade(null)
+    await send('mousedown', button)
+    document.elementFromPoint = () => root
+    await send('mousedown', root)
+    document.elementFromPoint = () => button
+    await send('click', root)
+    expect(got.mock.calls.map(([e]) => e.type)).toEqual(['mousedown'])
+  })
+
   it('leaves other clicks alone', async () => {
     setFade(null)
     await send('mousedown', button)

@@ -16,6 +16,8 @@ export function passClicksThroughFade(): () => void {
   let pressed: Element | null = null
 
   const handOn = (event: MouseEvent) => {
+    // A new press, maybe on nothing: the one before it no longer counts
+    if (event.type === 'mousedown') pressed = null
     const target = document.elementFromPoint(event.clientX, event.clientY)
     if (!target || target === root) return
     // A press during the fade often ends after it, and then the click has no
