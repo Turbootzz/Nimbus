@@ -27,6 +27,23 @@ describe('page memory', () => {
     expect(open().result.current[2]).toBe(true)
   })
 
+  it('remembers a choice that went back to the first one', () => {
+    const first = open()
+    act(() => first.result.current[1](['a']))
+    act(() => first.result.current[1](NONE))
+    first.unmount()
+    expect(open().result.current).toMatchObject([NONE, {}, true])
+  })
+
+  it('leaves what was stored before its first effect', () => {
+    renderHook(() => {
+      const page = useRemembered('page', NONE)
+      if (!pageMemory().has('page')) pageMemory().set('page', ['preloaded'])
+      return page
+    })
+    expect(pageMemory().get('page')).toEqual(['preloaded'])
+  })
+
   it('forgets everything when the session ends, also what an open page still gets', () => {
     const old = open()
     act(() => old.result.current[1](['a']))

@@ -56,6 +56,7 @@ import {
   defaultBoard,
   getLastBoard,
   homeRedirect,
+  setLastBoard,
 } from '@/lib/boards'
 import { loadBoard, requestBoard } from '@/lib/board-data'
 import { useRemembered } from '@/lib/page-memory'
@@ -160,9 +161,11 @@ export default function DashboardView({ board, waited }: DashboardViewProps) {
   )
   const known = servicesKnown && groupsKnown
   const [isLoading, setIsLoading] = useState(!known)
-  // A remembered board can be old: nothing on it is edited before the server
-  // has answered in full, or the edit would save what it was
-  const [fresh, setFresh] = useState(!known)
+  // Anything remembered can be old: nothing is edited before the server has
+  // answered in full, or the edit would save what it was
+  const [stale, setStale] = useState<false | 'loading' | 'failed'>(
+    (servicesKnown || groupsKnown || widgetsKnown) && 'loading'
+  )
   // Shared with the canvas top bar, whose user menu also toggles it
   // A dashboard locked by a config file, a board someone else shares and a
   // kiosk never enter edit mode, which is what shows every edit, delete,
@@ -171,7 +174,7 @@ export default function DashboardView({ board, waited }: DashboardViewProps) {
   const configFile = useConfigFile()
   const readOnly = !canEdit(configFile) || viewer || kiosk
   const editModeOn = useEditMode()
-  const isEditMode = editModeOn && !readOnly && fresh
+  const isEditMode = editModeOn && !readOnly && !stale
   useEffect(() => setBoardReadOnly(readOnly), [readOnly])
   useEffect(() => setBoardOnScreen(board?.id ?? ''), [board?.id])
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -350,10 +353,21 @@ export default function DashboardView({ board, waited }: DashboardViewProps) {
     []
   )
 
-  // The board was unshared or deleted
+  // The board was unshared or deleted. /dashboard must not send the user back
+  // here, also when the boards could not be loaded again. A late answer moves
+  // nobody who left the board already.
+  const left = useRef(false)
+  useEffect(() => {
+    left.current = false
+    return () => {
+      left.current = true
+    }
+  }, [])
   const leaveBoard = useCallback(async () => {
+    if (left.current) return
+    if (!kiosk) setLastBoard('')
     await refreshBoards()
-    router.replace(kiosk ? '/dashboard?kiosk=1' : '/dashboard')
+    if (!left.current) router.replace(kiosk ? '/dashboard?kiosk=1' : '/dashboard')
   }, [kiosk, router])
 
   // Live updates: health checks and widget data arrive over SSE; while the
@@ -508,7 +522,8 @@ export default function DashboardView({ board, waited }: DashboardViewProps) {
       // Remembered tiles are no base for a new order: both lists must be in
       const tilesIn = !!servicesResponse.data && !!widgetsResponse.data
       setWidgetsLoaded(tilesIn)
-      if (tilesIn && groupsResponse.data) setFresh(true)
+      const complete = tilesIn && !!groupsResponse.data
+      setStale((prev) => (complete ? false : prev && 'failed'))
       if (widgetTypesResponse.data) {
         setWidgetTypes(widgetTypesResponse.data)
       }
@@ -776,7 +791,7 @@ export default function DashboardView({ board, waited }: DashboardViewProps) {
           : [...prev, saved]
     )
     // The load under way may have been answered before this widget was there
-    if (!fresh) refetch()
+    if (stale) refetch()
     setShowWidgetModal(false)
     setEditingWidget(null)
   }
@@ -1032,8 +1047,10 @@ export default function DashboardView({ board, waited }: DashboardViewProps) {
       {/* Stats cards; the canvas layout leaves them out */}
       {layoutMode === 'classic' && <DashboardStats stats={stats} />}
 
-      {!widgetsLoaded && (
-        <p className="text-error wallpaper-panel mb-4 text-sm">{t('widgetsFailed')}</p>
+      {(stale === 'failed' || !widgetsLoaded) && (
+        <p className="text-error wallpaper-panel mb-4 text-sm">
+          {t(stale === 'failed' ? 'refreshFailed' : 'widgetsFailed')}
+        </p>
       )}
 
       {/* Header with group tabs and action buttons, then the tiles */}

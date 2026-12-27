@@ -47,6 +47,10 @@ describe('CombinedMetricsChart', () => {
     expect(await screen.findByText('14')).toBeInTheDocument()
     await act(async () => answers[0].answer(5))
     expect(screen.getByText('14')).toBeInTheDocument()
+
+    // A service that is gone does not count while the rest loads again
+    rerender(chart(['a']))
+    expect(screen.queryByText('14')).not.toBeInTheDocument()
   })
 
   it('shows what it had when it opens again, but not under another range', async () => {

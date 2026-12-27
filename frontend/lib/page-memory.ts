@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 // What pages showed last, so a page that was open before is there at once and
 // refreshes behind that. In memory only: a reload forgets it, and so does a
@@ -31,8 +31,11 @@ export const pageMemory = (): Map<string, unknown> => memory
 export function useRemembered<T>(key: string, initial: T) {
   const [slot] = useState(() => ({ key, initial, store: memory, known: memory.has(key) }))
   const [value, setValue] = useState<T>(slot.known ? (slot.store.get(slot.key) as T) : slot.initial)
+  const seen = useRef(value)
   useEffect(() => {
-    if (value !== slot.initial) slot.store.set(slot.key, value)
+    if (value === seen.current) return
+    seen.current = value
+    slot.store.set(slot.key, value)
   }, [slot, value])
   return [value, setValue, slot.known] as const
 }

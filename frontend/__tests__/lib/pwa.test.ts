@@ -54,6 +54,15 @@ describe('offline cache owner', () => {
     expect(pageMemory().size).toBe(0)
   })
 
+  it('knows whose pages it has after a purge', async () => {
+    await bindApiCacheTo('user-a')
+    await bindApiCacheTo('user-b') // purges the copy of A
+    pageMemory().set('services:', ['b'])
+    localStorage.setItem('offlineCacheOwner', 'user-c') // C signs in, in another tab
+    await bindApiCacheTo('user-c')
+    expect(pageMemory().size).toBe(0)
+  })
+
   it('keeps what a new user synced after signing in', async () => {
     await bindApiCacheTo('user-a')
     await clearApiCache() // user B signs in

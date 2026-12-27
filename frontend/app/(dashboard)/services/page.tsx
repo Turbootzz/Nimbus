@@ -237,7 +237,13 @@ export default function ServicesPage() {
       )}
 
       {!readOnly && (
-        <DiscoveredTray onAdded={(service) => setServices((prev) => [...prev, service])} />
+        <DiscoveredTray
+          onAdded={async (service) => {
+            // A load under way may not have the service yet, and would drop it
+            await load.current
+            setServices((prev) => [...prev.filter((s) => s.id !== service.id), service])
+          }}
+        />
       )}
 
       {/* Services grid */}

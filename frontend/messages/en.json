@@ -583,6 +583,7 @@
       "loading": "Loading dashboard...",
       "readOnlyShared": "Read-only: shared board",
       "widgetsFailed": "Widgets could not be loaded. Reload the page to see them; until then the order cannot be changed.",
+      "refreshFailed": "This board could not be refreshed and may be out of date. Reload the page to edit it.",
       "emptyGroup": {
         "title": "Nothing in this group yet",
         "description": "Add a service or a widget to this group to see it here.",

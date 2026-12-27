@@ -39,7 +39,6 @@ export async function clearApiCache(): Promise<void> {
  */
 export async function bindApiCacheTo(userId: string): Promise<void> {
   if (typeof window === 'undefined') return
-  bindPagesTo(userId)
   try {
     const owner = localStorage.getItem(CACHE_OWNER_KEY)
     // No owner: every purge clears it, so what is cached now is this user's
@@ -47,6 +46,9 @@ export async function bindApiCacheTo(userId: string): Promise<void> {
     if (owner !== userId) localStorage.setItem(CACHE_OWNER_KEY, userId)
   } catch (error) {
     console.warn('Could not bind the offline cache:', error)
+  } finally {
+    // Last: a purge forgets whose pages they are
+    bindPagesTo(userId)
   }
 }
 

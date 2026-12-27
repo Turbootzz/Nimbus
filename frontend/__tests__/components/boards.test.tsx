@@ -434,15 +434,19 @@ describe('DashboardView', () => {
     expect(screen.getByRole('button', { name: 'Edit s2' })).toBeInTheDocument()
   })
 
-  it('lets nobody edit a remembered board that could not be refreshed, and says so', async () => {
+  it.each([
+    ['services', () => vi.mocked(api.getServices)],
+    ['groups', () => vi.mocked(api.getGroups)],
+    ['widgets', () => vi.mocked(api.getWidgets)],
+  ])('lets nobody edit a remembered board without its %s, and says so', async (_, request) => {
     const first = render(<DashboardView board={lab} />)
     await screen.findByText('s1')
     first.unmount()
 
-    vi.mocked(api.getServices).mockResolvedValue({ error: { message: 'Server error' } })
+    request().mockResolvedValue({ error: { message: 'Server error' } })
     render(<DashboardView board={lab} />)
-    expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument()
-    expect(await screen.findByText(/Widgets could not be loaded/)).toBeInTheDocument()
+    expect(screen.queryByText(/could not be/)).not.toBeInTheDocument()
+    expect(await screen.findByText(/board could not be refreshed/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^Edit$/ }))
     expect(shown()).toEqual(['s1'])
     expect(screen.queryByRole('button', { name: 'Edit s1' })).not.toBeInTheDocument()
@@ -454,8 +458,34 @@ describe('DashboardView', () => {
     first.unmount()
 
     vi.mocked(api.getServices).mockResolvedValue({ error: { message: 'Board not found' } })
+    store['nimbus-last-board'] = 'b-family'
     render(<DashboardView board={family} />)
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/dashboard'))
+    // Or /dashboard would send them back
+    expect(store['nimbus-last-board']).toBe('')
+  })
+
+  it('moves nobody who left before a board turns out to be withdrawn', async () => {
+    let answer!: (response: { error: { message: string } }) => void
+    vi.mocked(api.getServices).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    store['nimbus-last-board'] = 'b-lab'
+    render(<DashboardView board={family} />).unmount()
+    await act(async () => answer({ error: { message: 'Board not found' } }))
+    expect(replace).not.toHaveBeenCalled()
+    expect(store['nimbus-last-board']).toBe('b-lab')
+  })
+
+  it('does not trust what is left of a board that never loaded in full', async () => {
+    vi.mocked(api.getGroups).mockResolvedValueOnce({ error: { message: 'Server error' } })
+    const first = render(<DashboardView board={lab} />)
+    await screen.findByText('s1')
+    first.unmount()
+
+    vi.mocked(api.getServices).mockResolvedValue({ error: { message: 'Server error' } })
+    render(<DashboardView board={lab} />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }))
+    expect(shown()).toEqual(['s1'])
+    expect(screen.queryByRole('button', { name: 'Edit s1' })).not.toBeInTheDocument()
   })
 
   it('waits for what an assistant changed while a remembered board was refreshed', async () => {

@@ -66,6 +66,13 @@ describe('a click during a fade', () => {
     expect(got.mock.calls.map(([e]) => e.type)).toEqual(['mousedown', 'click'])
   })
 
+  it('reaches a button that was pressed on its icon and let go beside it', async () => {
+    await send('mousedown', button.firstElementChild!)
+    document.elementFromPoint = () => button
+    await send('click', root)
+    expect(got).toHaveBeenCalledTimes(2)
+  })
+
   it('does nothing when the pointer came up on something else', async () => {
     await send('mousedown', document.querySelectorAll('button')[1])
     await send('click', root)

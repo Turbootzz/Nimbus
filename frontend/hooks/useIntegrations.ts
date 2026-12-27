@@ -8,7 +8,8 @@ import type { Integration, IntegrationKindMeta } from '@/types'
 
 /**
  * The user's integrations and the kinds the server supports. While they load,
- * these are the ones a page had before.
+ * these are the ones a page had before; isLoading is still true then, so what
+ * edits them can wait for the current ones.
  */
 export function useIntegrations() {
   const [integrations, setIntegrations] = useRemembered<Integration[]>('integrations', [])

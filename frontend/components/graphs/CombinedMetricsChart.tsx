@@ -22,8 +22,12 @@ export default function CombinedMetricsChart({
     range: TimeRangeOption
     metrics: { [key: string]: MetricsResponse }
   } | null>('metrics-chart', null)
-  // Metrics of another range are not shown under this one
-  const allMetrics = loaded?.range === timeRange ? loaded.metrics : {}
+  // Not those of another range, or of a service that is gone from the list
+  const allMetrics = Object.fromEntries(
+    Object.entries(loaded?.range === timeRange ? loaded.metrics : {}).filter(([id]) =>
+      serviceIds.includes(id)
+    )
+  )
   const loading = serviceIds.length > 0 && loaded?.range !== timeRange
   // The list is a new array on every render of the page
   const idList = serviceIds.join(',')
