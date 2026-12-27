@@ -116,8 +116,9 @@ html.light {
 [data-page] {
   view-transition-name: none !important;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
+/* On the group, not on the pictures in it: they inherit it, and the page takes
+   no clicks until the group is done too */
+::view-transition-group(root) {
   animation-duration: 180ms;
 }
 ::view-transition {
@@ -136,9 +137,12 @@ html:active-view-transition [data-main-content] {
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
-  ::view-transition-new(*),
-  .fixed.inset-0.z-50 {
+  ::view-transition-new(*) {
     animation: none !important;
+  }
+  html {
+    --animate-appear: none;
+    --animate-appear-late: appear 1ms 250ms backwards;
   }
 }
 

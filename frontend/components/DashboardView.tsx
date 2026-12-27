@@ -99,11 +99,14 @@ function toStringId(id: string | number): string {
   return typeof id === 'string' ? id : String(id)
 }
 
-// The spinner of a board that is loading; not for a load that is over at once
-export function DashboardLoading() {
+// The spinner of a board that is loading; not for a load that is over at once,
+// unless one was there already (waited)
+export function DashboardLoading({ waited = false }: { waited?: boolean }) {
   const t = useTranslations('dashboard.view')
   return (
-    <div className="animate-appear-late flex min-h-96 items-center justify-center">
+    <div
+      className={`flex min-h-96 items-center justify-center ${waited ? '' : 'animate-appear-late'}`}
+    >
       <div className="wallpaper-panel text-center">
         <div className="border-primary mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-t-2 border-b-2"></div>
         <p className="text-text-secondary">{t('loading')}</p>
@@ -119,11 +122,13 @@ interface DashboardViewProps {
   // The board to show; the user's default board (/dashboard) when undefined.
   // Mount one view per board (key it by board ID).
   board?: Board
+  // A spinner was on screen while the page looked the board up
+  waited?: boolean
 }
 
 // One board: its tiles, groups and live data, editable when it is the
 // user's own. /dashboard and /board/<slug> both show it.
-export default function DashboardView({ board }: DashboardViewProps) {
+export default function DashboardView({ board, waited }: DashboardViewProps) {
   const t = useTranslations('dashboard.view')
   const {
     openInNewTab,
@@ -155,6 +160,9 @@ export default function DashboardView({ board }: DashboardViewProps) {
   )
   const known = servicesKnown && groupsKnown
   const [isLoading, setIsLoading] = useState(!known)
+  // A remembered board can be old: nothing on it is edited before the server
+  // has answered in full, or the edit would save what it was
+  const [fresh, setFresh] = useState(!known)
   // Shared with the canvas top bar, whose user menu also toggles it
   // A dashboard locked by a config file, a board someone else shares and a
   // kiosk never enter edit mode, which is what shows every edit, delete,
@@ -163,7 +171,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
   const configFile = useConfigFile()
   const readOnly = !canEdit(configFile) || viewer || kiosk
   const editModeOn = useEditMode()
-  const isEditMode = editModeOn && !readOnly
+  const isEditMode = editModeOn && !readOnly && fresh
   useEffect(() => setBoardReadOnly(readOnly), [readOnly])
   useEffect(() => setBoardOnScreen(board?.id ?? ''), [board?.id])
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -317,8 +325,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
     }
   }, [selectedGroupId, groupKey])
 
-  // Fetch services and groups. No tile moves on a remembered board until its
-  // refresh is in (refetching).
+  // Fetch services and groups
   useEffect(() => {
     if (known) refetch()
     else fetchData()
@@ -343,6 +350,12 @@ export default function DashboardView({ board }: DashboardViewProps) {
     []
   )
 
+  // The board was unshared or deleted
+  const leaveBoard = useCallback(async () => {
+    await refreshBoards()
+    router.replace(kiosk ? '/dashboard?kiosk=1' : '/dashboard')
+  }, [kiosk, router])
+
   // Live updates: health checks and widget data arrive over SSE; while the
   // stream is down the hook falls back to polling every 30 seconds
   const resyncServices = useCallback(async () => {
@@ -354,14 +367,12 @@ export default function DashboardView({ board }: DashboardViewProps) {
         // Only update status and response_time to avoid disrupting UI state
         setServices((prev) => mergeServicesHealth(prev, response.data!))
       } else if (response.error?.message === BOARD_NOT_FOUND) {
-        // The board was unshared or deleted while open
-        await refreshBoards()
-        router.replace(kiosk ? '/dashboard?kiosk=1' : '/dashboard')
+        await leaveBoard()
       }
     } catch (error) {
       console.error('Failed to poll health:', error)
     }
-  }, [boardId, kiosk, router, setServices])
+  }, [boardId, leaveBoard, setServices])
 
   const applyServiceStatus = useCallback(
     (event: ServiceStatusEvent) => {
@@ -481,6 +492,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
           api.getWidgetTypes(),
         ])
       if (current !== loads.current) return
+      if (servicesResponse.error?.message === BOARD_NOT_FOUND) return await leaveBoard()
 
       if (servicesResponse.data) {
         setServices(servicesResponse.data)
@@ -490,10 +502,13 @@ export default function DashboardView({ board }: DashboardViewProps) {
       }
       if (widgetsResponse.data) {
         setWidgets(widgetsResponse.data)
-        setWidgetsLoaded(true)
       } else {
         console.error('Failed to fetch widgets:', widgetsResponse.error?.message)
       }
+      // Remembered tiles are no base for a new order: both lists must be in
+      const tilesIn = !!servicesResponse.data && !!widgetsResponse.data
+      setWidgetsLoaded(tilesIn)
+      if (tilesIn && groupsResponse.data) setFresh(true)
       if (widgetTypesResponse.data) {
         setWidgetTypes(widgetTypesResponse.data)
       }
@@ -760,6 +775,8 @@ export default function DashboardView({ board }: DashboardViewProps) {
           ? prev.map((w) => (w.id === saved.id ? saved : w))
           : [...prev, saved]
     )
+    // The load under way may have been answered before this widget was there
+    if (!fresh) refetch()
     setShowWidgetModal(false)
     setEditingWidget(null)
   }
@@ -916,7 +933,7 @@ export default function DashboardView({ board }: DashboardViewProps) {
     homeBoard ||
     (preferencesLoading && enableServiceGrouping && groupDisplay === null)
   ) {
-    return <DashboardLoading />
+    return <DashboardLoading waited={waited} />
   }
 
   const header = (

@@ -415,7 +415,7 @@ describe('DashboardView', () => {
     expect(replace).not.toHaveBeenCalled()
   })
 
-  it('shows a board that was open before at once, and takes no move until it is refreshed', async () => {
+  it('shows a board that was open before at once, to edit once it is refreshed', async () => {
     const s2 = { ...service, id: 's2', position: 1 }
     vi.mocked(api.getServices).mockResolvedValueOnce({ data: [service, s2] })
     const first = render(<DashboardView board={lab} />)
@@ -427,12 +427,53 @@ describe('DashboardView', () => {
     render(<DashboardView board={lab} />)
     expect(shown()).toEqual(['s1', 's2'])
     fireEvent.click(screen.getByRole('button', { name: /^Edit$/ }))
-    await drop('service:s1', 'service:s2')
-    expect(shown()).toEqual(['s1', 's2'])
-    expect(api.reorderTiles).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Edit s1' })).not.toBeInTheDocument()
 
     await act(async () => refresh({ data: [s2] }))
     expect(shown()).toEqual(['s2'])
+    expect(screen.getByRole('button', { name: 'Edit s2' })).toBeInTheDocument()
+  })
+
+  it('lets nobody edit a remembered board that could not be refreshed, and says so', async () => {
+    const first = render(<DashboardView board={lab} />)
+    await screen.findByText('s1')
+    first.unmount()
+
+    vi.mocked(api.getServices).mockResolvedValue({ error: { message: 'Server error' } })
+    render(<DashboardView board={lab} />)
+    expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument()
+    expect(await screen.findByText(/Widgets could not be loaded/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Edit$/ }))
+    expect(shown()).toEqual(['s1'])
+    expect(screen.queryByRole('button', { name: 'Edit s1' })).not.toBeInTheDocument()
+  })
+
+  it('leaves a remembered board that was withdrawn meanwhile', async () => {
+    const first = render(<DashboardView board={family} />)
+    await screen.findByText('s1')
+    first.unmount()
+
+    vi.mocked(api.getServices).mockResolvedValue({ error: { message: 'Board not found' } })
+    render(<DashboardView board={family} />)
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/dashboard'))
+  })
+
+  it('waits for what an assistant changed while a remembered board was refreshed', async () => {
+    const first = render(<DashboardView board={lab} />)
+    await screen.findByText('s1')
+    first.unmount()
+
+    const answers: ((response: { data: Service[] }) => void)[] = []
+    vi.mocked(api.getServices).mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve))
+    )
+    render(<DashboardView board={lab} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Edit$/ }))
+    await act(async () => announceDashboardChange())
+    await act(async () => answers[0]({ data: [service] }))
+    expect(screen.queryByRole('button', { name: 'Edit s1' })).not.toBeInTheDocument()
+    await act(async () => answers[1]({ data: [{ ...service, id: 's2' }] }))
+    expect(screen.getByRole('button', { name: 'Edit s2' })).toBeInTheDocument()
   })
 
   it('shows nothing of the default board on the way to the board opened last', async () => {

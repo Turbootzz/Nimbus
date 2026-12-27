@@ -19,10 +19,8 @@ export async function preloadBoard(board: Board) {
 
   const load = requestBoard(boardId)
   memory.set(keys.loading, load)
-  const [[services, groups, widgets], live] = await Promise.all([
-    load,
-    api.getDashboardData(boardId),
-  ])
+  const live = api.getDashboardData(boardId)
+  const [services, groups, widgets] = await load
   memory.delete(keys.loading)
   // Opened meanwhile: what is on screen is newer
   if (memory.has(keys.services)) return
@@ -30,7 +28,11 @@ export async function preloadBoard(board: Board) {
   memory.set(keys.services, services.data)
   memory.set(keys.groups, groups.data)
   memory.set(keys.widgets, widgets.data)
-  if (live.data) memory.set(keys.snapshots, mergeNewer({}, live.data))
+
+  const { data: snapshots } = await live
+  if (snapshots && !memory.has(keys.snapshots)) {
+    memory.set(keys.snapshots, mergeNewer({}, snapshots))
+  }
 }
 
 /** The first load of a board that opens: the one preloadBoard started, if any */

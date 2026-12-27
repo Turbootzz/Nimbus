@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { MetricsResponse, TimeRangeOption } from '@/types'
 import UptimeChart from './UptimeChart'
 import { useRemembered } from '@/lib/page-memory'
@@ -17,12 +17,16 @@ export default function CombinedMetricsChart({
   serviceIds,
   serviceNames,
 }: CombinedMetricsChartProps) {
-  const [allMetrics, setAllMetrics, known] = useRemembered<{ [key: string]: MetricsResponse }>(
-    'metrics-chart',
-    {}
-  )
   const [timeRange, setTimeRange] = useRemembered<TimeRangeOption>('metrics-range', '24h')
-  const [loading, setLoading] = useState(serviceIds.length > 0 && !known)
+  const [loaded, setLoaded] = useRemembered<{
+    range: TimeRangeOption
+    metrics: { [key: string]: MetricsResponse }
+  } | null>('metrics-chart', null)
+  // Metrics of another range are not shown under this one
+  const allMetrics = loaded?.range === timeRange ? loaded.metrics : {}
+  const loading = serviceIds.length > 0 && loaded?.range !== timeRange
+  // The list is a new array on every render of the page
+  const idList = serviceIds.join(',')
 
   const timeRangeOptions: { value: TimeRangeOption; label: string }[] = [
     { value: '1h', label: 'Last Hour' },
@@ -33,8 +37,9 @@ export default function CombinedMetricsChart({
   ]
 
   useEffect(() => {
+    let cancelled = false
     const fetchAllMetrics = async () => {
-      const metricsPromises = serviceIds.map(async (serviceId) => {
+      const metricsPromises = idList.split(',').map(async (serviceId) => {
         try {
           const url = `${API_URL}/metrics/${serviceId}?range=${timeRange}&interval=5`
           const response = await fetch(url, {
@@ -63,14 +68,16 @@ export default function CombinedMetricsChart({
         }
       })
 
-      setAllMetrics(metricsMap)
-      setLoading(false)
+      if (!cancelled) setLoaded({ range: timeRange, metrics: metricsMap })
     }
 
-    if (serviceIds.length > 0) {
+    if (idList) {
       fetchAllMetrics()
     }
-  }, [serviceIds, timeRange, setAllMetrics])
+    return () => {
+      cancelled = true
+    }
+  }, [idList, timeRange, setLoaded])
 
   // Calculate combined stats
   const combinedStats = Object.values(allMetrics).reduce(
@@ -191,7 +198,6 @@ export default function CombinedMetricsChart({
               key={option.value}
               onClick={() => {
                 if (option.value === timeRange) return
-                setLoading(true)
                 setTimeRange(option.value)
               }}
               className={`shrink-0 rounded px-2.5 py-1 text-xs sm:px-3 sm:text-sm ${

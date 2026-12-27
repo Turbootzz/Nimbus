@@ -53,6 +53,18 @@ describe('preloading a board', () => {
     expect(pageMemory().get(keys.services)).toEqual(['newer'])
   })
 
+  it('does not wait for the live data', async () => {
+    let live!: (response: never) => void
+    vi.mocked(api.getDashboardData).mockReturnValueOnce(new Promise((resolve) => (live = resolve)))
+    const running = preloadBoard(lab)
+    await vi.waitFor(() => expect(pageMemory().get(keys.services)).toEqual(plex))
+    expect(pageMemory().has(keys.loading)).toBe(false)
+    pageMemory().set(keys.snapshots, 'newer')
+    live({ data: [] } as never)
+    await running
+    expect(pageMemory().get(keys.snapshots)).toBe('newer')
+  })
+
   it('remembers no failed load, and lets the board try again', async () => {
     vi.mocked(api.getGroups).mockResolvedValueOnce({ error: { message: 'offline' } })
     await preloadBoard(lab)

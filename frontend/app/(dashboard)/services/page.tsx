@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { PlusIcon } from '@heroicons/react/24/outline'
 import {
@@ -31,9 +31,9 @@ export default function ServicesPage() {
   const [services, setServices, known] = useRemembered<Service[]>('services-page', [])
   const [groups, setGroups] = useRemembered<Group[]>('services-page-groups', [])
   // Widgets are not shown here, but share positions with services, so the
-  // order can only be saved once they are loaded
+  // order can only be saved once both are loaded; null: not known yet
   const [widgets, setWidgets] = useState<Widget[]>([])
-  const [widgetsLoaded, setWidgetsLoaded] = useState(false)
+  const [tilesLoaded, setTilesLoaded] = useState<boolean | null>(null)
   const [isLoading, setIsLoading] = useState(!known)
   const [error, setError] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -53,8 +53,9 @@ export default function ServicesPage() {
     })
   )
 
+  const load = useRef<Promise<void>>(undefined)
   useEffect(() => {
-    fetchServices()
+    load.current = fetchServices()
   }, [])
 
   const fetchServices = async () => {
@@ -89,10 +90,12 @@ export default function ServicesPage() {
 
       if (widgetsSettled.status === 'fulfilled' && widgetsSettled.value.data) {
         setWidgets(widgetsSettled.value.data)
-        setWidgetsLoaded(true)
       } else {
         console.error('Failed to fetch widgets:', widgetsSettled)
       }
+      setTilesLoaded(
+        [servicesSettled, widgetsSettled].every((r) => r.status === 'fulfilled' && !!r.value.data)
+      )
     } catch (error) {
       console.error('Failed to fetch services:', error)
       const message =
@@ -109,13 +112,15 @@ export default function ServicesPage() {
     }
 
     try {
+      // A load under way would bring the service back
+      await load.current
       const response = await api.deleteService(id)
 
       if (response.error) {
         alert(`Failed to delete service: ${response.error.message}`)
       } else {
         // Remove from list
-        setServices(services.filter((s) => s.id !== id))
+        setServices((prev) => prev.filter((s) => s.id !== id))
       }
     } catch (error) {
       console.error('Failed to delete service:', error)
@@ -134,11 +139,11 @@ export default function ServicesPage() {
 
     setActiveId(null)
 
-    if (!over || active.id === over.id) {
+    if (!over || active.id === over.id || tilesLoaded === null) {
       return
     }
 
-    if (!widgetsLoaded) {
+    if (!tilesLoaded) {
       setError('Widgets could not be loaded, so the new order cannot be saved. Reload the page.')
       return
     }
