@@ -46,7 +46,7 @@ Multi-user support, real-time health checks, beautiful themes, and Prometheus me
 - Smart self-signed cert handling
 - Status history & uptime graphs
 - Public status page: share the uptime of one group at `/status`, no account needed ([docs](docs/CONFIGURATION.md#public-status-page))
-- Offline alerts: webhook, Discord, Slack, ntfy, Gotify, Telegram, Pushover ([docs](docs/NOTIFICATIONS.md))
+- Offline alerts: webhook, Discord, Slack, ntfy, Gotify, Telegram, Pushover, WxPusher ([docs](docs/NOTIFICATIONS.md))
 - Hover a tile (or long-press it) for 24h uptime, last check and last error
 
 </td>
@@ -289,7 +289,7 @@ Run `make help` for all available commands.
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 5-minute development setup |
 | [WIDGETS.md](docs/WIDGETS.md) | Widget types, RSS and custom API paths |
 | [INTEGRATIONS.md](docs/INTEGRATIONS.md) | Supported apps and how to add one |
-| [NOTIFICATIONS.md](docs/NOTIFICATIONS.md) | Alerts through webhooks, Discord, Slack, ntfy, Gotify, Telegram and Pushover |
+| [NOTIFICATIONS.md](docs/NOTIFICATIONS.md) | Alerts through webhooks, Discord, Slack, ntfy, Gotify, Telegram, Pushover and WxPusher |
 | [BOARDS.md](docs/BOARDS.md) | Several boards, the shared board and kiosk mode for wall screens |
 | [MCP.md](docs/MCP.md) | Connect an AI app to your dashboard |
 | [PWA.md](docs/PWA.md) | Install Nimbus as an app, offline behaviour |

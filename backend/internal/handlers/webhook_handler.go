@@ -30,7 +30,7 @@ func NewWebhookHandler(webhookRepo *repository.WebhookRepository, notificationSe
 }
 
 // invalidFormatError lists the accepted formats
-const invalidFormatError = "Invalid format. Must be one of: generic, discord, slack, ntfy, gotify, telegram, pushover"
+const invalidFormatError = "Invalid format. Must be one of: generic, discord, slack, ntfy, gotify, telegram, pushover, wxpusher"
 
 // webhookFieldErrors answers 400 with per-field messages for the form. The
 // first message (by field name, so it is stable) doubles as the summary.
@@ -83,7 +83,7 @@ func (h *WebhookHandler) CreateWebhook(c *fiber.Ctx) error {
 		})
 	}
 
-	// Telegram and Pushover post to a fixed endpoint; the rest need a URL
+	// Only targets without a fixed API endpoint need a URL.
 	if models.WebhookFixedURL(format) == "" {
 		if req.URL == "" {
 			return webhookFieldErrors(c, map[string]string{"url": "URL is required"})

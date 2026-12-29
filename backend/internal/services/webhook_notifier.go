@@ -18,6 +18,8 @@ import (
 	"github.com/nimbus/backend/internal/utils"
 )
 
+const testWebhookServiceID = "test-service-id"
+
 // Rate limit: max 1 notification per service per status per webhook per 5 minutes
 type rateLimitKey struct {
 	WebhookID string
@@ -310,7 +312,12 @@ func (w *WebhookNotifier) deliver(ctx context.Context, webhook *models.Webhook, 
 	}
 
 	client := w.httpClient
-	if !webhook.VerifyTLS {
+	if webhook.Format == models.WebhookFormatWxPusher {
+		// The Simple Push endpoint is fixed. Never replay the SPT on a redirect.
+		fixed := *client
+		fixed.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &fixed
+	} else if !webhook.VerifyTLS {
 		client = w.insecure
 	}
 	resp, err := client.Do(req)
@@ -319,6 +326,9 @@ func (w *WebhookNotifier) deliver(ctx context.Context, webhook *models.Webhook, 
 	}
 	defer resp.Body.Close()
 
+	if webhook.Format == models.WebhookFormatWxPusher {
+		return resp.StatusCode, wxPusherResponseError(resp)
+	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return resp.StatusCode, ""
 	}
@@ -563,7 +573,7 @@ func (w *WebhookNotifier) TestWebhook(ctx context.Context, webhookID, userID str
 	}
 
 	testEvent := NotificationEvent{
-		ServiceID:   "test-service-id",
+		ServiceID:   testWebhookServiceID,
 		ServiceName: "Test Service",
 		ServiceURL:  "https://example.com",
 		OldStatus:   models.StatusOnline,

@@ -12,6 +12,7 @@ const (
 	WebhookFormatGotify   = "gotify"
 	WebhookFormatTelegram = "telegram"
 	WebhookFormatPushover = "pushover"
+	WebhookFormatWxPusher = "wxpusher"
 )
 
 // Fixed API endpoints. They are stored as the webhook URL, so a token never
@@ -19,13 +20,14 @@ const (
 const (
 	TelegramAPIURL = "https://api.telegram.org"
 	PushoverAPIURL = "https://api.pushover.net/1/messages.json"
+	WxPusherAPIURL = "https://wxpusher.zjiecode.com/api/send/message/simple-push"
 )
 
 // IsValidWebhookFormat checks if the given format is valid
 func IsValidWebhookFormat(format string) bool {
 	switch format {
 	case WebhookFormatGeneric, WebhookFormatDiscord, WebhookFormatSlack,
-		WebhookFormatNtfy, WebhookFormatGotify, WebhookFormatTelegram, WebhookFormatPushover:
+		WebhookFormatNtfy, WebhookFormatGotify, WebhookFormatTelegram, WebhookFormatPushover, WebhookFormatWxPusher:
 		return true
 	}
 	return false
@@ -39,6 +41,8 @@ func WebhookFixedURL(format string) string {
 		return TelegramAPIURL
 	case WebhookFormatPushover:
 		return PushoverAPIURL
+	case WebhookFormatWxPusher:
+		return WxPusherAPIURL
 	}
 	return ""
 }
@@ -52,7 +56,7 @@ type WebhookOptions struct {
 // WebhookCredentials are the decrypted secrets of a notification target.
 // Never return this to clients.
 type WebhookCredentials struct {
-	Token   string `json:"token,omitempty"`    // ntfy access token, Gotify/Pushover app token, Telegram bot token
+	Token   string `json:"token,omitempty"`    // ntfy access token, Gotify/Pushover app token, Telegram bot token, WxPusher SPT
 	UserKey string `json:"user_key,omitempty"` // Pushover user or group key
 }
 
@@ -91,7 +95,7 @@ type WebhookCreateRequest struct {
 	URL               string              `json:"url" validate:"omitempty,url"` // required unless the format has a fixed endpoint
 	Enabled           *bool               `json:"enabled"`
 	Triggers          *WebhookTriggers    `json:"triggers"`
-	Format            string              `json:"format" validate:"omitempty,oneof=generic discord slack ntfy gotify telegram pushover"`
+	Format            string              `json:"format" validate:"omitempty,oneof=generic discord slack ntfy gotify telegram pushover wxpusher"`
 	Options           *WebhookOptions     `json:"options"`
 	Credentials       *WebhookCredentials `json:"credentials"`
 	VerifyTLS         *bool               `json:"verify_tls"` // default true; false allows self-signed certificates
@@ -106,7 +110,7 @@ type WebhookUpdateRequest struct {
 	URL               *string             `json:"url" validate:"omitempty,url"`
 	Enabled           *bool               `json:"enabled"`
 	Triggers          *WebhookTriggers    `json:"triggers"`
-	Format            *string             `json:"format" validate:"omitempty,oneof=generic discord slack ntfy gotify telegram pushover"`
+	Format            *string             `json:"format" validate:"omitempty,oneof=generic discord slack ntfy gotify telegram pushover wxpusher"`
 	Options           *WebhookOptions     `json:"options"`
 	Credentials       *WebhookCredentials `json:"credentials"` // omitted keeps the stored secrets, present replaces them
 	VerifyTLS         *bool               `json:"verify_tls"`

@@ -65,6 +65,27 @@ describe('WebhookForm', () => {
     }
   })
 
+  it('submits WxPusher with a masked token and a fixed endpoint', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(null)
+    render(<WebhookForm onSubmit={onSubmit} onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'WxPusher' }))
+    expect(screen.queryByLabelText('Webhook URL')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Simple Push token')).toHaveAttribute('type', 'password')
+    type('Name', 'Phone')
+    type('Simple Push token', ' SPT_example ')
+    fireEvent.click(screen.getByRole('button', { name: 'Create Webhook' }))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
+    expect(onSubmit.mock.calls[0][0]).toEqual({
+      name: 'Phone',
+      format: 'wxpusher',
+      credentials: { token: 'SPT_example' },
+      triggers: { on_offline: true, on_online: false },
+      retry_count: 0,
+      retry_delay_seconds: 30,
+    })
+  })
+
   it('submits a Gotify target', async () => {
     const onSubmit = vi.fn().mockResolvedValue(null)
     render(<WebhookForm onSubmit={onSubmit} onClose={() => {}} />)

@@ -38,6 +38,7 @@ describe('getWebhookTarget', () => {
       'gotify',
       'telegram',
       'pushover',
+      'wxpusher',
     ])
     expect(getWebhookTarget('gotify').label).toBe('Gotify')
     expect(getWebhookTarget('unknown').value).toBe('generic')
@@ -92,6 +93,13 @@ describe('validateWebhookForm', () => {
         validateWebhookForm(form({ format: 'telegram', url: '', token: '1:a', chatId }), false)
       ).toEqual({})
     }
+  })
+
+  it('requires a Simple Push token unless one is already stored', () => {
+    const target = form({ format: 'wxpusher', url: '' })
+    expect(validateWebhookForm(target, false)).toEqual({ token: 'Simple Push token is required' })
+    expect(validateWebhookForm(target, true)).toEqual({})
+    expect(buildWebhookRequest(target, true)).not.toHaveProperty('credentials')
   })
 
   it('needs both Pushover keys', () => {

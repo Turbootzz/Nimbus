@@ -700,7 +700,7 @@ export interface OAuthProviderStatus {
 
 // Webhook types
 export type WebhookFormat =
-  'generic' | 'discord' | 'slack' | 'ntfy' | 'gotify' | 'telegram' | 'pushover'
+  'generic' | 'discord' | 'slack' | 'ntfy' | 'gotify' | 'telegram' | 'pushover' | 'wxpusher'
 
 // Non-secret settings of a notification target
 export interface WebhookOptions {
@@ -742,7 +742,7 @@ export interface Webhook {
 
 export interface WebhookCreateRequest {
   name: string
-  url?: string // not used by Telegram and Pushover
+  url?: string // omitted for targets with a fixed API endpoint
   enabled?: boolean
   triggers?: WebhookTriggers
   format?: WebhookFormat

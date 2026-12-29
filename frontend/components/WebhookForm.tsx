@@ -72,7 +72,7 @@ export function WebhookForm({ webhook, onSubmit, onClose }: WebhookFormProps) {
   const [values, setValues] = useState<WebhookFormValues>({
     name: webhook?.name || '',
     format: webhook?.format || 'generic',
-    // Telegram and Pushover store their fixed API endpoint as the URL
+    // Targets with a fixed API endpoint store it as the URL
     url: webhook && getWebhookTarget(webhook.format).url ? webhook.url : '',
     token: '',
     userKey: '',
@@ -114,6 +114,9 @@ export function WebhookForm({ webhook, onSubmit, onClose }: WebhookFormProps) {
         label: t('targets.telegram.chatId.label'),
         help: t('targets.telegram.chatId.help'),
       },
+    },
+    wxpusher: {
+      token: { label: t('targets.wxpusher.token.label'), help: t('targets.wxpusher.token.help') },
     },
     pushover: {
       token: { label: t('targets.pushover.token.label'), help: t('targets.pushover.token.help') },

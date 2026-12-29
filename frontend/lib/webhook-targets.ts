@@ -66,6 +66,11 @@ export const WEBHOOK_TARGETS: WebhookTarget[] = [
     token: { label: 'App token' },
     userKey: { label: 'User key' },
   },
+  {
+    value: 'wxpusher',
+    label: 'WxPusher',
+    token: { label: 'Simple Push token', placeholder: 'SPT_...' },
+  },
 ]
 
 // ntfy's priorities; key names the form's message

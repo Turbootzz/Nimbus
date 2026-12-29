@@ -14,6 +14,7 @@ Each user manages their own targets (up to 10).
 | ntfy | Topic URL, optional access token, priority | The topic URL is the server plus the topic, like `https://ntfy.sh/my-topic` or `http://192.168.1.5/alerts`. The token (`tk_...`) is only needed for protected topics. Priority runs from Min (1) to Urgent (5), Default is 3. |
 | Gotify | Server URL, app token | Create an application in Gotify and copy its token. Include the sub path if Gotify runs behind a reverse proxy. Offline alerts use priority 8, recoveries priority 4. |
 | Telegram | Bot token, chat ID | Create a bot with [@BotFather](https://t.me/BotFather) and send it a message first, bots can't start a chat. The chat ID is a user, group or channel ID (groups are negative), or a public `@channelname`. |
+| WxPusher | Personal Simple Push token (SPT) | Generate a token in WxPusher for one recipient. The message shows only the offline, recovery or test status. Open Nimbus for the affected service and details. |
 | Pushover | App token, user key | Create an application on pushover.net for the app token. The user key is on your Pushover dashboard; a group key works too. |
 
 The Nimbus server sends the notifications, so ntfy and Gotify URLs must be reachable from the server, not from your browser. Addresses on your LAN are fine. For a server with a self-signed certificate, turn off **Verify TLS certificate** on the target (generic, ntfy and Gotify only). `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` are honoured.
@@ -32,7 +33,9 @@ Discord, Slack and generic webhook URLs are secrets too, but they are stored as 
 
 A target fires when a service goes offline, comes back online, or both.
 
-**Notification retries** guard against false alarms. With retries set to 1 or more, Nimbus waits for the delay and checks the service again, that many times, before sending an offline alert. If the service recovered in the meantime nothing is sent, and the matching "back online" alert is skipped too. Retries don't resend a notification that a target refused; a failed delivery is counted on the card as **Failed**, and the reason the service gave is in the delivery log (`GET /api/v1/webhooks/:id/logs`) and in the result of **Test**.
+**Notification retries** guard against false alarms. With retries set to 1 or more, Nimbus waits for the delay and checks the service again, that many times, before sending an offline alert. If the service recovered in the meantime nothing is sent, and the matching "back online" alert is skipped too. Nimbus does not resend rejected notifications. A failed delivery counts as **Failed** on the card.
+
+Check the delivery log (`GET /api/v1/webhooks/:id/logs`) or the result of **Test** for diagnostics. For WxPusher, Nimbus reports an HTTP status or a short error such as “WxPusher did not confirm acceptance for the recipient”. It discards the provider’s response text to keep tokens and recipient details out of the log.
 
 The same alert for the same service is sent at most once per 5 minutes per target.
 
@@ -67,9 +70,9 @@ Targets are managed with `/api/v1/webhooks` (`GET`, `POST`, `PUT /:id`, `DELETE 
 }
 ```
 
-- `format`: `generic`, `discord`, `slack`, `ntfy`, `gotify`, `telegram` or `pushover`.
-- `url`: required except for `telegram` and `pushover`.
+- `format`: `generic`, `discord`, `slack`, `ntfy`, `gotify`, `telegram`, `pushover` or `wxpusher`.
+- `url`: required except for `telegram`, `pushover` and `wxpusher`.
 - `options`: `priority` (ntfy, 1-5) or `chat_id` (Telegram).
 - `verify_tls`: `false` skips the certificate check, for `generic`, `ntfy` and `gotify`. Default `true`.
-- `credentials`: `token`, plus `user_key` for Pushover. Responses only carry `has_credentials`. On update, leave `credentials` out to keep the saved secrets; sending it replaces them, and `{}` removes an ntfy token.
+- `credentials`: `token` (the SPT for WxPusher), plus `user_key` for Pushover. Responses only carry `has_credentials`. On update, leave `credentials` out to keep the saved secrets; sending it replaces them, and `{}` removes an ntfy token.
 - Validation errors come back as `{"error": "...", "fields": {"token": "..."}}`.
