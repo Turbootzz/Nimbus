@@ -33,7 +33,9 @@ Discord, Slack and generic webhook URLs are secrets too, but they are stored as 
 
 A target fires when a service goes offline, comes back online, or both.
 
-**Notification retries** guard against false alarms. With retries set to 1 or more, Nimbus waits for the delay and checks the service again, that many times, before sending an offline alert. If the service recovered in the meantime nothing is sent, and the matching "back online" alert is skipped too. Retries don't resend a notification that a target refused; a failed delivery is counted on the card as **Failed**, and the reason the service gave is in the delivery log (`GET /api/v1/webhooks/:id/logs`) and in the result of **Test**.
+**Notification retries** guard against false alarms. With retries set to 1 or more, Nimbus waits for the delay and checks the service again, that many times, before sending an offline alert. If the service recovered in the meantime nothing is sent, and the matching "back online" alert is skipped too. Nimbus does not resend rejected notifications. A failed delivery counts as **Failed** on the card.
+
+Check the delivery log (`GET /api/v1/webhooks/:id/logs`) or the result of **Test** for diagnostics. For WxPusher, Nimbus reports an HTTP status or a short error such as “WxPusher did not confirm acceptance for the recipient”. It discards the provider’s response text to keep tokens and recipient details out of the log.
 
 The same alert for the same service is sent at most once per 5 minutes per target.
 
