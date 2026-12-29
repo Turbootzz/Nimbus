@@ -890,7 +890,7 @@
   "notifications": {
     "page": {
       "title": "Benachrichtigungen",
-      "description": "Erhalte Warnungen per Webhook, Discord, Slack, ntfy, Gotify, Telegram oder Pushover, wenn Dienste ihren Status ändern",
+      "description": "Erhalte Warnungen per Webhook, Discord, Slack, ntfy, Gotify, Telegram, Pushover oder WxPusher, wenn Dienste ihren Status ändern",
       "add": "Webhook hinzufügen",
       "loadFailed": "Webhooks konnten nicht geladen werden",
       "saveFailed": "Webhook konnte nicht gespeichert werden",
@@ -1010,6 +1010,13 @@
         "chatId": {
           "label": "Chat-ID",
           "help": "Eine Benutzer-, Gruppen- oder Kanal-ID oder ein öffentlicher @kanalname."
+        }
+      },
+      "wxpusher": {
+        "description": "Statusmeldungen über WxPusher senden",
+        "token": {
+          "label": "Simple Push-Token",
+          "help": "Erstelle ein persönliches SPT in WxPusher. Nur der Status wird gesendet. Öffne Nimbus für Details zum Dienst."
         }
       },
       "pushover": {

@@ -34,8 +34,8 @@ func NewNotificationService(webhookRepo *repository.WebhookRepository, serviceRe
 	}
 }
 
-// SetCipher enables encrypted credentials for notification targets (ntfy,
-// Gotify, Telegram, Pushover). Plain webhooks work without it.
+// SetCipher enables encrypted credentials for notification targets.
+// Plain webhooks work without it.
 func (n *NotificationService) SetCipher(cipher *utils.Cipher) {
 	n.webhookNotifier.cipher = cipher
 }

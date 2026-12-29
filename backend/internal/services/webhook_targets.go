@@ -16,9 +16,8 @@ import (
 	"github.com/nimbus/backend/internal/utils"
 )
 
-// Notification targets: ntfy, Gotify, Telegram and Pushover. Each has its own
-// validation and request builder; delivery itself is shared with the plain
-// webhook formats (see WebhookNotifier.deliver).
+// Each notification target has its own validation and request builder.
+// All formats share WebhookNotifier.deliver.
 
 const (
 	ntfyDefaultPriority = 3
@@ -43,9 +42,10 @@ var (
 	// The bot token becomes a URL path segment, so its shape is strict
 	telegramTokenPattern = regexp.MustCompile(`^[0-9]{1,20}:[A-Za-z0-9_-]{1,128}$`)
 	// Numeric chat id (negative for groups) or a public @channelname
-	telegramChatPattern = regexp.MustCompile(`^(-?[0-9]{1,20}|@[A-Za-z0-9_]{1,64})$`)
-	pushoverKeyPattern  = regexp.MustCompile(`^[A-Za-z0-9]{30}$`)
-	ntfyTopicPattern    = regexp.MustCompile(`^[-_A-Za-z0-9]{1,64}$`)
+	telegramChatPattern  = regexp.MustCompile(`^(-?[0-9]{1,20}|@[A-Za-z0-9_]{1,64})$`)
+	wxPusherTokenPattern = regexp.MustCompile(`^SPT_[A-Za-z0-9_-]{1,508}$`)
+	pushoverKeyPattern   = regexp.MustCompile(`^[A-Za-z0-9]{30}$`)
+	ntfyTopicPattern     = regexp.MustCompile(`^[-_A-Za-z0-9]{1,64}$`)
 )
 
 // PrepareWebhookTarget normalises a webhook for its format (fixed URL,
@@ -102,6 +102,11 @@ func PrepareWebhookTarget(webhook *models.Webhook, creds *models.WebhookCredenti
 			fields["chat_id"] = "Chat ID must be a number or a public @channelname"
 		}
 		requireToken(telegramTokenPattern, "Bot token")
+		if creds != nil {
+			creds.UserKey = ""
+		}
+	case models.WebhookFormatWxPusher:
+		requireToken(wxPusherTokenPattern, "Simple Push token")
 		if creds != nil {
 			creds.UserKey = ""
 		}
@@ -243,6 +248,46 @@ func buildPushoverPayload(creds models.WebhookCredentials, event NotificationEve
 	return payload
 }
 
+// Only a fixed status leaves Nimbus. Even the service name or error alone
+// could disclose internal hosts, credentials or details of a private service.
+func buildWxPusherPayload(token string, event NotificationEvent) map[string]interface{} {
+	content := "Nimbus: A service is offline. Check your dashboard."
+	if event.ServiceID == testWebhookServiceID {
+		content = "Nimbus: This is a test notification."
+	} else if event.NewStatus == models.StatusOnline {
+		content = "Nimbus: A service is back online."
+	}
+	return map[string]interface{}{"spt": token, "contentType": 1, "content": content}
+}
+
+// Simple Push can accept a request but reject its recipient. Neither the
+// response text nor the recipient details belong in the delivery log.
+func wxPusherResponseError(resp *http.Response) string {
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Sprintf("HTTP %d", resp.StatusCode)
+	}
+	type result struct {
+		Code    int             `json:"code"`
+		Success json.RawMessage `json:"success"`
+	}
+	accepted := func(r result) bool {
+		return r.Code == 1000 && (r.Success == nil || string(r.Success) == "true")
+	}
+	var reply struct {
+		result
+		Data []result `json:"data"`
+	}
+	const maxReply = 16 << 10
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxReply+1))
+	if err != nil || len(body) > maxReply || json.Unmarshal(body, &reply) != nil {
+		return "Invalid WxPusher response"
+	}
+	if !accepted(reply.result) || len(reply.Data) != 1 || !accepted(reply.Data[0]) {
+		return "WxPusher did not confirm acceptance for the recipient"
+	}
+	return ""
+}
+
 // buildRequest builds the outbound request for a webhook. Secrets only go in
 // headers or the body, except Telegram's bot token: its API wants it in the
 // URL path, so that URL must never be logged or returned (see deliveryError).
@@ -278,6 +323,12 @@ func (w *WebhookNotifier) buildRequest(ctx context.Context, webhook *models.Webh
 		payload = buildTelegramPayload(webhook.Options.ChatID, event)
 	case models.WebhookFormatPushover:
 		payload = buildPushoverPayload(creds, event)
+	case models.WebhookFormatWxPusher:
+		if !wxPusherTokenPattern.MatchString(creds.Token) {
+			return nil, errors.New("invalid WxPusher Simple Push token")
+		}
+		target = models.WxPusherAPIURL
+		payload = buildWxPusherPayload(creds.Token, event)
 	default:
 		payload = w.buildPayload(webhook.Format, event)
 	}
